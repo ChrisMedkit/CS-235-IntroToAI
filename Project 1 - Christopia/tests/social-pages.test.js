@@ -811,14 +811,23 @@ test("journal.js guards beforeunload on dirty or savingInFlight, clears DOM sync
   assert.equal(env.dom.doc.getElementById("journal-app").hidden, true);
   await delay(25);
 
-  // bfcache restore while storage is still full must restore the failed draft instead of dropping it.
+  // bfcache restore while storage is still full must stay locked and never expose plaintext without authentication.
   env.dom.win.dispatchEvent({ type: "pageshow", persisted: true });
+  await delay(25);
+  assert.equal(env.dom.doc.getElementById("journal-app").hidden, true);
+  assert.equal(env.dom.doc.getElementById("journal-lock").hidden, false);
+  assert.equal(env.dom.doc.getElementById("unlock-form").hidden, false);
+  assert.equal(env.dom.doc.getElementById("blocks").children.length, 0);
+
+  // Valid authenticated unlock recovers the unsaved draft locally even while storage is still full.
+  env.dom.doc.getElementById("unlock-password").value = password;
+  env.dom.doc.getElementById("unlock-form").dispatchEvent({ type: "submit" });
   await waitUntil(() => env.dom.doc.getElementById("journal-app").hidden === false, "failed draft restored");
   assert.equal(
     env.dom.doc.getElementById("blocks").children[0].querySelector(".block").textContent,
     "Unsaved failed draft 8812",
   );
-  assert.match(env.dom.doc.getElementById("save-status").textContent, /Not saved/i);
+  assert.match(env.dom.doc.getElementById("save-status").textContent, /Recovered draft locally/i);
 
   // Free storage and lock cleanly: the preserved draft now persists encrypted and locks.
   env.setFull(false);

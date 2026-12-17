@@ -54,6 +54,7 @@ let listeners = null;
 let conflictCopyId = null;
 let syncedPageSnapshots = new Map();
 let pendingPagehideLock = false;
+let pendingRecoveryDraft = null;
 
 const current = () => pages.find((p) => p.id === currentId);
 const newBlock = (type = "text", text = "") => ({ id: crypto.randomUUID(), type, text });
@@ -234,6 +235,9 @@ async function showLockScreen({ focus = true, preserveError = false } = {}) {
     } else if (status === "blocked") {
       $("lock-error").textContent =
         "Browser storage is blocked (private mode?), so a journal can't be loaded or saved here.";
+    } else if (status === "ok" && pendingRecoveryDraft) {
+      $("lock-error").textContent =
+        "Your last edit could not be saved locally. Unlock to recover your unsaved draft.";
     } else if (status === "ok" && conflictRec.status === "ok" && conflictRec.data.length > 0) {
       $("lock-error").textContent =
         "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
@@ -329,6 +333,7 @@ async function setup(password, confirm) {
       $("lock-error").textContent = "";
       return;
     }
+    pendingRecoveryDraft = null;
     pages = initialPages;
     openApp(k, fresh, savedRev);
   });
@@ -497,23 +502,83 @@ async function unlock(password) {
       return;
     }
 
-    let recoveredPages = [];
-    const consumedIds = [];
-    if (decryptedDrafts.length > 0) {
-      const merged = structuredClone(decryptedPages);
+    let inMemoryDraft = null;
+    if (pendingRecoveryDraft) {
+      try {
+        const sameDraftParams =
+          pendingRecoveryDraft.vault.salt === stored.salt &&
+          (pendingRecoveryDraft.vault.iterations ?? PBKDF2_ITERATIONS) ===
+            (stored.iterations ?? PBKDF2_ITERATIONS);
+        const draftKey = sameDraftParams
+          ? k
+          : await deriveKey(
+              password,
+              fromBase64(pendingRecoveryDraft.vault.salt),
+              pendingRecoveryDraft.vault.iterations ?? PBKDF2_ITERATIONS,
+            );
+        if (myEpoch !== lockEpoch) {
+          decryptedPages = null;
+          $("lock-error").textContent = "";
+          return;
+        }
+        await decryptJSON(draftKey, pendingRecoveryDraft.vault.check);
+        inMemoryDraft = pendingRecoveryDraft;
+      } catch {
+        // Different password or invalid draft check; do not merge into this vault.
+      }
+    }
+
+    const buildMergedPages = (basePages, baseRevision) => {
+      if (
+        inMemoryDraft &&
+        baseRevision === inMemoryDraft.vaultRevision &&
+        decryptedDrafts.length === 0
+      ) {
+        return {
+          workingPages: structuredClone(inMemoryDraft.pages),
+          addedPages: [],
+          consumed: [],
+          redundant: [],
+          restoredDirect: true,
+        };
+      }
+      const merged = structuredClone(basePages);
+      const addedPages = [];
+      const consumed = [];
+      const redundant = [];
       for (const draft of decryptedDrafts) {
         const added = mergeConflictDraft(merged, draft.payload.pages, draft.payload.changedIds);
         if (added.length > 0) {
-          recoveredPages.push(...added);
-          consumedIds.push(draft.id);
+          addedPages.push(...added);
+          consumed.push(draft.id);
         } else {
-          redundantIds.push(draft.id);
+          redundant.push(draft.id);
         }
       }
+      let restoredDirect = false;
+      if (inMemoryDraft) {
+        const added = mergeConflictDraft(merged, inMemoryDraft.pages, inMemoryDraft.changedIds);
+        if (added.length > 0) {
+          addedPages.push(...added);
+          restoredDirect = true;
+        }
+      }
+      return { workingPages: merged, addedPages, consumed, redundant, restoredDirect };
+    };
 
-      if (recoveredPages.length > 0) {
+    let recoveredPages = [];
+    let restoredDirect = false;
+    let consumedIds = [];
+    if (decryptedDrafts.length > 0 || inMemoryDraft) {
+      let mergeResult = buildMergedPages(decryptedPages, activeRevision);
+      recoveredPages = mergeResult.addedPages;
+      restoredDirect = mergeResult.restoredDirect;
+      consumedIds = mergeResult.consumed;
+      redundantIds.push(...mergeResult.redundant);
+
+      if (recoveredPages.length > 0 || restoredDirect) {
         let savedMerged = false;
-        let workingPages = merged;
+        let workingPages = mergeResult.workingPages;
         for (let attempt = 0; attempt < 4; attempt++) {
           try {
             const encrypted = { ...activeVault, pages: await encryptJSON(k, workingPages) };
@@ -543,17 +608,11 @@ async function unlock(password) {
               k = latestKey;
               activeVault = reloaded.data;
               activeRevision = reloaded.revision;
-              workingPages = structuredClone(latestPages);
-              recoveredPages = [];
-              for (const draft of decryptedDrafts) {
-                recoveredPages.push(
-                  ...mergeConflictDraft(
-                    workingPages,
-                    draft.payload.pages,
-                    draft.payload.changedIds,
-                  ),
-                );
-              }
+              mergeResult = buildMergedPages(latestPages, activeRevision);
+              workingPages = mergeResult.workingPages;
+              recoveredPages = mergeResult.addedPages;
+              restoredDirect = mergeResult.restoredDirect;
+              consumedIds = mergeResult.consumed;
             } catch {
               break;
             }
@@ -561,9 +620,11 @@ async function unlock(password) {
         }
 
         if (savedMerged) {
+          if (inMemoryDraft) pendingRecoveryDraft = null;
           await removeConflictEntries([...consumedIds, ...redundantIds]);
         } else {
           // Keep journal-conflict intact so nothing is discarded; keep merged edits dirty in memory.
+          if (inMemoryDraft) pendingRecoveryDraft = null;
           decryptedPages = workingPages;
           if (myEpoch !== lockEpoch) {
             decryptedPages = null;
@@ -573,8 +634,11 @@ async function unlock(password) {
           pages = decryptedPages;
           openApp(k, activeVault, activeRevision);
           dirty = true;
-          lastSaveError = "storage";
+          lastSaveError = inMemoryDraft?.lastSaveError ?? "storage";
           if (recoveredPages[0]) openPage(recoveredPages[0].id);
+          else if (inMemoryDraft?.currentId && pages.some((p) => p.id === inMemoryDraft.currentId)) {
+            openPage(inMemoryDraft.currentId);
+          }
           setSaveStatus("Recovered draft locally, but not saved (storage full or blocked)");
           return;
         }
@@ -589,6 +653,7 @@ async function unlock(password) {
       return;
     }
 
+    if (inMemoryDraft) pendingRecoveryDraft = null;
     pages = decryptedPages;
     openApp(k, activeVault, activeRevision);
     if (recoveredPages.length > 0) {
@@ -598,6 +663,11 @@ async function unlock(password) {
           ? "Recovered conflicting draft (another local copy could not be unlocked)"
           : "Recovered conflicting draft",
       );
+    } else if (restoredDirect) {
+      if (inMemoryDraft?.currentId && pages.some((p) => p.id === inMemoryDraft.currentId)) {
+        openPage(inMemoryDraft.currentId);
+      }
+      setSaveStatus("Recovered unsaved draft");
     } else if (conflictRec.status === "corrupt" || conflictRec.status === "invalid") {
       setSaveStatus("Saved (local conflict recovery copy is damaged)");
     } else if (undecryptableCount > 0) {
@@ -626,17 +696,17 @@ function openApp(k, v, revision) {
   openPage(first.id);
 }
 
-function reopenAfterFailedLock() {
-  if (!key) return;
-  $("lock-error").textContent = "";
-  $("journal-lock").hidden = true;
-  $("journal-app").hidden = false;
-  const target =
-    pages.find((p) => p.id === currentId) ??
-    pages.find((p) => !p.trashed) ??
-    pages[0] ??
-    addPage(null);
-  openPage(target.id);
+function stashPendingRecoveryDraft() {
+  if (!key || !vault || !Array.isArray(pages)) return;
+  if (!dirty && !lastSaveError) return;
+  pendingRecoveryDraft = {
+    pages: structuredClone(pages),
+    changedIds: changedPageIds(pages),
+    vault: structuredClone(vault),
+    vaultRevision,
+    currentId,
+    lastSaveError,
+  };
 }
 
 let saveTimer = null;
@@ -830,12 +900,18 @@ async function persist(k, v, snapshot, changedIds) {
   } finally {
     pendingSaves = Math.max(0, pendingSaves - 1);
     savingInFlight = pendingSaves > 0;
-    if (pendingPagehideLock && !dirty && !savingInFlight && !locking && key === k) {
-      const hasCopy = conflictCopyId !== null;
-      clearDecryptedState({ showLock: true });
-      if (hasCopy && $("lock-error")) {
-        $("lock-error").textContent =
-          "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
+    if (pendingPagehideLock && !savingInFlight && !locking && key === k) {
+      if (!dirty) {
+        const hasCopy = conflictCopyId !== null;
+        clearDecryptedState({ showLock: true });
+        if (hasCopy && $("lock-error")) {
+          $("lock-error").textContent =
+            "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
+        }
+      } else {
+        stashPendingRecoveryDraft();
+        clearDecryptedState({ showLock: true });
+        showLockScreen({ focus: false });
       }
     }
   }
@@ -1690,7 +1766,11 @@ function init() {
       pendingPagehideLock = false;
       if (key) {
         const locked = await lock({ focus: false });
-        if (!locked && key) reopenAfterFailedLock();
+        if (!locked && key) {
+          stashPendingRecoveryDraft();
+          clearDecryptedState({ showLock: true });
+          await showLockScreen({ focus: false });
+        }
       } else {
         clearLockInputs();
         await showLockScreen({ focus: false });
