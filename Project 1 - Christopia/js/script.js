@@ -1,9 +1,8 @@
 // Shared script for every page: mobile nav, taskbar + Start menu, galleries, early-internet extras.
 // Tool pages add their own module (plotter.js, ...) for page-specific behavior.
-import { el } from "./dom.js";
-import { TOOLS } from "./tools.js";
+import { el, toolLink } from "./dom.js";
+import { TOOLS, PLANNED_SERVICES, toolsFor } from "./tools.js";
 import { STICKERS } from "./stickers.js";
-import { filterTools } from "./utils.js";
 
 const root = () => document.body.dataset.root ?? ""; // "" at the site root, "../" in section folders
 
@@ -50,12 +49,10 @@ function renderToolGallery() {
   const gallery = document.getElementById("tool-gallery");
   if (!gallery) return; // not a gallery page
   const section = gallery.dataset.section;
-  const cards = TOOLS.filter(
-    (t) => t.status === "live" && (!section || t.category === section),
-  ).map((tool) => {
+  const cards = toolsFor(section).map((tool) => {
     const img = document.createElement("img");
     Object.assign(img, {
-      src: `${root()}images/${tool.id}.svg`,
+      src: root() + tool.preview,
       alt: `${tool.name} preview`,
       width: 640,
       height: 360,
@@ -65,12 +62,9 @@ function renderToolGallery() {
     name.textContent = tool.name; // textContent, never innerHTML
     const summary = document.createElement("p");
     summary.textContent = tool.summary;
-    const link = document.createElement("a");
-    link.href = root() + tool.href;
-    link.append(img, name, summary);
     const card = document.createElement("li");
     card.className = "tool-card";
-    card.append(link);
+    card.append(toolLink(tool, img, name, summary));
     return card;
   });
   gallery.replaceChildren(...cards);
@@ -97,10 +91,7 @@ const SITE = [
 ];
 
 /** Every page a visitor can open, as root-relative hrefs (for Random page). */
-const allPages = () => [
-  ...SITE.map((p) => p.href),
-  ...TOOLS.filter((t) => t.status === "live").map((t) => t.href),
-];
+const allPages = () => [...SITE.map((p) => p.href), ...TOOLS.map((t) => t.href)];
 
 const link = (name, href) => el("a", { href: root() + href, textContent: name });
 
@@ -127,9 +118,7 @@ function siteTree() {
                   el(
                     "ul",
                     {},
-                    ...TOOLS.filter((t) => t.status === "live" && t.category === category).map(
-                      (t) => el("li", {}, link(t.name, t.href)),
-                    ),
+                    ...toolsFor(category).map((tool) => el("li", {}, toolLink(tool, tool.name))),
                   ),
                 ),
               ),
@@ -387,8 +376,7 @@ function rackUnit(name, status, note, ledClass) {
 function renderServices() {
   const list = document.getElementById("rack-units");
   if (!list) return;
-  const planned = filterTools(TOOLS, "planned");
-  const units = planned.map((t) =>
+  const units = PLANNED_SERVICES.map((t) =>
     rackUnit(t.name, "Offline · coming soon", t.summary, "led-amber"),
   );
   for (let i = 0; i < EMPTY_BAYS; i++) {
@@ -398,7 +386,7 @@ function renderServices() {
   }
   list.replaceChildren(...units);
   document.getElementById("rack-summary").textContent =
-    `0 online · ${planned.length} planned · ${EMPTY_BAYS} empty bays`;
+    `0 online · ${PLANNED_SERVICES.length} planned · ${EMPTY_BAYS} empty bays`;
 }
 
 document.addEventListener("DOMContentLoaded", () => {

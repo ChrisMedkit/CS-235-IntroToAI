@@ -186,10 +186,11 @@ export function toLatexDocument(body, title = "") {
 }
 
 /**
- * Filter the tool registry (Home's Services panel shows the "planned" ones).
- * @param {import("./tools.js").Tool[]} tools
+ * Filter a mix of live tools and planned services.
+ * @template {{status: string}} T
+ * @param {T[]} tools
  * @param {"all"|"live"|"planned"} status
- * @returns {import("./tools.js").Tool[]}  new array, original order
+ * @returns {T[]} new array, original order
  */
 export function filterTools(tools, status) {
   return status === "all" ? [...tools] : tools.filter((tool) => tool.status === status);

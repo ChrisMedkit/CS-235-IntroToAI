@@ -7,6 +7,13 @@ export const el = (tag, props = {}, ...children) => {
   return node;
 };
 
+/** Keep an ordinary link even when the desktop can launch this app in a window. */
+export function toolLink(tool, ...children) {
+  const link = el("a", { href: (document.body.dataset.root ?? "") + tool.href }, ...children);
+  link.dataset.appId = tool.id;
+  return link;
+}
+
 /** Save text as a file in the visitor's Downloads. */
 export function download(filename, text, type) {
   const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: filename });
