@@ -1,0 +1,16 @@
+{
+  "name": "christopia-server",
+  "version": "1.0.0",
+  "description": "Optional loopback Node.js sync, stats job, and backup server for Christopia",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "backup": "node src/cli.mjs backup",
+    "restore": "node src/cli.mjs restore",
+    "test": "node --test test/*.test.mjs"
+  }
+}
