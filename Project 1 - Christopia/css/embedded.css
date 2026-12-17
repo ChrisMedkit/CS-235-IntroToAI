@@ -1,0 +1,95 @@
+/* The Tools window already supplies a title bar, frame and site navigation. */
+html.embedded body.math-bg {
+  background: transparent;
+  padding: 0;
+}
+html.embedded body.math-bg::before,
+html.embedded :is(.site-header, .ticker, .address-bar, .site-footer),
+html.embedded .tool-layout > .window:first-child > .title-bar,
+html.embedded .error:empty {
+  display: none;
+}
+html.embedded .tool-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+}
+html.embedded .window {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html.embedded .window-body,
+html.embedded .field-row,
+html.embedded #matrix-form > label {
+  margin: 0;
+}
+html.embedded fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 4px 8px 6px;
+}
+html.embedded #matrix-form fieldset,
+html.embedded .mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+html.embedded .error {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the result near the input and scroll large matrices within the output. */
+html.embedded #matrix-form {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+html.embedded #matrix-text {
+  height: 5.5em;
+  resize: vertical;
+}
+html.embedded #matrix-result p {
+  margin: 0;
+}
+html.embedded #matrix-steps {
+  overflow-x: auto;
+  padding-left: 2rem;
+  margin: 0;
+}
+
+/* Leave room for the live graph below one row of range inputs. */
+html.embedded #plot-controls .window-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+}
+html.embedded #plot-controls :is(fieldset, .error) {
+  grid-column: 1 / -1;
+}
+html.embedded #expression-list {
+  padding: 0;
+  margin: 0;
+}
+html.embedded .expression-row:last-child {
+  margin-bottom: 0;
+}
+html.embedded .remove-expr {
+  min-width: 24px;
+  min-height: 23px;
+}
+html.embedded .ranges {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+html.embedded .ranges input {
+  min-width: 0;
+}
+html.embedded #plot {
+  min-height: 220px;
+  height: calc(100vh - 200px);
+}

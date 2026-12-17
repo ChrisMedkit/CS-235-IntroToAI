@@ -55,7 +55,7 @@ export const TOOLS = [
     category: "math",
     fileTypes: ["function"],
     launch: "window",
-    size: { width: 600, height: 560 },
+    size: { width: 600, height: 560, minHeight: 456 },
   },
   {
     id: "matrix",
@@ -65,7 +65,7 @@ export const TOOLS = [
     category: "math",
     fileTypes: ["matrix"],
     launch: "window",
-    size: { width: 440, height: 480 },
+    size: { width: 440, height: 480, minHeight: 420 },
   },
   {
     id: "latex",

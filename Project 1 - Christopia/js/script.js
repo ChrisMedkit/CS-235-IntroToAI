@@ -34,9 +34,12 @@ function initMenus() {
     }
   });
   document.addEventListener("click", (e) => {
+    const launched = e.defaultPrevented && e.target.closest("a[data-app-id]");
     for (const button of toggles) {
       const target = document.getElementById(button.getAttribute("aria-controls"));
-      if (!button.contains(e.target) && !target?.contains(e.target)) setExpanded(button, false);
+      if (launched || (!button.contains(e.target) && !target?.contains(e.target))) {
+        setExpanded(button, false);
+      }
     }
   });
 }
@@ -390,6 +393,8 @@ function renderServices() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // The parent desktop already owns the clock, menus, effects and visitor counter.
+  if (document.documentElement.classList.contains("embedded")) return;
   initTaskbar(); // before initSounds and initMenus: they wire its buttons
   initStickers();
   renderToolGallery();
