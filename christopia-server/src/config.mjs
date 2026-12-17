@@ -4,7 +4,7 @@ import path from "node:path";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 const SERVER_ROOT = path.resolve(import.meta.dirname, "..");
-const REPO_ROOT = path.resolve(SERVER_ROOT, "..");
+export const REPO_ROOT = path.resolve(SERVER_ROOT, "..");
 
 export const DEFAULT_PORT = 8787;
 export const DEFAULT_HOST = "127.0.0.1";

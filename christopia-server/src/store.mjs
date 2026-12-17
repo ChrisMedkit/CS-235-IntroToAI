@@ -5,6 +5,7 @@ import { DEFAULT_LIMITS } from "./config.mjs";
 
 export const STATE_VERSION = 1;
 export const STATE_FILENAME = "state.json";
+export const LOCK_FILENAME = ".christopia.lock";
 
 const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
 
@@ -172,12 +173,131 @@ function computeSummaryStats(values) {
   };
 }
 
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+async function createLockFile(lockPath, payload) {
+  const fh = await fs.open(lockPath, "wx", 0o600);
+  try {
+    await fh.writeFile(payload, "utf8");
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Acquire exclusive ownership of `dataDir` via an atomic lock file.
+ * Reclaims stale locks whose PID is no longer alive, and refuses live or unreadable locks
+ * with actionable recovery instructions.
+ * @param {string} dataDir
+ * @param {string} owner
+ * @returns {Promise<() => Promise<void>>}
+ */
+export async function acquireDataDirLock(dataDir, owner) {
+  const resolvedDir = path.resolve(dataDir);
+  await fs.mkdir(resolvedDir, { recursive: true, mode: 0o700 });
+
+  const lockPath = path.join(resolvedDir, LOCK_FILENAME);
+  const token = crypto.randomUUID();
+  const payload =
+    JSON.stringify(
+      {
+        pid: process.pid,
+        owner,
+        acquiredAt: Date.now(),
+        token,
+      },
+      null,
+      2
+    ) + "\n";
+
+  const tryAcquire = async (allowStaleReclaim) => {
+    try {
+      await createLockFile(lockPath, payload);
+      return;
+    } catch (err) {
+      if (!err || err.code !== "EEXIST") {
+        throw err;
+      }
+    }
+
+    let meta = null;
+    try {
+      const raw = await fs.readFile(lockPath, "utf8");
+      const parsed = JSON.parse(raw);
+      if (isPlainObject(parsed)) {
+        meta = parsed;
+      }
+    } catch {
+      // Unreadable or malformed lock file; handled below.
+    }
+
+    if (meta && Number.isInteger(meta.pid) && meta.pid > 0) {
+      if (isProcessAlive(meta.pid)) {
+        const holder = typeof meta.owner === "string" && meta.owner ? meta.owner : "another process";
+        const stopHint =
+          holder === "server"
+            ? "Stop the running christopia-server"
+            : `Wait for or stop the running ${holder} process`;
+        throw new Error(
+          `Data directory "${resolvedDir}" is currently locked by ${holder} (PID ${meta.pid}, lock file "${lockPath}"). ` +
+            `${stopHint} before starting ${owner}. ` +
+            `If you are certain no process is using this data directory, remove "${lockPath}" and retry.`
+        );
+      }
+
+      if (allowStaleReclaim) {
+        await fs.rm(lockPath, { force: true });
+        return tryAcquire(false);
+      }
+    }
+
+    throw new Error(
+      `Data directory "${resolvedDir}" is locked by an active or unreadable lock file at "${lockPath}". ` +
+        `Stop any running christopia-server or CLI operation using this directory, or remove "${lockPath}" if no process is running, then retry.`
+    );
+  };
+
+  await tryAcquire(true);
+
+  let released = false;
+  return async () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    try {
+      const raw = await fs.readFile(lockPath, "utf8");
+      const parsed = JSON.parse(raw);
+      if (isPlainObject(parsed) && parsed.token !== token) {
+        return;
+      }
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        return;
+      }
+    }
+    await fs.rm(lockPath, { force: true });
+  };
+}
+
 export class Store {
   #dataDir;
   #statePath;
   #limits;
   #state;
   #queue;
+  #lockRelease;
 
   /**
    * @param {string} dataDir
@@ -189,6 +309,7 @@ export class Store {
     this.#limits = limits;
     this.#state = createEmptyState();
     this.#queue = Promise.resolve();
+    this.#lockRelease = null;
   }
 
   get dataDir() {
@@ -207,17 +328,39 @@ export class Store {
 
   async init() {
     return this.#withLock(async () => {
-      await fs.mkdir(this.#dataDir, { recursive: true, mode: 0o700 });
+      if (!this.#lockRelease) {
+        this.#lockRelease = await acquireDataDirLock(this.#dataDir, "server");
+      }
       try {
-        const raw = await fs.readFile(this.#statePath, "utf8");
-        this.#state = validateState(JSON.parse(raw));
-      } catch (err) {
-        if (err && err.code === "ENOENT") {
-          this.#state = createEmptyState();
-          await atomicWriteJson(this.#statePath, this.#state);
-        } else {
-          throw err;
+        await fs.mkdir(this.#dataDir, { recursive: true, mode: 0o700 });
+        try {
+          const raw = await fs.readFile(this.#statePath, "utf8");
+          this.#state = validateState(JSON.parse(raw));
+        } catch (err) {
+          if (err && err.code === "ENOENT") {
+            this.#state = createEmptyState();
+            await atomicWriteJson(this.#statePath, this.#state);
+          } else {
+            throw err;
+          }
         }
+      } catch (err) {
+        const release = this.#lockRelease;
+        this.#lockRelease = null;
+        if (release) {
+          await release().catch(() => {});
+        }
+        throw err;
+      }
+    });
+  }
+
+  async close() {
+    return this.#withLock(async () => {
+      const release = this.#lockRelease;
+      this.#lockRelease = null;
+      if (release) {
+        await release();
       }
     });
   }

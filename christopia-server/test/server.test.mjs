@@ -5,8 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+import { createBackup, restoreBackup } from "../src/backup.mjs";
 import { loadConfig } from "../src/config.mjs";
 import { startServer } from "../src/server.mjs";
+import { LOCK_FILENAME, STATE_FILENAME } from "../src/store.mjs";
 
 const execFileAsync = promisify(execFile);
 const CLI_PATH = path.resolve(import.meta.dirname, "../src/cli.mjs");
@@ -449,4 +451,182 @@ test("jobs, strict limits, operational history, and clean CLI backup/restore", a
     revision: 1,
     item: { name: "budget.json", trashed: false, value: 42 },
   });
+});
+
+test("backup refuses dataDir/repo outputs and preserves lastBackupAt on failed output", async (t) => {
+  const dataDir = await makeTempDir("christopia-bkp-guard-");
+  const outDir = await makeTempDir("christopia-bkp-out-");
+  const statePath = path.join(dataDir, STATE_FILENAME);
+
+  const srv = await startTestServer(dataDir);
+  t.after(async () => {
+    await fs.rm(dataDir, { recursive: true, force: true });
+    await fs.rm(outDir, { recursive: true, force: true });
+  });
+
+  const putRes = await fetch(`${srv.url}/files/doc-1`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${TEST_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      expectedRevision: 0,
+      mutationId: "m-guard-1",
+      item: { title: "Protected" },
+    }),
+  });
+  assert.equal(putRes.status, 200);
+  await srv.close();
+
+  // Refuses writing backup over state.json or anywhere inside private dataDir
+  await assert.rejects(
+    createBackup({ dataDir, outFile: statePath }),
+    /outside the private data directory/i
+  );
+  await assert.rejects(
+    createBackup({ dataDir, outFile: path.join(dataDir, "nested", "backup.json") }),
+    /outside the private data directory/i
+  );
+
+  // Refuses writing backup inside the repository
+  const repoOut = path.resolve(import.meta.dirname, "../should-not-exist-backup.json");
+  await assert.rejects(
+    createBackup({ dataDir, outFile: repoOut }),
+    /outside the repository/i
+  );
+  await assert.rejects(
+    execFileAsync(process.execPath, [
+      CLI_PATH,
+      "backup",
+      "--data-dir",
+      dataDir,
+      "--out",
+      repoOut,
+    ])
+  );
+
+  // Failed output (e.g., outFile points to an existing directory) must NOT update lastBackupAt
+  await assert.rejects(createBackup({ dataDir, outFile: outDir }));
+
+  const stateAfterFailures = JSON.parse(await fs.readFile(statePath, "utf8"));
+  assert.equal(stateAfterFailures.version, 1);
+  assert.equal(stateAfterFailures.lastBackupAt, null);
+  assert.equal(stateAfterFailures.files["doc-1"].revision, 1);
+});
+
+test("exclusive dataDir ownership refuses live backup, restore, and concurrent server with recovery instructions", async (t) => {
+  const dataDir = await makeTempDir("christopia-lock-data-");
+  const backupDir = await makeTempDir("christopia-lock-bkp-");
+  const restoreTargetDir = await makeTempDir("christopia-lock-restore-");
+  const backupFile = path.join(backupDir, "snapshot.json");
+  const lockPath = path.join(dataDir, LOCK_FILENAME);
+
+  let srv = await startTestServer(dataDir);
+  t.after(async () => {
+    if (srv) await srv.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+    await fs.rm(backupDir, { recursive: true, force: true });
+    await fs.rm(restoreTargetDir, { recursive: true, force: true });
+  });
+
+  // Live server holds exclusive lock
+  await assert.rejects(
+    createBackup({ dataDir, outFile: backupFile }),
+    (err) => {
+      assert.match(err.message, /currently locked by server/i);
+      assert.match(err.message, /Stop the running christopia-server/i);
+      assert.ok(err.message.includes(LOCK_FILENAME));
+      return true;
+    }
+  );
+
+  // CLI backup is also refused while server is live
+  await assert.rejects(
+    execFileAsync(process.execPath, [
+      CLI_PATH,
+      "backup",
+      "--data-dir",
+      dataDir,
+      "--out",
+      backupFile,
+    ]),
+    (err) => {
+      assert.match(err.stderr, /currently locked by server/i);
+      assert.match(err.stderr, /Stop the running christopia-server/i);
+      return true;
+    }
+  );
+  await assert.rejects(fs.access(backupFile), { code: "ENOENT" });
+
+  // Concurrent server on the same dataDir is refused
+  await assert.rejects(
+    startTestServer(dataDir),
+    (err) => {
+      assert.match(err.message, /currently locked by server/i);
+      assert.match(err.message, /Stop the running christopia-server/i);
+      return true;
+    }
+  );
+
+  // Close server -> backup succeeds and persists lastBackupAt
+  await srv.close();
+  srv = null;
+
+  const backupResult = await createBackup({ dataDir, outFile: backupFile });
+  assert.equal(typeof backupResult.createdAt, "number");
+  const persistedState = JSON.parse(await fs.readFile(path.join(dataDir, STATE_FILENAME), "utf8"));
+  assert.equal(persistedState.lastBackupAt, backupResult.createdAt);
+
+  // Start server on restoreTargetDir and verify live restore is refused
+  srv = await startTestServer(restoreTargetDir);
+  await assert.rejects(
+    restoreBackup({ inFile: backupFile, dataDir: restoreTargetDir, force: true }),
+    (err) => {
+      assert.match(err.message, /currently locked by server/i);
+      assert.match(err.message, /Stop the running christopia-server/i);
+      return true;
+    }
+  );
+  await assert.rejects(
+    execFileAsync(process.execPath, [
+      CLI_PATH,
+      "restore",
+      "--in",
+      backupFile,
+      "--data-dir",
+      restoreTargetDir,
+      "--force",
+    ]),
+    (err) => {
+      assert.match(err.stderr, /currently locked by server/i);
+      return true;
+    }
+  );
+  await srv.close();
+  srv = null;
+
+  // Restore succeeds once server is stopped
+  const restored = await restoreBackup({ inFile: backupFile, dataDir: restoreTargetDir, force: true });
+  assert.equal(restored.lastBackupAt, backupResult.createdAt);
+
+  // Stale lock (dead PID) is reclaimed cleanly; malformed lock is refused with recovery instructions
+  await fs.writeFile(
+    lockPath,
+    JSON.stringify({ pid: 99999999, owner: "server", acquiredAt: Date.now(), token: "stale" }),
+    "utf8"
+  );
+  srv = await startTestServer(dataDir);
+  await srv.close();
+  srv = null;
+
+  await fs.writeFile(lockPath, "corrupt-lock-content", "utf8");
+  await assert.rejects(
+    startTestServer(dataDir),
+    (err) => {
+      assert.match(err.message, /unreadable lock file/i);
+      assert.ok(err.message.includes(LOCK_FILENAME));
+      return true;
+    }
+  );
 });

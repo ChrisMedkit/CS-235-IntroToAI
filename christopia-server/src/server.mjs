@@ -13,19 +13,24 @@ export async function startServer(overrides = {}) {
 
   const server = createAppServer(config, store);
 
-  await new Promise((resolve, reject) => {
-    const onError = (err) => {
-      server.off("listening", onListening);
-      reject(err);
-    };
-    const onListening = () => {
-      server.off("error", onError);
-      resolve();
-    };
-    server.once("error", onError);
-    server.once("listening", onListening);
-    server.listen(config.port, config.host);
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      const onError = (err) => {
+        server.off("listening", onListening);
+        reject(err);
+      };
+      const onListening = () => {
+        server.off("error", onError);
+        resolve();
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(config.port, config.host);
+    });
+  } catch (err) {
+    await store.close().catch(() => {});
+    throw err;
+  }
 
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : config.port;
@@ -36,9 +41,13 @@ export async function startServer(overrides = {}) {
     server,
     url: `http://${config.host}:${actualPort}`,
     async close() {
-      await new Promise((resolve, reject) => {
-        server.close((err) => (err ? reject(err) : resolve()));
-      });
+      try {
+        await new Promise((resolve, reject) => {
+          server.close((err) => (err ? reject(err) : resolve()));
+        });
+      } finally {
+        await store.close();
+      }
     },
   };
 }
@@ -47,10 +56,17 @@ const isMain = import.meta.url === `file://${process.argv[1]}`;
 
 if (isMain) {
   startServer()
-    .then(({ url, config }) => {
+    .then(({ url, config, close }) => {
       console.log(`christopia-server listening on ${url} (dataDir: ${config.dataDir})`);
-      const shutdown = () => {
-        process.exit(0);
+      let closing = false;
+      const shutdown = async () => {
+        if (closing) return;
+        closing = true;
+        try {
+          await close();
+        } finally {
+          process.exit(0);
+        }
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);
