@@ -7,8 +7,93 @@ import {
   convertRecord,
   validateRecord,
 } from "./records.js";
+import { labs as MATH_LABS } from "./labs/math.js";
 
 export const MATH_APPS = MATH_APP_IDS;
+
+const MATH_LAB_IDS = new Set(MATH_LABS.map((lab) => lab.id));
+const LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const LAB_CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
+
+function isPlainLabObject(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || Object.getPrototypeOf(proto) === null;
+}
+
+function validateMathLabState(raw) {
+  if (!isPlainLabObject(raw)) {
+    throw new TypeError("math-lab state must be a plain object.");
+  }
+  if (Object.getOwnPropertySymbols(raw).length > 0) {
+    throw new TypeError("math-lab state must not contain symbol keys.");
+  }
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      throw new TypeError(`math-lab state contains forbidden property "${key}".`);
+    }
+    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    if (desc && (desc.get || desc.set)) {
+      throw new TypeError(`math-lab state property "${key}" must be a plain data property.`);
+    }
+    if (!LAB_STATE_KEYS.has(key)) {
+      throw new TypeError(`math-lab state contains unexpected property "${key}".`);
+    }
+  }
+
+  const category = raw.category;
+  if (category !== "math") {
+    throw new RangeError(`math-lab state category must be "math", got "${String(category)}".`);
+  }
+
+  const labId = raw.labId;
+  if (typeof labId !== "string" || !MATH_LAB_IDS.has(labId)) {
+    throw new RangeError(`Invalid math-lab labId: "${String(labId)}".`);
+  }
+
+  const input = raw.input;
+  if (typeof input !== "string") {
+    throw new TypeError("math-lab state input must be a string.");
+  }
+  if (LAB_CONTROL_CHAR_RE.test(input)) {
+    throw new RangeError("math-lab state input contains disallowed control characters.");
+  }
+  if (input.length > LIMITS.maxExperimentBytes) {
+    throw new RangeError(`math-lab state input exceeds ${LIMITS.maxExperimentBytes} characters.`);
+  }
+
+  const seed = raw.seed;
+  if (typeof seed !== "number" || !Number.isInteger(seed) || !Number.isSafeInteger(seed)) {
+    throw new RangeError("math-lab state seed must be a finite safe integer.");
+  }
+
+  const index = raw.index;
+  if (
+    typeof index !== "number" ||
+    !Number.isInteger(index) ||
+    !Number.isSafeInteger(index) ||
+    index < 0
+  ) {
+    throw new RangeError("math-lab state index must be a nonnegative safe integer.");
+  }
+
+  return {
+    category,
+    labId,
+    input,
+    seed: seed === 0 ? 0 : seed,
+    index: index === 0 ? 0 : index,
+  };
+}
+
+function requireMathLabBridge(doc, method) {
+  const lab = doc.defaultView?.christopiaLab;
+  if (!lab || typeof lab[method] !== "function") {
+    throw new Error(`Cannot access window.christopiaLab.${method}() in math-lab document.`);
+  }
+  return lab;
+}
 
 const RASTER_DATA_URL_PREFIX_RE = /^data:(image\/(?:png|jpeg|jpg|webp|gif|bmp));base64,(.+)$/i;
 
@@ -216,6 +301,16 @@ export function readMath(appId, doc) {
     });
   }
 
+  if (appId === "math-lab") {
+    const lab = requireMathLabBridge(doc, "readState");
+    const state = validateMathLabState(lab.readState());
+    return validateRecord({
+      version: RECORD_VERSION,
+      type: "experiment",
+      data: { appId: "math-lab", state },
+    });
+  }
+
   // scanner
   const scanText = requireEl(doc, "scan-text", "scanner");
   const text = String(scanText.value ?? "");
@@ -252,6 +347,9 @@ export function readMath(appId, doc) {
 export async function writeMath(appId, doc, record) {
   assertValidContext(appId, doc);
   const adapted = convertRecord(record, appId);
+  if (appId === "math-lab") {
+    validateMathLabState(adapted.data.state);
+  }
   await waitUntilReady(doc);
 
   if (appId === "matrix") {
@@ -332,6 +430,17 @@ export async function writeMath(appId, doc, record) {
     }
     source.dispatchEvent?.(makeEvent(doc, "input", { bubbles: true }));
     return adapted;
+  }
+
+  if (appId === "math-lab") {
+    const state = validateMathLabState(adapted.data.state);
+    const lab = requireMathLabBridge(doc, "writeState");
+    await lab.writeState({ ...state });
+    return validateRecord({
+      version: RECORD_VERSION,
+      type: "experiment",
+      data: { appId: "math-lab", state },
+    });
   }
 
   // scanner

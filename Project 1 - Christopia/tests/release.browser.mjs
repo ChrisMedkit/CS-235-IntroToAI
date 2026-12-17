@@ -1,5 +1,5 @@
 // Release A verification suite (Roadmap A3-A11):
-// - All 13 apps via Start menu, direct standalone URLs, launch/close, minimize/restore (win.hidden)
+// - All 15 apps via Start menu, direct standalone URLs, launch/close, minimize/restore (win.hidden)
 // - Window management, Task Manager, Settings, Unsaved warnings, Typed data exchange
 // - Keyboard-only navigation, Phone touch stacking, Zoom, Reduced motion
 // - Journal privacy, Local Drive, Session restore, Offline reload & Release A demonstration
@@ -62,6 +62,36 @@ class SuiteRunner {
     }
     return failed.length === 0;
   }
+}
+
+const CS_LAB_SAMPLE = [
+  "states: q0, q1, q2",
+  "start: q0",
+  "accept: q2",
+  "transitions:",
+  "q0, a -> q1",
+  "q0, b -> q0",
+  "q1, b -> q2",
+  "q1, a -> q1",
+  "q2, a -> q2",
+  "q2, b -> q2",
+  "input: aabba",
+].join("\n");
+
+async function waitForLabState(frame, predicate, description, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastState = null;
+  while (Date.now() < deadline) {
+    lastState = await frame
+      .locator(":root")
+      .evaluate(() => window.christopiaLab?.readState?.() ?? null)
+      .catch(() => null);
+    if (predicate(lastState)) {
+      return lastState;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`Timed out waiting for ${description} (last state: ${JSON.stringify(lastState)})`);
 }
 
 async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {}) {
@@ -322,15 +352,85 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
       };
     }
 
+    case "math-lab": {
+      const picker = frame.locator("#lab-picker");
+      const input = frame.locator("#lab-input");
+      const seed = frame.locator("#lab-seed");
+      await picker.waitFor({ state: "visible" });
+      await picker.selectOption("transform");
+      await seed.fill("7");
+      await seed.press("Tab");
+      await input.fill("2 0 0\n0 3 0\n0 0 4");
+      await press(frame.getByRole("button", { name: /^Run$/i }), touch);
+      await waitForLabState(
+        frame,
+        (s) => s && s.category === "math" && s.labId === "transform" && s.index === 0,
+        "math-lab transform run at index 0",
+      );
+      await press(frame.getByRole("button", { name: /^Step$/i }), touch);
+      const stepState = await waitForLabState(
+        frame,
+        (s) => s && s.category === "math" && s.labId === "transform" && s.index >= 1,
+        "math-lab step to index >= 1",
+      );
+      return async () => {
+        assert.equal(await picker.inputValue(), "transform");
+        assert.equal(await input.inputValue(), "2 0 0\n0 3 0\n0 0 4");
+        assert.equal(await seed.inputValue(), "7");
+        const restored = await frame.locator(":root").evaluate(() => window.christopiaLab?.readState?.() ?? null);
+        assert.deepEqual(restored, stepState);
+      };
+    }
+
+    case "cs-lab": {
+      const picker = frame.locator("#lab-picker");
+      const input = frame.locator("#lab-input");
+      const seed = frame.locator("#lab-seed");
+      await picker.waitFor({ state: "visible" });
+      await picker.selectOption("finite-automata");
+      await seed.fill("5");
+      await seed.press("Tab");
+      await input.fill(CS_LAB_SAMPLE);
+      await press(frame.getByRole("button", { name: /^Run$/i }), touch);
+      await waitForLabState(
+        frame,
+        (s) => s && s.category === "cs" && s.labId === "finite-automata" && s.index === 0,
+        "cs-lab finite-automata run at index 0",
+      );
+      await press(frame.getByRole("button", { name: /^Step$/i }), touch);
+      const stepState = await waitForLabState(
+        frame,
+        (s) => s && s.category === "cs" && s.labId === "finite-automata" && s.index >= 1,
+        "cs-lab step to index >= 1",
+      );
+      return async () => {
+        assert.equal(await picker.inputValue(), "finite-automata");
+        assert.equal(await input.inputValue(), CS_LAB_SAMPLE);
+        assert.equal(await seed.inputValue(), "5");
+        const restored = await frame.locator(":root").evaluate(() => window.christopiaLab?.readState?.() ?? null);
+        assert.deepEqual(restored, stepState);
+      };
+    }
+
     default:
       throw new Error(`No test procedure defined for app "${id}"`);
   }
 }
 
-/** Suite 1: All 13 live catalog apps — direct URL, Start launch, app check, minimize/restore, close/reopen. */
-async function suiteAll13Apps(runner, browser, base, engine, fixtures) {
-  console.log("\n[Suite 1] All 13 apps via Start, standalone URLs, minimize/restore & close");
-  assert.equal(CATALOG.length, 13, "Catalog must contain exactly 13 live apps");
+/** Suite 1: All 15 live catalog apps — direct URL, Start launch, app check, minimize/restore, close/reopen. */
+async function suiteAll15Apps(runner, browser, base, engine, fixtures) {
+  console.log("\n[Suite 1] All 15 apps via Start, standalone URLs, minimize/restore & close");
+  assert.equal(CATALOG.length, 15, "Catalog must contain exactly 15 live apps");
+  assert.equal(
+    CATALOG.find((t) => t.id === "math-lab")?.href,
+    "math/lab.html",
+    "Catalog must include math-lab with href math/lab.html",
+  );
+  assert.equal(
+    CATALOG.find((t) => t.id === "cs-lab")?.href,
+    "cs/lab.html",
+    "Catalog must include cs-lab with href cs/lab.html",
+  );
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     storageState: buildStorageState(base.origin, fixtures),
@@ -342,7 +442,7 @@ async function suiteAll13Apps(runner, browser, base, engine, fixtures) {
   const url = (path) => new URL(path, base).href;
 
   try {
-    // 1A. Verify all 13 direct standalone URLs load cleanly.
+    // 1A. Verify all 15 direct standalone URLs load cleanly.
     for (const tool of CATALOG) {
       await runner.check("Standalone", `${tool.name} (${tool.href})`, async () => {
         const res = await page.goto(url(tool.href));
@@ -355,7 +455,7 @@ async function suiteAll13Apps(runner, browser, base, engine, fixtures) {
       });
     }
 
-    // 1B. Launch each of the 13 apps via Start on tools.html.
+    // 1B. Launch each of the 15 apps via Start on tools.html.
     await page.goto(url("tools.html"));
     for (const tool of CATALOG) {
       await runner.check("Start+Window+MinRestore", `${tool.name} (${tool.id})`, async () => {
@@ -408,7 +508,7 @@ async function suiteAll13Apps(runner, browser, base, engine, fixtures) {
       });
     }
 
-    await runner.check("Standalone+Start", "Zero pageerror events across all 13 apps", async () => {
+    await runner.check("Standalone+Start", "Zero pageerror events across all 15 apps", async () => {
       assert.deepEqual(errors, []);
     });
   } finally {
@@ -930,7 +1030,7 @@ async function main() {
     const browser = await playwright[engine].launch();
     console.log(`Running Release A verification on ${engine} ${browser.version()} at ${base.href}`);
     try {
-      await suiteAll13Apps(runner, browser, base, engine, fixtures);
+      await suiteAll15Apps(runner, browser, base, engine, fixtures);
       await suiteWindowAndDesktopControls(runner, browser, base, fixtures);
       await suiteKeyboardOnly(runner, browser, base, fixtures);
       await suitePhoneTouch(runner, browser, base, engine, fixtures);

@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-341e301b7d3a";
+const CACHE_VERSION = "christopia-offline-61632cbb5b8e";
 const PRECACHE_ASSETS = [
   "cs/big-o.html",
   "cs/data-structures.html",
@@ -30,15 +30,18 @@ const PRECACHE_ASSETS = [
   "images/badges/made-with-claude.svg",
   "images/badges/math-inside.svg",
   "images/bigo.svg",
+  "images/cs-lab.svg",
   "images/events.svg",
   "images/forum.svg",
   "images/friends.svg",
   "images/graphs.svg",
   "images/hero.jpg",
   "images/icons/bigo.svg",
+  "images/icons/cs-lab.svg",
   "images/icons/folder.svg",
   "images/icons/graphs.svg",
   "images/icons/latex.svg",
+  "images/icons/math-lab.svg",
   "images/icons/matrix.svg",
   "images/icons/plotter.svg",
   "images/icons/regex.svg",
@@ -47,6 +50,7 @@ const PRECACHE_ASSETS = [
   "images/icons/structures.svg",
   "images/journal.svg",
   "images/latex.svg",
+  "images/math-lab.svg",
   "images/matrix.svg",
   "images/me/calculator.svg",
   "images/me/headphones.svg",
