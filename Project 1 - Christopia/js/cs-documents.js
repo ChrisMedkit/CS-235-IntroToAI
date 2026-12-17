@@ -10,9 +10,13 @@ import {
   fitComplexity,
   explainRegex,
 } from "./cs-lib.js";
+import { labs as CS_LABS } from "./labs/cs.js";
 
 export const CS_ADAPTER_SYMBOL = Symbol.for("christopia.csAdapter");
-export const CS_APP_IDS = Object.freeze(["sorting", "structures", "graphs", "bigo", "regex"]);
+export const CS_APP_IDS = Object.freeze(["sorting", "structures", "graphs", "bigo", "regex", "cs-lab"]);
+const CS_LAB_IDS = new Set(CS_LABS.map((lab) => lab.id));
+const CS_LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
+const CS_LAB_MAX_INPUT = 64 * 1024;
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -524,12 +528,56 @@ function validateRegexState(raw) {
   return { pattern, flags, preset, text, replacement };
 }
 
+function validateCsLabState(raw) {
+  const obj = assertPlainObject(raw, "cs-lab state");
+  if (Object.getOwnPropertySymbols(obj).length > 0) {
+    throw new TypeError("cs-lab state must not contain symbol keys.");
+  }
+  for (const key of Object.getOwnPropertyNames(obj)) {
+    const desc = Object.getOwnPropertyDescriptor(obj, key);
+    if (desc && (desc.get || desc.set)) {
+      throw new TypeError(`cs-lab state property "${key}" must be a plain data property.`);
+    }
+    if (!CS_LAB_STATE_KEYS.has(key)) {
+      throw new TypeError(`cs-lab state contains unexpected property "${key}".`);
+    }
+  }
+  const category = own(obj, "category");
+  if (category !== "cs") {
+    throw new RangeError(`cs-lab state category must be "cs", got "${String(category)}".`);
+  }
+  const labId = assertEnum(own(obj, "labId"), CS_LAB_IDS, "cs-lab labId");
+  const input = assertBoundedString(own(obj, "input"), CS_LAB_MAX_INPUT, "cs-lab input", {
+    allowNewlines: true,
+  });
+  const seed = assertFiniteNumber(
+    own(obj, "seed"),
+    Number.MIN_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER,
+    "cs-lab seed",
+    { integer: true },
+  );
+  const index = assertFiniteNumber(own(obj, "index"), 0, Number.MAX_SAFE_INTEGER, "cs-lab index", {
+    integer: true,
+  });
+  return { category, labId, input, seed, index };
+}
+
+function requireCsLabBridge(doc, method) {
+  const lab = doc.defaultView?.christopiaLab;
+  if (!lab || typeof lab[method] !== "function") {
+    throw new Error(`Cannot access window.christopiaLab.${method}() in cs-lab document.`);
+  }
+  return lab;
+}
+
 const VALIDATORS = {
   sorting: validateSortingState,
   structures: validateStructuresState,
   graphs: validateGraphsState,
   bigo: validateBigOState,
   regex: validateRegexState,
+  "cs-lab": validateCsLabState,
 };
 
 export function validateCSState(appId, rawState) {
@@ -898,14 +946,18 @@ export function readCS(appId, doc) {
   assertAppId(appId);
   assertDoc(doc);
   const adapter = getAdapter(appId, doc);
-  const rawState = adapter ? adapter.read() : readDomFallback(appId, doc);
+  const rawState = adapter
+    ? adapter.read()
+    : appId === "cs-lab"
+      ? requireCsLabBridge(doc, "readState").readState()
+      : readDomFallback(appId, doc);
   const state = validateCSState(appId, rawState);
   return { version: 1, type: "experiment", data: { appId, state } };
 }
 
 /**
  * Validate an untrusted experiment record and apply it safely to an iframe's contentDocument.
- * @param {"sorting"|"structures"|"graphs"|"bigo"|"regex"} appId
+ * @param {"sorting"|"structures"|"graphs"|"bigo"|"regex"|"cs-lab"} appId
  * @param {Document} doc
  * @param {unknown} record
  * @returns {Promise<{version: 1, type: "experiment", data: {appId: string, state: object}}>}
@@ -924,6 +976,8 @@ export async function writeCS(appId, doc, record) {
   const adapter = getAdapter(appId, doc);
   if (adapter) {
     await adapter.write(validated.data.state);
+  } else if (appId === "cs-lab") {
+    await requireCsLabBridge(doc, "writeState").writeState({ ...validated.data.state });
   } else {
     writeDomFallback(appId, doc, validated.data.state);
   }

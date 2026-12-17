@@ -12,6 +12,7 @@
     />
     <link rel="stylesheet" href="https://unpkg.com/98.css@0.1.21/dist/98.css" />
     <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/services.css" />
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -160,6 +161,18 @@
                   </a>
                 </li>
                 <li class="tool-card">
+                  <a href="math/lab.html">
+                    <img
+                      src="images/math-lab.svg"
+                      alt="Math Lab preview"
+                      width="640"
+                      height="360"
+                    />
+                    <h3>Math Lab</h3>
+                    <p>Interactive 3D surfaces, linear transforms, ODEs, fractals and chaos.</p>
+                  </a>
+                </li>
+                <li class="tool-card">
                   <a href="cs/sorting.html">
                     <img
                       src="images/sorting.svg"
@@ -220,6 +233,18 @@
                   </a>
                 </li>
                 <li class="tool-card">
+                  <a href="cs/lab.html">
+                    <img
+                      src="images/cs-lab.svg"
+                      alt="CS Lab preview"
+                      width="640"
+                      height="360"
+                    />
+                    <h3>CS Lab</h3>
+                    <p>Interactive automata, CPU, scheduling, SQL, Git DAG and neural net labs.</p>
+                  </a>
+                </li>
+                <li class="tool-card">
                   <a href="social/forum.html">
                     <img src="images/forum.svg" alt="Forum preview" width="640" height="360" />
                     <h3>Forum</h3>
@@ -258,8 +283,8 @@
         </div>
 
         <div class="portal-col">
-          <!-- Control panel: services that aren't tools yet. renderServices() in js/script.js re-renders
-               it from the "planned" entries in js/tools.js plus empty bays; this static copy is the no-JS fallback. -->
+          <!-- Control panel: 6-bay glass-blue services rack. initServicesRack() in js/services.js
+               hydrates it with interactive panels; this static copy is the offline/no-JS fallback. -->
           <section class="window" id="services" aria-labelledby="services-heading">
             <div class="title-bar">
               <h2 class="title-bar-text" id="services-heading">
@@ -270,40 +295,44 @@
               <div class="rack">
                 <ul class="rack-units" id="rack-units">
                   <li class="rack-unit">
-                    <span class="led led-amber" aria-hidden="true"></span
+                    <span class="led" aria-hidden="true"></span
                     ><span class="unit-name">Home Server</span
-                    ><span class="unit-status">Offline · coming soon</span
-                    ><span class="unit-note">Status of services on the home server.</span>
+                    ><span class="unit-status">Offline</span
+                    ><span class="unit-note">Health, metrics, bounded summary jobs, and last backup.</span>
                   </li>
                   <li class="rack-unit">
                     <span class="led led-amber" aria-hidden="true"></span
                     ><span class="unit-name">Smart Home</span
-                    ><span class="unit-status">Offline · coming soon</span
-                    ><span class="unit-note">Lights and devices.</span>
+                    ><span class="unit-status">Read-only · Offline</span
+                    ><span class="unit-note">Read-only view until devices and permissions are defined.</span>
                   </li>
-                  <li class="rack-unit empty">
-                    <span class="led" aria-hidden="true"></span
-                    ><span class="unit-name">Empty bay</span
-                    ><span class="unit-status">Coming soon</span>
+                  <li class="rack-unit">
+                    <span class="led led-green" aria-hidden="true"></span
+                    ><span class="unit-name">Drive</span
+                    ><span class="unit-status">Local-first · Ready</span
+                    ><span class="unit-note">Local IndexedDB files with explicit opt-in sync.</span>
                   </li>
-                  <li class="rack-unit empty">
-                    <span class="led" aria-hidden="true"></span
-                    ><span class="unit-name">Empty bay</span
-                    ><span class="unit-status">Coming soon</span>
+                  <li class="rack-unit">
+                    <span class="led led-amber" aria-hidden="true"></span
+                    ><span class="unit-name">Online</span
+                    ><span class="unit-status">Reserved · Release D</span
+                    ><span class="unit-note">Accounts, friends, presence, and messaging (planned).</span>
                   </li>
-                  <li class="rack-unit empty">
-                    <span class="led" aria-hidden="true"></span
-                    ><span class="unit-name">Empty bay</span
-                    ><span class="unit-status">Coming soon</span>
+                  <li class="rack-unit">
+                    <span class="led led-amber" aria-hidden="true"></span
+                    ><span class="unit-name">AI</span
+                    ><span class="unit-status">Reserved · Release E</span
+                    ><span class="unit-note">Local model assistant and cited search (planned).</span>
                   </li>
-                  <li class="rack-unit empty">
-                    <span class="led" aria-hidden="true"></span
-                    ><span class="unit-name">Empty bay</span
-                    ><span class="unit-status">Coming soon</span>
+                  <li class="rack-unit">
+                    <span class="led led-amber" aria-hidden="true"></span
+                    ><span class="unit-name">Media</span
+                    ><span class="unit-status">Reserved · Release F</span
+                    ><span class="unit-note">Arcade cabinets and media center (planned).</span>
                   </li>
                 </ul>
               </div>
-              <p class="rack-footer" id="rack-summary">0 online · 2 planned · 4 empty bays</p>
+              <p class="rack-footer" id="rack-summary">0 online · 1 local-first · 1 read-only · 3 reserved</p>
             </div>
           </section>
         </div>

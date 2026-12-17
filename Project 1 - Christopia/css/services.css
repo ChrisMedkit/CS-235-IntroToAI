@@ -1,0 +1,289 @@
+/* Glass-blue Windows 98 Home services rack & 6 matching service panels (Release C). */
+
+@media (min-width: 1000px) {
+  .portal {
+    grid-template-columns: 200px minmax(0, 1fr) minmax(290px, 340px);
+  }
+}
+
+/* Override the dark rack face in style.css with the approved glass-blue Windows 98 rack. */
+#services .rack {
+  padding: 8px;
+  border-radius: 0;
+  background: linear-gradient(180deg, rgb(214 238 252 / 0.88), rgb(186 224 247 / 0.82));
+  border: 1px solid #0b5f8f;
+  box-shadow: var(--bevel-in);
+}
+
+#services .rack-units {
+  gap: 6px;
+}
+
+#services .rack-unit {
+  display: block;
+  padding: 0;
+  background: var(--glass);
+  border: 1px solid #6ba4c7;
+  box-shadow: var(--bevel-out);
+  color: var(--text);
+}
+
+#services .rack-unit-toggle {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+  text-align: left;
+  padding: 7px 10px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--title-bar);
+  color: var(--accent-text);
+  cursor: pointer;
+  min-height: 40px;
+}
+
+#services .rack-unit-toggle:hover {
+  filter: brightness(1.06);
+}
+
+#services .rack-unit-toggle:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
+}
+
+#services .rack-unit .led {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #6c7c88;
+  box-shadow: inset 0 0 0 1px #062538;
+}
+
+#services .rack-unit .led-green {
+  background: #22d36b;
+  box-shadow:
+    0 0 6px #22d36b,
+    inset 0 0 0 1px #094a24;
+}
+
+#services .rack-unit .led-amber {
+  background: #ffbe2e;
+  box-shadow:
+    0 0 6px #ffbe2e,
+    inset 0 0 0 1px #614100;
+}
+
+#services .rack-unit .led-red {
+  background: #ff5454;
+  box-shadow:
+    0 0 6px #ff5454,
+    inset 0 0 0 1px #5c0000;
+}
+
+#services .rack-unit .unit-name {
+  grid-column: 2;
+  grid-row: 1;
+  font: 700 0.92rem var(--font);
+  color: #ffffff;
+}
+
+#services .rack-unit .unit-status {
+  grid-column: 2;
+  grid-row: 2;
+  font: 11px var(--font-ui);
+  color: #e6f5ff;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#services .rack-unit .unit-chevron {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  font: 12px var(--font-ui);
+  color: #ffffff;
+  padding-left: 4px;
+}
+
+#services .service-panel {
+  padding: 8px 10px;
+  background: rgb(244 250 254 / 0.92);
+  border-top: 1px solid #96c3df;
+  display: grid;
+  gap: 8px;
+  font: 12px/1.4 var(--font);
+  color: var(--text);
+}
+
+#services .service-panel[hidden] {
+  display: none;
+}
+
+#services .svc-form,
+#services .svc-job-form {
+  display: grid;
+  gap: 6px;
+}
+
+#services .svc-field {
+  display: grid;
+  gap: 2px;
+}
+
+#services .svc-field label,
+#services .svc-job-form label {
+  font: 700 11px var(--font-ui);
+  color: #0b3b59;
+}
+
+#services .svc-field input,
+#services .svc-inline input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  font: 12px var(--mono);
+  background: #ffffff;
+  color: var(--text);
+  border: 1px solid #6b8ea6;
+  box-shadow: var(--bevel-in);
+}
+
+#services .svc-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+#services .svc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#services .svc-btn {
+  padding: 4px 8px;
+  min-height: 28px;
+  font: 11px var(--font-ui);
+  color: var(--text);
+  background: var(--gloss);
+  border: 1px solid #4e7e9d;
+  box-shadow: var(--bevel-out);
+  cursor: pointer;
+}
+
+#services .svc-btn:active:not(:disabled) {
+  box-shadow: var(--bevel-in);
+  background: var(--pressed);
+}
+
+#services .svc-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#services .svc-btn:focus-visible,
+#services .svc-field input:focus-visible,
+#services .svc-inline input:focus-visible,
+#services .svc-check input:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+#services .svc-message,
+#services .svc-note {
+  margin: 0;
+  padding: 5px 7px;
+  font: 11px/1.4 var(--font-ui);
+  background: rgb(225 242 252 / 0.85);
+  border: 1px solid #9cc4dd;
+  color: #082b42;
+}
+
+#services .svc-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  font: 11px var(--font-ui);
+}
+
+#services .svc-meta dt {
+  font-weight: 700;
+  color: #0b3b59;
+}
+
+#services .svc-meta dd {
+  margin: 0;
+  font-family: var(--mono);
+  word-break: break-word;
+}
+
+#services .svc-counts {
+  grid-template-columns: repeat(3, auto 1fr);
+  gap: 4px 6px;
+}
+
+#services .svc-subhead {
+  margin: 2px 0 0;
+  font: 700 11px var(--font-ui);
+  color: #0b3b59;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+#services .svc-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 6px;
+  max-height: 110px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #7aa3bd;
+  box-shadow: var(--bevel-in);
+  font: 11px/1.4 var(--mono);
+  display: grid;
+  gap: 3px;
+}
+
+#services .svc-list .svc-empty {
+  color: var(--muted);
+  font-family: var(--font-ui);
+}
+
+#services .svc-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 11px/1.3 var(--font-ui);
+  color: #082b42;
+  cursor: pointer;
+}
+
+#services .svc-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  #services .svc-inline {
+    grid-template-columns: 1fr;
+  }
+  #services .svc-counts {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #services .rack-unit .led-amber {
+    animation: none;
+  }
+}

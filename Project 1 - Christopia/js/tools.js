@@ -86,6 +86,15 @@ export const TOOLS = [
     size: { width: 600, height: 540, minHeight: 400 },
   },
   {
+    id: "math-lab",
+    name: "Math Lab",
+    href: "math/lab.html",
+    summary: "Interactive 3D surfaces, linear transforms, ODEs, fractals and chaos.",
+    category: "math",
+    fileTypes: ["experiment", "matrix"],
+    size: { width: 820, height: 600, minWidth: 360, minHeight: 400 },
+  },
+  {
     id: "sorting",
     name: "Sorting Visualizer",
     href: "cs/sorting.html",
@@ -124,6 +133,15 @@ export const TOOLS = [
     summary: "Build a regular expression from blocks, see it explained and matched.",
     category: "cs",
     size: { width: 680, height: 560, minHeight: 400 },
+  },
+  {
+    id: "cs-lab",
+    name: "CS Lab",
+    href: "cs/lab.html",
+    summary: "Interactive automata, CPU, scheduling, SQL, Git DAG and neural net labs.",
+    category: "cs",
+    fileTypes: ["experiment"],
+    size: { width: 820, height: 600, minWidth: 360, minHeight: 400 },
   },
   {
     id: "forum",

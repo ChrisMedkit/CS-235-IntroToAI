@@ -1,8 +1,9 @@
 // Shared script for every page: mobile nav, taskbar + Start menu, galleries, early-internet extras.
 // Tool pages add their own module (plotter.js, ...) for page-specific behavior.
 import { el, toolLink } from "./dom.js";
-import { TOOLS, PLANNED_SERVICES, toolsFor } from "./tools.js";
+import { TOOLS, toolsFor } from "./tools.js";
 import { STICKERS } from "./stickers.js";
+import { initServicesRack } from "./services.js";
 
 // Load optional offline support if available without letting a missing module break the site.
 import("./offline.js").catch(() => {});
@@ -362,37 +363,9 @@ function initHitCounter() {
 
 /* ---------------- Home: services control panel ---------------- */
 
-const EMPTY_BAYS = 4; // blank "coming soon" slots under the planned services
-
-/** One rack unit: status light, name, status, optional note. */
-function rackUnit(name, status, note, ledClass) {
-  const li = el("li", { className: "rack-unit" });
-  const led = el("span", { className: `led ${ledClass}`.trim() });
-  led.setAttribute("aria-hidden", "true");
-  li.append(
-    led,
-    el("span", { className: "unit-name", textContent: name }),
-    el("span", { className: "unit-status", textContent: status }),
-  );
-  if (note) li.append(el("span", { className: "unit-note", textContent: note }));
-  return li;
-}
-
-/** Home's control panel: services that aren't tools yet (status "planned" in tools.js), then empty bays. */
+/** Home's control panel: hydrate the 6-bay glass-blue services rack if present on this page. */
 function renderServices() {
-  const list = document.getElementById("rack-units");
-  if (!list) return;
-  const units = PLANNED_SERVICES.map((t) =>
-    rackUnit(t.name, "Offline · coming soon", t.summary, "led-amber"),
-  );
-  for (let i = 0; i < EMPTY_BAYS; i++) {
-    const bay = rackUnit("Empty bay", "Coming soon", "", "");
-    bay.classList.add("empty");
-    units.push(bay);
-  }
-  list.replaceChildren(...units);
-  document.getElementById("rack-summary").textContent =
-    `0 online · ${PLANNED_SERVICES.length} planned · ${EMPTY_BAYS} empty bays`;
+  initServicesRack();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
