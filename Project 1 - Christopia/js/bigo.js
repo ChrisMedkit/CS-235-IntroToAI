@@ -1,5 +1,6 @@
 // Big-O page: growth curves (Plotly global from the CDN) and a benchmark that times real code.
 import { GROWTH, fitComplexity } from "./cs-lib.js";
+import { registerCSAdapter, validateCSState } from "./cs-documents.js";
 
 const PRETTY = {
   1: "O(1)",
@@ -12,34 +13,71 @@ const PRETTY = {
   "n!": "O(n!)",
 };
 const EXPLODING = ["2^n", "n!"];
+const VGA_COLORS = [
+  "#000080",
+  "#008000",
+  "#800000",
+  "#008080",
+  "#800080",
+  "#808000",
+  "#ff0000",
+  "#0000ff",
+];
+const DARK_COLORS = [
+  "#7cc9ff",
+  "#5ee69c",
+  "#ff8e8e",
+  "#5ce1e6",
+  "#e19bff",
+  "#ffe94a",
+  "#ffb86c",
+  "#ffffff",
+];
+
+const state = {
+  suspended: false,
+  closed: false,
+  benchEpoch: 0,
+  lastBench: null, // { algorithm, sizes, times, fit }
+  rafId: null,
+  frameTimer: null,
+  cancelFrame: null,
+  resumeWaiter: null,
+};
+
+let ac = null;
+let resizeObserver = null;
+let themeObserver = null;
+let initialized = false;
 
 const $ = (id) => document.getElementById(id);
+const hostWindow = () =>
+  (typeof document !== "undefined" ? document.defaultView : null) ??
+  (typeof window !== "undefined" ? window : null);
 
 /* ---------------- Growth curves ---------------- */
 
 /** Plotly colors from the site's CSS tokens, so charts match the page. */
 function theme() {
-  const css = getComputedStyle(document.documentElement);
+  const root = document.documentElement;
+  const css = getComputedStyle(root);
   const token = (name) => css.getPropertyValue(name).trim();
+  const dark =
+    root.dataset.astraContrast === "high" || root.dataset.astraTheme === "midnight-glass";
+  const surface = token("--surface") || "#ffffff";
+  const embedded = root.classList.contains("embedded");
   return {
     // White plot area inside the sunken .plot frame, like a 98 chart control.
-    paper_bgcolor: "#ffffff",
-    plot_bgcolor: "#ffffff",
-    font: { family: "M PLUS Rounded 1c, system-ui, sans-serif", color: token("--text") },
-    // The classic 16-color VGA palette (the dark half reads best on white).
-    colorway: [
-      "#000080",
-      "#008000",
-      "#800000",
-      "#008080",
-      "#800080",
-      "#808000",
-      "#ff0000",
-      "#0000ff",
-    ],
-    margin: { l: 60, r: 20, t: 20, b: 50 },
-    legend: { orientation: "h", y: -0.2 },
-    gridcolor: "#dfdfdf",
+    paper_bgcolor: surface,
+    plot_bgcolor: surface,
+    font: {
+      family: embedded ? "system-ui, sans-serif" : "M PLUS Rounded 1c, system-ui, sans-serif",
+      color: token("--text") || "#000000",
+    },
+    colorway: dark ? DARK_COLORS : VGA_COLORS,
+    margin: embedded ? { l: 52, r: 16, t: 16, b: 44 } : { l: 60, r: 20, t: 20, b: 50 },
+    legend: { orientation: "h", y: embedded ? -0.3 : -0.2 },
+    gridcolor: dark ? "#365573" : "#dfdfdf",
   };
 }
 
@@ -47,6 +85,7 @@ const CONFIG = { responsive: true, displaylogo: false };
 
 /** Redraw the checked growth curves for n = 1..nMax. */
 function drawCurves() {
+  if (state.closed || state.suspended || typeof Plotly === "undefined" || !$("bigo-plot")) return;
   const nMax = Number($("bigo-n").value);
   const log = $("bigo-log").checked;
   const checked = [...$("bigo-classes").querySelectorAll("input:checked")].map((box) => box.value);
@@ -215,8 +254,59 @@ const ALGORITHMS = {
 };
 
 const randomArray = (n) => Array.from({ length: n }, () => Math.floor(Math.random() * 1e9));
-const nextFrame = () =>
-  new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+function clearPendingFrame() {
+  if (state.rafId !== null) {
+    cancelAnimationFrame(state.rafId);
+    state.rafId = null;
+  }
+  if (state.frameTimer !== null) {
+    clearTimeout(state.frameTimer);
+    state.frameTimer = null;
+  }
+  if (state.cancelFrame) {
+    const resolve = state.cancelFrame;
+    state.cancelFrame = null;
+    resolve();
+  }
+  if (state.resumeWaiter) {
+    const resolve = state.resumeWaiter;
+    state.resumeWaiter = null;
+    resolve();
+  }
+}
+
+function cancelBenchmark() {
+  state.benchEpoch++;
+  clearPendingFrame();
+  const btn = $("bench-form")?.querySelector("button");
+  if (btn) btn.disabled = false;
+}
+
+async function waitForNextFrame(epoch) {
+  while (!state.closed && epoch === state.benchEpoch) {
+    if (state.suspended) {
+      await new Promise((resolve) => {
+        state.resumeWaiter = resolve;
+      });
+      state.resumeWaiter = null;
+      continue;
+    }
+    await new Promise((resolve) => {
+      state.cancelFrame = resolve;
+      state.rafId = requestAnimationFrame(() => {
+        state.rafId = null;
+        state.frameTimer = setTimeout(() => {
+          state.frameTimer = null;
+          state.cancelFrame = null;
+          resolve();
+        }, 0);
+      });
+    });
+    if (!state.suspended) break;
+  }
+  return !state.closed && epoch === state.benchEpoch;
+}
 
 /**
  * Average time of one run at size n. Repeats until at least 25 ms have passed, because one
@@ -237,16 +327,17 @@ function measureOnce(algorithm, base) {
 /**
  * Time one algorithm on each size: median of 3 measurements (1 if a run is slow), with a short
  * warm-up so the JIT compiler has optimized the code first.
- * @returns {Promise<number[]>} ms per run, one per size
+ * @returns {Promise<number[]|null>} ms per run, one per size, or null if cancelled/closed
  */
-async function benchmark(name, sizes) {
+async function benchmark(name, sizes, epoch) {
   const algorithm = ALGORITHMS[name];
   const times = [];
   let warm = false;
   for (const [index, n] of sizes.entries()) {
+    if (state.closed || epoch !== state.benchEpoch) return null;
     $("bench-status").textContent =
       `Timing n = ${n.toLocaleString()} (${index + 1} of ${sizes.length})…`;
-    await nextFrame(); // let the status paint before the busy loop
+    if (!(await waitForNextFrame(epoch))) return null; // let the status paint before the busy loop
     const base = randomArray(n);
     if (algorithm.sorted) base.sort((x, y) => x - y);
     if (!warm) {
@@ -263,7 +354,7 @@ async function benchmark(name, sizes) {
     );
     times.push(samples[1]);
   }
-  return times;
+  return state.closed || epoch !== state.benchEpoch ? null : times;
 }
 
 /** "1000, 2000 4000" -> sorted unique positive integers, or an error message. */
@@ -284,7 +375,13 @@ function parseSizes(text, maxN) {
 
 const formatMs = (t) => (t < 0.01 ? t.toExponential(2) : t < 100 ? t.toFixed(3) : t.toFixed(0));
 
-let lastBench = null; // last results, drawn by drawBench()
+function clearBenchmarkResults() {
+  state.lastBench = null;
+  $("bench-table")?.tBodies?.[0]?.replaceChildren();
+  if ($("bench-fit")) $("bench-fit").textContent = "";
+  if ($("bench-plot-heading")) $("bench-plot-heading").hidden = true;
+  if ($("bench-plot")) $("bench-plot").hidden = true;
+}
 
 /** Table of times and growth ratios, the best-fit class, and the measured-vs-fit chart. */
 function showResults(name, sizes, times) {
@@ -305,6 +402,9 @@ function showResults(name, sizes, times) {
   const fit = fitComplexity(sizes, times);
   const expected = ALGORITHMS[name].expect;
   if (!fit) {
+    state.lastBench = null;
+    $("bench-plot-heading").hidden = true;
+    $("bench-plot").hidden = true;
     $("bench-fit").textContent = "Too fast to measure; try bigger sizes.";
     return;
   }
@@ -316,13 +416,15 @@ function showResults(name, sizes, times) {
         : " Real timings include caches, the JIT compiler and noise; try a wider range of sizes.";
   }
   $("bench-fit").textContent = text;
-  lastBench = { sizes, times, fit };
+  state.lastBench = { algorithm: name, sizes: [...sizes], times: [...times], fit };
+  $("bench-plot-heading").hidden = false;
+  $("bench-plot").hidden = false;
   drawBench();
 }
 
 function drawBench() {
-  if (!lastBench) return;
-  const { sizes, times, fit } = lastBench;
+  if (state.closed || state.suspended || !state.lastBench || typeof Plotly === "undefined") return;
+  const { sizes, times, fit } = state.lastBench;
   const lo = sizes[0];
   const hi = sizes.at(-1);
   const xs = Array.from({ length: 60 }, (_, k) => lo + ((hi - lo) * k) / 59);
@@ -349,37 +451,199 @@ function drawBench() {
   );
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+/* ---------------- Lifecycle & state adapter ---------------- */
+
+function readState() {
+  if (state.closed) throw new Error("Big-O instance is closed.");
+  const classes = [...$("bigo-classes").querySelectorAll("input:checked")].map((box) => box.value);
+  return {
+    classes,
+    nMax: Number($("bigo-n").value),
+    logScale: Boolean($("bigo-log").checked),
+    benchAlgorithm: $("bench-algorithm").value,
+    benchSizes: $("bench-sizes").value,
+    benchmark: state.lastBench
+      ? {
+          algorithm: state.lastBench.algorithm,
+          sizes: [...state.lastBench.sizes],
+          times: [...state.lastBench.times],
+        }
+      : null,
+  };
+}
+
+function writeState(rawState) {
+  if (state.closed) throw new Error("Big-O instance is closed.");
+  const next = validateCSState("bigo", rawState);
+  cancelBenchmark();
+  for (const box of $("bigo-classes").querySelectorAll("input")) {
+    box.checked = next.classes.includes(box.value);
+  }
+  $("bigo-n").value = String(next.nMax);
+  $("bigo-n-out").value = String(next.nMax);
+  $("bigo-log").checked = next.logScale;
+  $("bench-algorithm").value = next.benchAlgorithm;
+  $("bench-sizes").value = next.benchSizes;
+
+  if (next.benchmark) {
+    showResults(next.benchmark.algorithm, [...next.benchmark.sizes], [...next.benchmark.times]);
+    $("bench-status").textContent = "Done.";
+  } else {
+    clearBenchmarkResults();
+    $("bench-status").textContent = "";
+  }
+  drawCurves();
+}
+
+function suspend() {
+  if (state.suspended || state.closed) return;
+  state.suspended = true;
+  if (state.rafId !== null) {
+    cancelAnimationFrame(state.rafId);
+    state.rafId = null;
+  }
+  if (state.frameTimer !== null) {
+    clearTimeout(state.frameTimer);
+    state.frameTimer = null;
+  }
+  if (state.cancelFrame) {
+    const resolve = state.cancelFrame;
+    state.cancelFrame = null;
+    resolve();
+  }
+}
+
+function resume() {
+  if (state.closed) return;
+  state.suspended = false;
+  if (state.resumeWaiter) {
+    const resolve = state.resumeWaiter;
+    state.resumeWaiter = null;
+    resolve();
+  }
+  if (!initialized) return;
+  drawCurves();
+  if (state.lastBench) drawBench();
+  for (const id of ["bigo-plot", "bench-plot"]) {
+    const el = $(id);
+    if (el && !el.hidden && el.data) globalThis.Plotly?.Plots?.resize?.(el);
+  }
+}
+
+function close() {
+  if (state.closed) return;
+  state.closed = true;
+  state.suspended = false;
+  cancelBenchmark();
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  themeObserver?.disconnect();
+  themeObserver = null;
+  ac?.abort();
+  ac = null;
+}
+
+const win = hostWindow();
+if (win) {
+  win.christopiaSuspend = suspend;
+  win.christopiaResume = resume;
+  win.christopiaClose = close;
+}
+
+function init() {
+  if (initialized || state.closed) return;
+  initialized = true;
+  ac = new AbortController();
+  const { signal } = ac;
+
   const n = $("bigo-n");
-  n.addEventListener("input", () => {
-    $("bigo-n-out").value = n.value;
-    drawCurves();
-  });
-  $("bigo-classes").addEventListener("change", drawCurves);
-  $("bigo-log").addEventListener("change", drawCurves);
+  n.addEventListener(
+    "input",
+    () => {
+      $("bigo-n-out").value = n.value;
+      drawCurves();
+    },
+    { signal },
+  );
+  $("bigo-classes").addEventListener("change", drawCurves, { signal });
+  $("bigo-log").addEventListener("change", drawCurves, { signal });
   const defaultSizes = () =>
     ($("bench-sizes").value = ALGORITHMS[$("bench-algorithm").value].sizes);
-  $("bench-algorithm").addEventListener("change", defaultSizes);
+  $("bench-algorithm").addEventListener("change", defaultSizes, { signal });
+  $("bench-sizes").defaultValue = ALGORITHMS[$("bench-algorithm").value].sizes;
   defaultSizes();
 
-  $("bench-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const name = $("bench-algorithm").value;
-    const parsed = parseSizes($("bench-sizes").value, ALGORITHMS[name].maxN);
-    if (parsed.error) {
-      $("bench-status").textContent = parsed.error;
-      return;
-    }
-    const button = e.submitter ?? e.target.querySelector("button");
-    button.disabled = true;
-    try {
-      const times = await benchmark(name, parsed.sizes);
-      showResults(name, parsed.sizes, times);
-      $("bench-status").textContent = "Done.";
-    } finally {
-      button.disabled = false;
-    }
-  });
+  $("bench-form").addEventListener(
+    "submit",
+    async (e) => {
+      e.preventDefault();
+      if (state.closed) return;
+      const name = $("bench-algorithm").value;
+      const parsed = parseSizes($("bench-sizes").value, ALGORITHMS[name].maxN);
+      if (parsed.error) {
+        $("bench-status").textContent = parsed.error;
+        return;
+      }
+      cancelBenchmark();
+      const epoch = state.benchEpoch;
+      const button = e.submitter ?? e.target.querySelector("button");
+      button.disabled = true;
+      try {
+        const times = await benchmark(name, parsed.sizes, epoch);
+        if (!times || state.closed || epoch !== state.benchEpoch) return;
+        showResults(name, parsed.sizes, times);
+        $("bench-status").textContent = "Done.";
+      } finally {
+        if (!state.closed && epoch === state.benchEpoch) button.disabled = false;
+      }
+    },
+    { signal },
+  );
 
+  if (typeof ResizeObserver !== "undefined") {
+    const lastSizes = new WeakMap();
+    resizeObserver = new ResizeObserver((entries) => {
+      if (state.suspended || state.closed) return;
+      for (const entry of entries) {
+        const target = entry.target;
+        const w = Math.round(entry.contentRect.width);
+        const h = Math.round(entry.contentRect.height);
+        const prev = lastSizes.get(target);
+        if (w === 0 || h === 0 || (prev && prev.w === w && prev.h === h)) continue;
+        lastSizes.set(target, { w, h });
+        if (target.data && !target.hidden) globalThis.Plotly?.Plots?.resize?.(target);
+      }
+    });
+    if ($("bigo-plot")) resizeObserver.observe($("bigo-plot"));
+    if ($("bench-plot")) resizeObserver.observe($("bench-plot"));
+  }
+
+  if (typeof MutationObserver !== "undefined") {
+    themeObserver = new MutationObserver(() => {
+      if (state.suspended || state.closed) return;
+      drawCurves();
+      if (state.lastBench) drawBench();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-astra-theme", "data-astra-contrast"],
+    });
+  }
+
+  win?.addEventListener?.(
+    "pagehide",
+    (e) => {
+      if (!e.persisted) close();
+      else suspend();
+    },
+    { signal },
+  );
+
+  registerCSAdapter("bigo", { read: readState, write: writeState }, hostWindow());
   drawCurves();
-});
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}
