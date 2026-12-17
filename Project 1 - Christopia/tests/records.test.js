@@ -571,6 +571,14 @@ test("destinations maps types cleanly, allows 2-col matrices/tables in plotter, 
   );
   assert.deepEqual(
     destinations({ version: 1, type: "matrix", data: { text: "0 1\n2 5", op: "det" } }),
+    ["matrix", "plotter", "math-lab"],
+  );
+  assert.deepEqual(
+    destinations({ version: 1, type: "matrix", data: { text: "1 2 3\n4 5 6\n7 8 9", op: "rref" } }),
+    ["matrix", "math-lab"],
+  );
+  assert.deepEqual(
+    destinations({ version: 1, type: "matrix", data: { text: "1 2\n3 4\n5 6", op: "rref" } }),
     ["matrix", "plotter"],
   );
   assert.deepEqual(
@@ -914,7 +922,7 @@ test("math-documents reads and writes LaTeX Scratchpad and Notes Scanner documen
 });
 
 test("math-documents validates appIds, document presence, and loading state", async () => {
-  assert.deepEqual([...MATH_APPS].sort(), ["latex", "matrix", "plotter", "scanner"]);
+  assert.deepEqual([...MATH_APPS].sort(), ["latex", "math-lab", "matrix", "plotter", "scanner"]);
   const doc = makeMockDoc();
   assert.throws(() => readMath("journal", doc), /Unsupported math app/i);
   assert.throws(() => readMath("sorting", doc), /Unsupported math app/i);
@@ -943,4 +951,136 @@ test("math-documents validates appIds, document presence, and loading state", as
   await pending;
   assert.equal(settled, true);
   assert.equal(loadingDoc.getElementById("latex-source").value, "after ready");
+});
+
+test("math-lab and cs-lab experiment validation, 2x2/3x3 matrix Open With, and christopiaLab read/write", async () => {
+  // validateRecord accepts math-lab and cs-lab experiments
+  const mathExp = {
+    version: 1,
+    type: "experiment",
+    data: {
+      appId: "math-lab",
+      state: { category: "math", labId: "transform", input: "1 0\n0 1", seed: 0, index: 0 },
+    },
+  };
+  const csExp = {
+    version: 1,
+    type: "experiment",
+    data: {
+      appId: "cs-lab",
+      state: { category: "cs", labId: "finite-automata", input: "101", seed: 1, index: 0 },
+    },
+  };
+  assert.equal(validateRecord(mathExp), mathExp);
+  assert.equal(validateRecord(csExp), csExp);
+  assert.deepEqual(destinations(mathExp), ["math-lab"]);
+  assert.deepEqual(destinations(csExp), ["cs-lab"]);
+
+  // 2x2 and 3x3 matrices convert parsed values to plain whitespace rows for math-lab transform; plotter retained
+  const mat2x2 = { version: 1, type: "matrix", data: { text: "1, 1/2\n-0 3", op: "det" } };
+  const toMathLab2 = convertRecord(mat2x2, "math-lab");
+  assert.deepEqual(toMathLab2, {
+    version: 1,
+    type: "experiment",
+    data: {
+      appId: "math-lab",
+      state: {
+        category: "math",
+        labId: "transform",
+        input: "1 0.5\n0 3",
+        seed: 0,
+        index: 0,
+      },
+    },
+  });
+  // Plotter conversion still works on 2x2 matrix
+  assert.equal(convertRecord(mat2x2, "plotter").type, "function");
+
+  const mat3x3 = { version: 1, type: "matrix", data: { text: "1,0,0\n0,2,1/4\n0,0,1", op: "rref" } };
+  const toMathLab3 = convertRecord(mat3x3, "math-lab");
+  assert.equal(toMathLab3.data.state.input, "1 0 0\n0 2 0.25\n0 0 1");
+  assert.equal(toMathLab3.data.state.labId, "transform");
+
+  // Non-2x2/3x3 matrices are rejected for math-lab
+  assert.throws(
+    () => convertRecord({ version: 1, type: "matrix", data: { text: "1 2\n3 4\n5 6", op: "rref" } }, "math-lab"),
+    /2×2 or 3×3/,
+  );
+
+  // readMath / writeMath for math-lab via window.christopiaLab
+  let current = {
+    category: "math",
+    labId: "chaos",
+    input: "lorenz",
+    seed: 42,
+    index: 3,
+  };
+  const doc = makeMockDoc({
+    defaultView: {
+      christopiaLab: {
+        readState: () => current,
+        writeState: (next) => {
+          current = next;
+        },
+      },
+    },
+  });
+  assert.equal(MATH_APPS.includes("math-lab"), true);
+  assert.deepEqual(readMath("math-lab", doc), {
+    version: 1,
+    type: "experiment",
+    data: { appId: "math-lab", state: current },
+  });
+
+  // writeMath converts 2x2 matrix directly into math-lab transform
+  const applied = await writeMath("math-lab", doc, mat2x2);
+  assert.equal(applied.data.state.labId, "transform");
+  assert.equal(current.input, "1 0.5\n0 3");
+  assert.equal(current.seed, 0);
+  assert.equal(current.index, 0);
+
+  // Loading document waits for DOMContentLoaded before writeState
+  const writeLog = [];
+  const loadingLabDoc = makeMockDoc({
+    readyState: "loading",
+    defaultView: {
+      christopiaLab: {
+        writeState: (next) => writeLog.push(next),
+      },
+    },
+  });
+  let done = false;
+  const pendingWrite = writeMath("math-lab", loadingLabDoc, mathExp).then(() => {
+    done = true;
+  });
+  await Promise.resolve();
+  assert.equal(done, false);
+  assert.equal(writeLog.length, 0);
+  loadingLabDoc.dispatchEvent({ type: "DOMContentLoaded" });
+  await pendingWrite;
+  assert.equal(done, true);
+  assert.equal(writeLog.length, 1);
+
+  // Strict validation rejects invalid states on writeMath and readMath
+  for (const badState of [
+    null,
+    { category: "cs", labId: "transform", input: "1 0\n0 1", seed: 0, index: 0 },
+    { category: "math", labId: "bogus", input: "1 0\n0 1", seed: 0, index: 0 },
+    { category: "math", labId: "transform", input: 42, seed: 0, index: 0 },
+    { category: "math", labId: "transform", input: "1\u00002", seed: 0, index: 0 },
+    { category: "math", labId: "transform", input: "1 0\n0 1", seed: 1.5, index: 0 },
+    { category: "math", labId: "transform", input: "1 0\n0 1", seed: 0, index: -1 },
+    { category: "math", labId: "transform", input: "1 0\n0 1", seed: 0, index: 0.5 },
+    { category: "math", labId: "transform", input: "1 0\n0 1", seed: 0, index: 0, extra: true },
+  ]) {
+    await assert.rejects(
+      () =>
+        writeMath("math-lab", doc, {
+          version: 1,
+          type: "experiment",
+          data: { appId: "math-lab", state: badState },
+        }),
+      Error,
+    );
+  }
 });

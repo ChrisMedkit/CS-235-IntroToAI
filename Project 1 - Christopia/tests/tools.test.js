@@ -108,12 +108,18 @@ function makeMockEnvironment(elements, selectors = {}) {
 
 test("each catalog ID is unique and every launch URL, preview and icon exists", () => {
   checkCatalog([...TOOLS, ...PLANNED_SERVICES]);
-  assert.equal(TOOLS.length, 13);
+  assert.equal(TOOLS.length, 15);
   assert.deepEqual(toolsFor(), [...toolsFor("math"), ...toolsFor("cs"), ...toolsFor("social")]);
   assert.deepEqual(toolsFor("home"), []);
   for (const service of PLANNED_SERVICES) {
     assert.throws(() => createInstance(service.id), /Unknown app/);
   }
+  const mathLab = TOOLS.find((t) => t.id === "math-lab");
+  assert.equal(mathLab?.href, "math/lab.html");
+  assert.equal(mathLab?.category, "math");
+  const csLab = TOOLS.find((t) => t.id === "cs-lab");
+  assert.equal(csLab?.href, "cs/lab.html");
+  assert.equal(csLab?.category, "cs");
 });
 
 test("the catalog checks catch collisions with services and missing assets", () => {
@@ -165,7 +171,7 @@ test("static galleries and desktop folders retain direct links without the shell
   }
 });
 
-test("all 13 live tool pages include embedded.js and embedded.css while keeping standalone chrome", () => {
+test("all 15 live tool pages include embedded.js and embedded.css while keeping standalone chrome", () => {
   for (const tool of TOOLS) {
     const html = readFileSync(new URL(tool.href, site), "utf8");
     const embeddedScript = html.indexOf('<script src="../js/embedded.js"></script>');
@@ -375,4 +381,131 @@ test("Regex registers CS state hooks, cancels jobs, and terminates workers on cl
     globalThis.window = prev.window;
     globalThis.Worker = prev.Worker;
   }
+});
+
+test("tools.html includes Math Lab and CS Lab launchers and updated counts", () => {
+  const html = readFileSync(new URL("tools.html", site), "utf8");
+  assert.match(html, /href="math\/lab\.html"/);
+  assert.match(html, /src="images\/icons\/math-lab\.svg"/);
+  assert.match(html, /data-count="math">5 objects</);
+  assert.match(html, /href="cs\/lab\.html"/);
+  assert.match(html, /src="images\/icons\/cs-lab\.svg"/);
+  assert.match(html, /data-count="cs">6 objects</);
+});
+
+test("CS Lab reads and writes state via window.christopiaLab with strict validation and ready wait", async () => {
+  let state = {
+    category: "cs",
+    labId: "finite-automata",
+    input: "1010",
+    seed: 7,
+    index: 2,
+  };
+  const writeCalls = [];
+  const doc = {
+    readyState: "complete",
+    defaultView: {
+      christopiaLab: {
+        readState: () => state,
+        writeState: (next) => {
+          state = next;
+          writeCalls.push(next);
+        },
+      },
+    },
+    getElementById: () => null,
+    querySelector: () => null,
+  };
+
+  const snap = readCS("cs-lab", doc);
+  assert.deepEqual(snap, {
+    version: 1,
+    type: "experiment",
+    data: {
+      appId: "cs-lab",
+      state: {
+        category: "cs",
+        labId: "finite-automata",
+        input: "1010",
+        seed: 7,
+        index: 2,
+      },
+    },
+  });
+
+  // Ensure readyState === "loading" waits for DOMContentLoaded before calling writeState
+  const listeners = new Map();
+  const loadingDoc = {
+    readyState: "loading",
+    defaultView: {
+      christopiaLab: {
+        writeState: (next) => {
+          writeCalls.push({ fromLoading: true, next });
+        },
+      },
+    },
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    getElementById: () => null,
+    querySelector: () => null,
+  };
+
+  let settled = false;
+  const pending = writeCS("cs-lab", loadingDoc, {
+    version: 1,
+    type: "experiment",
+    data: {
+      appId: "cs-lab",
+      state: {
+        category: "cs",
+        labId: "turing-machine",
+        input: "1011",
+        seed: -3,
+        index: 0,
+      },
+    },
+  }).then((res) => {
+    settled = true;
+    return res;
+  });
+
+  await Promise.resolve();
+  assert.equal(settled, false);
+  assert.equal(writeCalls.length, 0);
+
+  loadingDoc.readyState = "complete";
+  listeners.get("DOMContentLoaded")();
+  const written = await pending;
+  assert.equal(settled, true);
+  assert.equal(writeCalls.length, 1);
+  assert.equal(written.data.state.labId, "turing-machine");
+
+  // Strict validation rejects malformed states
+  for (const badState of [
+    null,
+    { category: "math", labId: "finite-automata", input: "10", seed: 0, index: 0 },
+    { category: "cs", labId: "unknown-lab", input: "10", seed: 0, index: 0 },
+    { category: "cs", labId: "finite-automata", input: 123, seed: 0, index: 0 },
+    { category: "cs", labId: "finite-automata", input: "10", seed: 1.5, index: 0 },
+    { category: "cs", labId: "finite-automata", input: "10", seed: 0, index: -1 },
+    { category: "cs", labId: "finite-automata", input: "10", seed: 0, index: 1.2 },
+    { category: "cs", labId: "finite-automata", input: "10", seed: 0, index: 0, extra: 1 },
+  ]) {
+    await assert.rejects(
+      () =>
+        writeCS("cs-lab", doc, {
+          version: 1,
+          type: "experiment",
+          data: { appId: "cs-lab", state: badState },
+        }),
+      Error,
+    );
+  }
+
+  // Missing bridge throws
+  assert.throws(
+    () => readCS("cs-lab", { readyState: "complete", defaultView: {}, getElementById: () => null }),
+    /christopiaLab/,
+  );
 });

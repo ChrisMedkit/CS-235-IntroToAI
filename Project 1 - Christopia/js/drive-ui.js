@@ -10,7 +10,8 @@ const MAX_EXPORT_BYTES = 512 * 1024;
 const MAX_BUNDLE_ITEMS = 200;
 const MAX_NAME_LENGTH = 120;
 
-const ALLOWED_TYPES = new Set(["matrix", "function", "note"]);
+const ALLOWED_TYPES = new Set(["matrix", "function", "table", "note", "image", "experiment"]);
+const INLINE_EDITABLE_TYPES = new Set(["matrix", "function", "note"]);
 const FORBIDDEN_TYPES = new Set(["social", "journal", "forum", "events", "friends", "vault"]);
 const SOCIAL_APP_IDS = new Set([
   ...TOOLS.filter((tool) => tool.category === "social").map((tool) => tool.id),
@@ -30,7 +31,10 @@ const TYPE_META = {
   folder: { label: "Folder", icon: "images/icons/folder.svg", fallback: "[DIR]" },
   matrix: { label: "Matrix", icon: "images/icons/matrix.svg", fallback: "[MAT]" },
   function: { label: "Function Plot", icon: "images/icons/plotter.svg", fallback: "[PLT]" },
+  table: { label: "Table", icon: "images/icons/matrix.svg", fallback: "[TBL]" },
   note: { label: "Note", icon: "images/icons/latex.svg", fallback: "[TXT]" },
+  image: { label: "Image", icon: "images/icons/scanner.svg", fallback: "[IMG]" },
+  experiment: { label: "Experiment", icon: "images/icons/math-lab.svg", fallback: "[EXP]" },
 };
 
 const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.id, tool]));
@@ -130,7 +134,7 @@ function formatTimestamp(value) {
 }
 
 /** Validate and normalize a typed record using ./records.js, rejecting social/journal schemas. */
-function normalizeTypedRecord(raw) {
+export function normalizeTypedRecord(raw) {
   if (!isPlainObject(raw)) throw new Error("Record must be a typed JSON object.");
   if (raw.version !== 1) throw new Error("Unsupported record version; expected version 1.");
   if (typeof raw.type !== "string" || !raw.type) throw new Error("Record type is required.");
@@ -138,21 +142,31 @@ function normalizeTypedRecord(raw) {
     throw new Error(`Unsupported record type "${raw.type}".`);
   }
   if (!isPlainObject(raw.data)) throw new Error("Record data must be an object.");
+  if (
+    raw.type === "experiment" &&
+    (FORBIDDEN_TYPES.has(raw.data.appId) || SOCIAL_APP_IDS.has(raw.data.appId))
+  ) {
+    throw new Error(`Unsupported experiment app "${raw.data.appId}".`);
+  }
   const candidate = {
     version: 1,
     type: raw.type,
     data: cloneSafeJson(raw.data),
   };
   const validated = validateRecord(candidate) ?? candidate;
-  if (!isPlainObject(validated) || FORBIDDEN_TYPES.has(validated.type)) {
+  if (
+    !isPlainObject(validated) ||
+    FORBIDDEN_TYPES.has(validated.type) ||
+    !ALLOWED_TYPES.has(validated.type)
+  ) {
     throw new Error("Record failed validation.");
   }
   return validated;
 }
 
 /** Safe wrapper around ./records.js destinations(record), blocking social/journal apps. */
-function safeDestinations(record) {
-  if (!record || FORBIDDEN_TYPES.has(record.type)) return [];
+export function safeDestinations(record) {
+  if (!record || FORBIDDEN_TYPES.has(record.type) || !ALLOWED_TYPES.has(record.type)) return [];
   try {
     const ids = destinations(record);
     if (!Array.isArray(ids)) return [];
@@ -164,7 +178,7 @@ function safeDestinations(record) {
   }
 }
 
-function isRecordValid(record) {
+export function isRecordValid(record) {
   if (!record) return false;
   try {
     normalizeTypedRecord(record);
@@ -175,7 +189,7 @@ function isRecordValid(record) {
 }
 
 /** Parse bounded JSON input into either a single typed item or a Drive bundle. */
-function parseImportedPayload(jsonText, fallbackName) {
+export function parseImportedPayload(jsonText, fallbackName) {
   if (typeof jsonText !== "string" || !jsonText.trim()) {
     throw new Error("Choose a JSON file or paste typed JSON first.");
   }
@@ -326,9 +340,14 @@ function buildRecordFromValues(values) {
   });
 }
 
-function formatRecordPreview(record) {
+export function formatRecordPreview(record) {
   if (!record) return "Folder container";
-  if (FORBIDDEN_TYPES.has(record.type)) return "Unsupported record type.";
+  if (FORBIDDEN_TYPES.has(record.type) || !ALLOWED_TYPES.has(record.type)) {
+    return "Unsupported record type.";
+  }
+  if (!isRecordValid(record)) {
+    return "Record failed validation.";
+  }
   const data = record.data || {};
   if (record.type === "matrix") {
     return `Operation: ${data.op ?? "—"}\n\n${data.text ?? ""}`;
@@ -342,6 +361,30 @@ function formatRecordPreview(record) {
       : "—";
     const pts = Array.isArray(data.points) ? `\nPoints: ${data.points.length} coordinate pairs` : "";
     return `Mode: ${String(data.mode || "2d").toUpperCase()}\nWindow: ${ranges}${pts}\n\n${exprs}`;
+  }
+  if (record.type === "table") {
+    const cols = Array.isArray(data.columns) ? data.columns.join(" | ") : "";
+    const rowCount = Array.isArray(data.rows) ? data.rows.length : 0;
+    const sample = Array.isArray(data.rows)
+      ? data.rows
+          .slice(0, 5)
+          .map((row) => (Array.isArray(row) ? row.join(" | ") : ""))
+          .join("\n")
+      : "";
+    return `Rows: ${rowCount}${cols ? `\nColumns: ${cols}` : ""}${sample ? `\n\n${sample}` : ""}`;
+  }
+  if (record.type === "image") {
+    const mimeMatch =
+      typeof data.src === "string" ? data.src.match(/^data:(image\/[a-z0-9+.-]+);base64,/i) : null;
+    const mime = mimeMatch ? mimeMatch[1].toLowerCase() : "image";
+    return `Image (${mime})`;
+  }
+  if (record.type === "experiment") {
+    const appName = TOOL_MAP.get(data.appId)?.name ?? data.appId ?? "Unknown app";
+    const labLine = typeof data.state?.labId === "string" ? `\nLab: ${data.state.labId}` : "";
+    const stateJson = JSON.stringify(data.state ?? {}, null, 2);
+    const previewState = stateJson.length > 1500 ? `${stateJson.slice(0, 1497)}...` : stateJson;
+    return `App: ${appName}${labLine}\n\n${previewState}`;
   }
   if (record.type === "note") {
     return String(data.text ?? "");
@@ -358,6 +401,12 @@ function itemSearchText(item) {
     const data = item.record.data || {};
     if (typeof data.text === "string") parts.push(data.text);
     if (Array.isArray(data.expressions)) parts.push(data.expressions.join(" "));
+    if (typeof data.appId === "string") {
+      parts.push(data.appId);
+      const tool = TOOL_MAP.get(data.appId);
+      if (tool?.name) parts.push(tool.name);
+    }
+    if (typeof data.state?.labId === "string") parts.push(data.state.labId);
   }
   return parts.join(" ").toLowerCase();
 }
@@ -652,6 +701,18 @@ export function installDrive(shell, openFile) {
 
   function renderIcon(item) {
     const kind = item.record === null ? "folder" : item.record?.type;
+    if (kind === "experiment") {
+      const appIcon = TOOL_MAP.get(item.record?.data?.appId)?.icon;
+      if (appIcon) {
+        return el("img", {
+          className: "drive-row-icon",
+          src: assetUrl(appIcon),
+          alt: "",
+          width: 18,
+          height: 18,
+        });
+      }
+    }
     const meta = TYPE_META[kind];
     if (meta) {
       return el("img", {
@@ -668,6 +729,9 @@ export function installDrive(shell, openFile) {
   function itemKindBadge(item) {
     if (item.record === null) return "Folder";
     if (!isRecordValid(item.record)) return "Invalid";
+    if (item.record.type === "experiment") {
+      return TOOL_MAP.get(item.record.data?.appId)?.name ?? "Experiment";
+    }
     return TYPE_META[item.record.type]?.label ?? item.record.type;
   }
 
@@ -744,6 +808,8 @@ export function installDrive(shell, openFile) {
         if (item.trashed) return;
         if (item.record === null) {
           enterFolder(item.id);
+        } else if (!isRecordValid(item.record)) {
+          notifyError("Document record failed schema validation.");
         } else {
           const dests = safeDestinations(item.record);
           if (dests.length) handleOpenWith(item, dests[0]);
@@ -2135,14 +2201,17 @@ export function installDrive(shell, openFile) {
       }
 
       if (valid) {
-        const editBtn = el("button", { type: "button", textContent: "Edit", disabled: state.busy });
-        editBtn.addEventListener("click", () => {
-          clearError();
-          state.draftRecord = formValuesFromRecord(item.record);
-          state.subMode = "edit";
-          renderInspector();
-          focusInspectorInput();
-        });
+        if (INLINE_EDITABLE_TYPES.has(item.record.type)) {
+          const editBtn = el("button", { type: "button", textContent: "Edit", disabled: state.busy });
+          editBtn.addEventListener("click", () => {
+            clearError();
+            state.draftRecord = formValuesFromRecord(item.record);
+            state.subMode = "edit";
+            renderInspector();
+            focusInspectorInput();
+          });
+          actionButtons.push(editBtn);
+        }
 
         const saveAsBtn = el("button", {
           type: "button",
@@ -2153,12 +2222,14 @@ export function installDrive(shell, openFile) {
           clearError();
           state.draftName = suggestUniqueName(`${item.name} (copy)`, item.parentId ?? null);
           state.draftFolderId = item.parentId ?? null;
-          state.draftRecord = formValuesFromRecord(item.record);
+          state.draftRecord = INLINE_EDITABLE_TYPES.has(item.record.type)
+            ? formValuesFromRecord(item.record)
+            : null;
           state.subMode = "save-as";
           renderInspector();
           focusInspectorInput();
         });
-        actionButtons.push(editBtn, saveAsBtn);
+        actionButtons.push(saveAsBtn);
       }
     }
 

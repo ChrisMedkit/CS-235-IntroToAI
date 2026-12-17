@@ -24,6 +24,7 @@ export const CS_APP_IDS = Object.freeze(
 export const SOCIAL_APP_IDS = Object.freeze(
   TOOLS.filter((tool) => tool.category === "social").map((tool) => tool.id),
 );
+export const EXPERIMENT_APP_IDS = Object.freeze(["math-lab", ...CS_APP_IDS]);
 
 export const LIMITS = Object.freeze({
   maxMatrixTextBytes: 64 * 1024,
@@ -329,9 +330,9 @@ function validateExperimentData(data) {
   if (SOCIAL_APP_IDS.includes(data.appId)) {
     throw new Error(`Social app "${data.appId}" is not allowed in experiment records.`);
   }
-  if (!CS_APP_IDS.includes(data.appId)) {
+  if (!EXPERIMENT_APP_IDS.includes(data.appId)) {
     throw new Error(
-      `Experiment appId "${data.appId}" is not a supported CS tool (${CS_APP_IDS.join(", ")}).`,
+      `Experiment appId "${data.appId}" is not a supported experiment tool (${EXPERIMENT_APP_IDS.join(", ")}).`,
     );
   }
   if (!isPlainObject(data.state)) {
@@ -384,6 +385,10 @@ export function validateRecord(record) {
   return record;
 }
 
+function isTransformMatrix(rows) {
+  return (rows.length === 2 && rows[0].length === 2) || (rows.length === 3 && rows[0].length === 3);
+}
+
 /**
  * Return compatible non-social destination app IDs for a record, or [] if invalid.
  * @param {unknown} record
@@ -398,7 +403,10 @@ export function destinations(record) {
   switch (record.type) {
     case "matrix": {
       const rows = parseMatrix(record.data.text);
-      return rows[0].length === 2 ? ["matrix", "plotter"] : ["matrix"];
+      const dest = ["matrix"];
+      if (rows[0].length === 2) dest.push("plotter");
+      if (isTransformMatrix(rows)) dest.push("math-lab");
+      return dest;
     }
     case "function":
       return ["plotter"];
@@ -409,7 +417,7 @@ export function destinations(record) {
     case "image":
       return ["scanner"];
     case "experiment":
-      return CS_APP_IDS.includes(record.data.appId) ? [record.data.appId] : [];
+      return EXPERIMENT_APP_IDS.includes(record.data.appId) ? [record.data.appId] : [];
     default:
       return [];
   }
@@ -579,6 +587,43 @@ export function convertRecord(record, appId) {
         version: RECORD_VERSION,
         type: "image",
         data: { src: record.data.src },
+      });
+    }
+  }
+
+  if (appId === "math-lab") {
+    if (record.type === "experiment") {
+      if (record.data.appId !== "math-lab") {
+        throw new Error(
+          `Experiment belongs to "${record.data.appId}" and cannot be opened in "math-lab".`,
+        );
+      }
+      return validateRecord({
+        version: RECORD_VERSION,
+        type: "experiment",
+        data: { appId: "math-lab", state: cloneJson(record.data.state) },
+      });
+    }
+    if (record.type === "matrix") {
+      const rows = parseMatrix(record.data.text);
+      if (!isTransformMatrix(rows)) {
+        throw new Error(
+          `Cannot open a ${rows.length}×${rows[0].length} matrix in Math Lab: Linear Transform requires a 2×2 or 3×3 matrix.`,
+        );
+      }
+      return validateRecord({
+        version: RECORD_VERSION,
+        type: "experiment",
+        data: {
+          appId: "math-lab",
+          state: {
+            category: "math",
+            labId: "transform",
+            input: rowsToMatrixText(rows),
+            seed: 0,
+            index: 0,
+          },
+        },
       });
     }
   }
