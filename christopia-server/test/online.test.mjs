@@ -1,67 +1,16 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import fsSync from "node:fs";
 import fs from "node:fs/promises";
-import module from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+import { createOnline, ONLINE_FILENAME, toPublicProfile } from "../src/online.mjs";
+import { provisionInviteCode, listInviteCodes } from "../src/online-admin.mjs";
 
 const execFileAsync = promisify(execFile);
 
 const SRC_DIR = path.resolve(import.meta.dirname, "../src");
-const SOCIAL_PATH = path.join(SRC_DIR, "social.mjs");
-const HAS_REAL_SOCIAL = fsSync.existsSync(SOCIAL_PATH);
-
-if (!HAS_REAL_SOCIAL) {
-  const virtualUrl = "virtual:christopia-social-mock";
-  module.registerHooks({
-    resolve(specifier, context, nextResolve) {
-      if (specifier === "./social.mjs" && context.parentURL?.endsWith("/src/online.mjs")) {
-        return { url: virtualUrl, shortCircuit: true };
-      }
-      return nextResolve(specifier, context);
-    },
-    load(url, context, nextLoad) {
-      if (url === virtualUrl) {
-        const source = `
-          export function readSocial(ctx) {
-            const notes = ctx.db.social.notes || [];
-            return {
-              notes: notes.filter((n) => n.author === ctx.username || ctx.canShare(n.author)),
-            };
-          }
-          export function applySocial(ctx, body) {
-            if (body && body.failWithStatus) {
-              const err = new Error(body.message || "Social error");
-              err.status = body.failWithStatus;
-              err.code = "mock_social_error";
-              throw err;
-            }
-            ctx.db.social.notes = ctx.db.social.notes || [];
-            if (body && body.op === "post") {
-              const entry = {
-                author: ctx.username,
-                text: String(body.text || ""),
-                at: ctx.now,
-                canShareWithTarget: body.target ? ctx.canShare(body.target) : null,
-              };
-              ctx.db.social.notes.push(entry);
-              return { ok: true, entry };
-            }
-            return { ok: true, canShareSelf: ctx.canShare(ctx.username) };
-          }
-        `;
-        return { format: "module", source, shortCircuit: true };
-      }
-      return nextLoad(url, context);
-    },
-  });
-}
-
-const { createOnline, ONLINE_FILENAME } = await import("../src/online.mjs");
-const { provisionInviteCode, listInviteCodes } = await import("../src/online-admin.mjs");
 
 async function makeTempDataDir(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "christopia-online-test-"));
@@ -206,65 +155,47 @@ test("3-account lifecycle: CLI codes, friends, blocking, reports, moderation, re
   assert.ok(aliceState.body.user.badges.includes("moderator"));
   assert.ok(aliceState.body.user.badges.includes("connected"));
 
-  // Social integration (against real social.mjs or fallback mock)
-  if (HAS_REAL_SOCIAL) {
-    const postRes = await dispatch({
-      action: "social",
-      token: aliceReg.body.token,
-      body: {
-        op: "create",
-        kind: "message",
-        to: "bob",
-        mutationId: "msg-1",
-        text: "Hello Bob!",
-      },
-    });
-    assert.equal(postRes.status, 200);
-    assert.equal(postRes.body.item.from, "alice");
-    assert.equal(postRes.body.item.to, "bob");
+  // Social integration against real social.mjs
+  const postRes = await dispatch({
+    action: "social",
+    token: aliceReg.body.token,
+    body: {
+      op: "create",
+      kind: "message",
+      to: "bob",
+      mutationId: "msg-1",
+      text: "Hello Bob!",
+    },
+  });
+  assert.equal(postRes.status, 200);
+  assert.equal(postRes.body.item.from, "alice");
+  assert.equal(postRes.body.item.to, "bob");
 
-    const bobSocialState = await dispatch({ action: "state", token: bobReg.body.token, body: {} });
-    assert.equal(bobSocialState.status, 200);
-    assert.equal(bobSocialState.body.content.items.length, 1);
+  const bobSocialState = await dispatch({ action: "state", token: bobReg.body.token, body: {} });
+  assert.equal(bobSocialState.status, 200);
+  assert.equal(bobSocialState.body.content.items.length, 1);
 
-    // Carol is not friends with Bob, so Bob cannot share with Carol
-    const forbiddenSocial = await dispatch({
-      action: "social",
-      token: bobReg.body.token,
-      body: {
-        op: "create",
-        kind: "message",
-        to: "carol",
-        mutationId: "msg-2",
-        text: "Hi Carol",
-      },
-    });
-    assert.equal(forbiddenSocial.status, 403);
+  // Carol is not friends with Bob, so Bob cannot share with Carol
+  const forbiddenSocial = await dispatch({
+    action: "social",
+    token: bobReg.body.token,
+    body: {
+      op: "create",
+      kind: "message",
+      to: "carol",
+      mutationId: "msg-2",
+      text: "Hi Carol",
+    },
+  });
+  assert.equal(forbiddenSocial.status, 403);
 
-    // Invalid social op throws .status 400 and is mapped cleanly
-    const badSocial = await dispatch({
-      action: "social",
-      token: aliceReg.body.token,
-      body: { op: "unsupported_op" },
-    });
-    assert.equal(badSocial.status, 400);
-  } else {
-    const postRes = await dispatch({
-      action: "social",
-      token: aliceReg.body.token,
-      body: { op: "post", text: "Hello friends", target: "bob" },
-    });
-    assert.equal(postRes.status, 200);
-    assert.equal(postRes.body.entry.canShareWithTarget, true);
-
-    const errRes = await dispatch({
-      action: "social",
-      token: aliceReg.body.token,
-      body: { failWithStatus: 422, message: "Invalid social payload" },
-    });
-    assert.equal(errRes.status, 422);
-    assert.equal(errRes.body.error, "mock_social_error");
-  }
+  // Invalid social op throws .status 400 and is mapped cleanly
+  const badSocial = await dispatch({
+    action: "social",
+    token: aliceReg.body.token,
+    body: { op: "unsupported_op" },
+  });
+  assert.equal(badSocial.status, 400);
 
   // Reports: bob reports carol; bob sees his own report, carol sees 0, alice (mod) sees 1
   const repRes = await dispatch({
@@ -397,4 +328,152 @@ test("session expiry and rate limiting", async (t) => {
   }
   const rateLimited = await dispatch({ action: "login", body: { username: "dave", password: "wrong-password" } });
   assert.equal(rateLimited.status, 429);
+});
+
+test("awayMessage validation, persistence, and visibility rules", async (t) => {
+  const dataDir = await makeTempDataDir(t);
+  let nowMs = 1_700_000_000_000;
+  const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
+
+  const aliceCode = await provisionInviteCode({ dataDir, role: "moderator" });
+  const bobCode = await provisionInviteCode({ dataDir, role: "user" });
+  const carolCode = await provisionInviteCode({ dataDir, role: "user" });
+
+  const dispatch = createOnline({ dataDir, env, now: () => nowMs });
+
+  const alice = await dispatch({
+    action: "register",
+    body: { username: "alice", password: "alice-password-1", code: aliceCode.code },
+  });
+  const bob = await dispatch({
+    action: "register",
+    body: { username: "bob", password: "bob-password-1", code: bobCode.code },
+  });
+  const carol = await dispatch({
+    action: "register",
+    body: { username: "carol", password: "carol-password-1", code: carolCode.code },
+  });
+  assert.equal(alice.body.user.away, false);
+  assert.equal(alice.body.user.awayMessage, "");
+
+  // away remains strictly boolean
+  const badAway = await dispatch({
+    action: "profile",
+    token: bob.body.token,
+    body: { away: "In a meeting" },
+  });
+  assert.equal(badAway.status, 400);
+  assert.equal(badAway.body.error, "invalid_profile");
+
+  // awayMessage rejects non-strings, control characters, and > 160 chars
+  for (const invalidAwayMessage of [123, null, true, {}, "line1\nline2", "tab\there", "null\u0000byte", "a".repeat(161)]) {
+    const res = await dispatch({
+      action: "profile",
+      token: bob.body.token,
+      body: { awayMessage: invalidAwayMessage },
+    });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error, "invalid_profile");
+  }
+
+  // Bob sets a valid awayMessage while not away (away: false)
+  const bobSetMsgOnly = await dispatch({
+    action: "profile",
+    token: bob.body.token,
+    body: { privacy: "public", away: false, awayMessage: "  Stepped out for lunch  " },
+  });
+  assert.equal(bobSetMsgOnly.status, 200);
+  assert.equal(bobSetMsgOnly.body.user.away, false);
+  assert.equal(bobSetMsgOnly.body.user.awayMessage, "Stepped out for lunch");
+
+  // Alice and Bob become friends; Carol remains a nonfriend
+  assert.equal((await dispatch({ action: "invite", token: alice.body.token, body: { username: "bob" } })).status, 200);
+  assert.equal((await dispatch({ action: "accept", token: bob.body.token, body: { username: "alice" } })).status, 200);
+
+  // When Bob is NOT away, friend Alice sees awayMessage hidden ("")
+  let aliceState = await dispatch({ action: "state", token: alice.body.token, body: {} });
+  let bobForAlice = aliceState.body.friends.find((f) => f.username === "bob");
+  assert.equal(bobForAlice.away, false);
+  assert.equal(bobForAlice.awayMessage, "");
+
+  // When Bob IS away (and privacy !== "private"), friend Alice sees awayMessage
+  const bobAwayOn = await dispatch({
+    action: "profile",
+    token: bob.body.token,
+    body: { away: true },
+  });
+  assert.equal(bobAwayOn.status, 200);
+  assert.equal(bobAwayOn.body.user.away, true);
+  assert.equal(bobAwayOn.body.user.awayMessage, "Stepped out for lunch");
+
+  aliceState = await dispatch({ action: "state", token: alice.body.token, body: {} });
+  bobForAlice = aliceState.body.friends.find((f) => f.username === "bob");
+  assert.equal(bobForAlice.away, true);
+  assert.equal(bobForAlice.awayMessage, "Stepped out for lunch");
+
+  // Nonfriend Carol cannot see Bob's awayMessage even though Bob has privacy: "public" and away: true
+  const dbSnapshot = JSON.parse(await fs.readFile(path.join(dataDir, ONLINE_FILENAME), "utf8"));
+  assert.equal(toPublicProfile(dbSnapshot.users.bob, dbSnapshot, nowMs, "carol").awayMessage, "");
+  assert.equal(toPublicProfile(dbSnapshot.users.bob, dbSnapshot, nowMs, undefined).awayMessage, "");
+  assert.equal(toPublicProfile(dbSnapshot.users.bob, dbSnapshot, nowMs, "alice").awayMessage, "Stepped out for lunch");
+  assert.equal(toPublicProfile(dbSnapshot.users.bob, dbSnapshot, nowMs, "bob").awayMessage, "Stepped out for lunch");
+
+  // Moderator Alice checking nonfriend Carol (who is away + public) also sees awayMessage hidden ("")
+  assert.equal(
+    (await dispatch({ action: "profile", token: carol.body.token, body: { privacy: "public", away: true, awayMessage: "AFK" } })).status,
+    200
+  );
+  const modCarol = await dispatch({
+    action: "moderate",
+    token: alice.body.token,
+    body: { username: "carol", suspended: false },
+  });
+  assert.equal(modCarol.status, 200);
+  assert.equal(modCarol.body.user.awayMessage, "");
+
+  // When Bob sets privacy: "private", friend Alice sees awayMessage hidden (""), while Bob still sees it
+  const bobPrivate = await dispatch({
+    action: "profile",
+    token: bob.body.token,
+    body: { privacy: "private" },
+  });
+  assert.equal(bobPrivate.status, 200);
+  assert.equal(bobPrivate.body.user.awayMessage, "Stepped out for lunch");
+
+  aliceState = await dispatch({ action: "state", token: alice.body.token, body: {} });
+  bobForAlice = aliceState.body.friends.find((f) => f.username === "bob");
+  assert.equal(bobForAlice.awayMessage, "");
+
+  // Restore Bob to friends privacy, then test revoked friendship hides awayMessage
+  assert.equal((await dispatch({ action: "profile", token: bob.body.token, body: { privacy: "friends" } })).status, 200);
+  assert.equal((await dispatch({ action: "revoke", token: alice.body.token, body: { username: "bob" } })).status, 200);
+  const modRevokedBob = await dispatch({
+    action: "moderate",
+    token: alice.body.token,
+    body: { username: "bob", suspended: false },
+  });
+  assert.equal(modRevokedBob.status, 200);
+  assert.equal(modRevokedBob.body.user.awayMessage, "");
+
+  // Re-friend, then test blocking hides awayMessage
+  assert.equal((await dispatch({ action: "invite", token: alice.body.token, body: { username: "bob" } })).status, 200);
+  assert.equal((await dispatch({ action: "accept", token: bob.body.token, body: { username: "alice" } })).status, 200);
+  assert.equal((await dispatch({ action: "block", token: bob.body.token, body: { username: "alice" } })).status, 200);
+  const modBlockedBob = await dispatch({
+    action: "moderate",
+    token: alice.body.token,
+    body: { username: "bob", suspended: false },
+  });
+  assert.equal(modBlockedBob.status, 200);
+  assert.equal(modBlockedBob.body.user.awayMessage, "");
+
+  // Persistence across restart & clearing awayMessage with ""
+  const restarted = createOnline({ dataDir, env, now: () => nowMs });
+  const bobMe = await restarted({ action: "me", token: bob.body.token, body: {} });
+  assert.equal(bobMe.status, 200);
+  assert.equal(bobMe.body.user.awayMessage, "Stepped out for lunch");
+
+  const cleared = await restarted({ action: "profile", token: bob.body.token, body: { awayMessage: "" } });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.user.awayMessage, "");
 });

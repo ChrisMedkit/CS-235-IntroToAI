@@ -13,7 +13,7 @@ Local-test-only online social service module (`src/online.mjs`) and local provis
   - Session tokens and signup codes are cryptographically random and stored as SHA-256 hashes.
   - Sessions expire (`sessionTtlMs`, default 24 hours) and are revocable via `logout`, `recover`, or moderator suspension.
 - **Rate limiting**: Sliding-window rate limits on auth actions (`register`, `login`, `recover`) and authenticated actions (`429 rate_limited`).
-- **Minimal data exposure**: Public profiles expose only `{ username, role, displayName, bio, decoration, privacy, away, presence, badges, suspended }`, hiding `bio`, `away`, and `presence` (`"hidden"`) when `privacy === "private"` for non-self viewers.
+- **Minimal data exposure**: Public profiles expose only `{ username, role, displayName, bio, decoration, privacy, away, awayMessage, presence, badges, suspended }`, hiding `bio`, `away`, and `presence` (`"hidden"`) when `privacy === "private"` for non-self viewers, and hiding `awayMessage` (`""`) from other users when the user is not `away`, has `privacy === "private"`, is not a reciprocal friend (including non-friends and revoked friendships), or is blocked. `away` remains boolean-only, and `awayMessage` is an optional plain string up to 160 characters without control characters.
 
 ## Local Provisioning CLI (`src/online-admin.mjs`)
 
@@ -51,7 +51,7 @@ const { status, body } = await dispatch({ action, body: reqBody, token });
 | `recover` | Public | `{ username, recoveryCode, password }` | `200` `{ ok: true, recoveryCode }` (rotates recovery code, revokes all sessions) |
 | `logout` | Token | `{}` | `200` `{ ok: true }` (revokes current session) |
 | `me` | Token | `{}` | `200` `{ user }` |
-| `profile` | Token | `{ displayName?, bio?, decoration?, privacy?, away? }` | `200` `{ user }` |
+| `profile` | Token | `{ displayName?, bio?, decoration?, privacy?, away?, awayMessage? }` | `200` `{ user }` |
 | `invite` | Token (`CHRISTOPIA_ONLINE_INVITES=1`) | `{ username }` | `200` `{ ok: true, target }` |
 | `accept` | Token | `{ username }` | `200` `{ ok: true, friend }` |
 | `revoke` | Token | `{ username }` | `200` `{ ok: true, target }` (cancels pending invite or removes friendship) |
