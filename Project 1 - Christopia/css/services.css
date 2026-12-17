@@ -162,6 +162,11 @@
   align-items: center;
 }
 
+#services .svc-launcher-stack {
+  display: grid;
+  gap: 6px;
+}
+
 #services .svc-actions {
   display: flex;
   flex-wrap: wrap;

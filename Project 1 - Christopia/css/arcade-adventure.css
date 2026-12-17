@@ -1,0 +1,483 @@
+/* Compact Win98 styling for Christopia Arcade Adventures (rpg & dungeon).
+   Responsive for 320px-534px mobile viewports and desktop, with blue/amber/mint skins. */
+
+.adv-shell {
+  --adv-bevel-out: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+  --adv-bevel-in: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  --adv-face: #c0c0c0;
+  --adv-panel: #dfdfdf;
+  --adv-text: #000000;
+  --adv-muted: #3d3d3d;
+  --adv-accent: #0b5f8f;
+  --adv-accent-2: #1878ad;
+  --adv-accent-text: #ffffff;
+  --adv-hp: #2d9e49;
+  --adv-font-ui: var(--font-ui, "Pixelated MS Sans Serif", Tahoma, Arial, sans-serif);
+  --adv-font-pixel: var(--font-pixel, "Minecraft", ui-monospace, monospace);
+
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 6px;
+  background: var(--adv-face);
+  color: var(--adv-text);
+  box-shadow: var(--adv-bevel-out);
+  font-family: var(--adv-font-ui);
+  font-size: 12px;
+  line-height: 1.35;
+  outline: none;
+  overflow-x: hidden;
+}
+
+.adv-shell *,
+.adv-shell *::before,
+.adv-shell *::after {
+  box-sizing: border-box;
+}
+
+.adv-shell:focus-visible {
+  outline: 2px dotted var(--adv-accent);
+  outline-offset: -3px;
+}
+
+/* Skins: blue (default), amber, mint */
+.adv-shell[data-skin="amber"] {
+  --adv-accent: #9a5206;
+  --adv-accent-2: #d47b14;
+  --adv-hp: #c46812;
+}
+
+.adv-shell[data-skin="mint"] {
+  --adv-accent: #0f684b;
+  --adv-accent-2: #1e966d;
+  --adv-hp: #1d9a6c;
+}
+
+/* Header & Stats */
+.adv-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.adv-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  background: linear-gradient(90deg, var(--adv-accent), var(--adv-accent-2));
+  color: var(--adv-accent-text);
+}
+
+.adv-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adv-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.adv-badge {
+  padding: 1px 5px;
+  background: rgb(255 255 255 / 0.18);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.adv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 6px;
+  background: var(--adv-panel);
+  box-shadow: var(--adv-bevel-in);
+}
+
+.adv-hp-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 120px;
+  min-width: 110px;
+}
+
+.adv-hp-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 12px;
+  background: #222533;
+  box-shadow: var(--adv-bevel-in);
+  overflow: hidden;
+}
+
+.adv-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--adv-hp);
+  transition: width 140ms linear;
+}
+
+.adv-hp-text {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.adv-stat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.adv-pill {
+  padding: 1px 4px;
+  background: #f5f5f5;
+  box-shadow: var(--adv-bevel-in);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Main Layout */
+.adv-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: start;
+}
+
+.adv-stage-wrap {
+  position: relative;
+  width: 100%;
+  padding: 3px;
+  background: #141824;
+  box-shadow: var(--adv-bevel-in);
+}
+
+.adv-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+/* Dialogue & Completion Overlays */
+.adv-dialogue {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  padding: 7px 8px;
+  background: #f5f3e8;
+  color: #111111;
+  box-shadow: var(--adv-bevel-out), 0 4px 10px rgb(0 0 0 / 0.45);
+}
+
+.adv-dialogue[hidden],
+.adv-end-banner[hidden] {
+  display: none;
+}
+
+.adv-dialogue-speaker {
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--adv-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.adv-dialogue-text {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.adv-dialogue-btn {
+  width: 100%;
+}
+
+.adv-end-banner {
+  position: absolute;
+  inset: 10% 8%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  background: rgb(223 223 223 / 0.96);
+  box-shadow: var(--adv-bevel-out), 0 6px 16px rgb(0 0 0 / 0.55);
+}
+
+.adv-end-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--adv-accent);
+}
+
+.adv-end-banner.is-lost .adv-end-title {
+  color: #9e1b1b;
+}
+
+.adv-end-meta {
+  font-size: 12px;
+  color: #181818;
+}
+
+/* Sidebar: Status, Quests, Controls */
+.adv-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.adv-status {
+  min-height: 32px;
+  padding: 4px 6px;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: var(--adv-bevel-in);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.adv-panel {
+  padding: 5px 6px;
+  background: var(--adv-panel);
+  box-shadow: var(--adv-bevel-in);
+}
+
+.adv-panel-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--adv-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.adv-quest-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.adv-quest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+  background: #f4f4f4;
+  box-shadow: inset 1px 1px #ffffff, inset -1px -1px #bdbdbd;
+  font-size: 11px;
+}
+
+.adv-quest-item.is-done {
+  background: #e4f4e8;
+  color: #144d26;
+}
+
+.adv-quest-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adv-quest-prog {
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+/* Win98 Buttons */
+.adv-btn {
+  appearance: none;
+  border: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: var(--adv-face);
+  color: var(--adv-text);
+  box-shadow: var(--adv-bevel-out);
+  font-family: var(--adv-font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.adv-btn:active:not(:disabled) {
+  box-shadow: var(--adv-bevel-in);
+  transform: translate(1px, 1px);
+}
+
+.adv-btn:focus-visible {
+  outline: 1px dotted #000000;
+  outline-offset: -4px;
+}
+
+.adv-btn:disabled {
+  color: #6b6b6b;
+  cursor: not-allowed;
+}
+
+.adv-btn--primary {
+  background: var(--adv-accent);
+  color: var(--adv-accent-text);
+}
+
+.adv-btn--subtle {
+  font-weight: 400;
+}
+
+/* Controls Deck: Touch D-Pad + Actions */
+.adv-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px;
+  background: var(--adv-panel);
+  box-shadow: var(--adv-bevel-in);
+}
+
+.adv-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 36px);
+  grid-template-rows: repeat(3, 34px);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.adv-dpad-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+.adv-dpad-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+.adv-dpad-center {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 11px;
+}
+.adv-dpad-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+.adv-dpad-down {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.adv-dpad-btn {
+  min-height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+
+.adv-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.adv-actions .adv-btn {
+  min-height: 36px;
+  padding: 4px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.adv-key-hint {
+  font-size: 11px;
+  color: var(--adv-muted);
+  text-align: center;
+}
+
+/* Narrow Mobile (320px - 375px) tightening */
+@media (max-width: 375px) {
+  .adv-shell {
+    padding: 4px;
+  }
+  .adv-dpad {
+    grid-template-columns: repeat(3, 32px);
+    grid-template-rows: repeat(3, 32px);
+  }
+  .adv-dpad-btn {
+    min-height: 32px;
+  }
+  .adv-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adv-actions .adv-btn {
+    min-height: 30px;
+  }
+}
+
+/* Desktop layout (>= 535px) */
+@media (min-width: 535px) {
+  .adv-main {
+    grid-template-columns: minmax(0, 1.45fr) minmax(220px, 1fr);
+    gap: 8px;
+  }
+  .adv-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .adv-dpad {
+    align-self: center;
+  }
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .adv-hp-fill,
+  .adv-btn {
+    transition: none;
+  }
+  .adv-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

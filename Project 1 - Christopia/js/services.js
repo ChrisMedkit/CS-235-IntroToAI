@@ -54,10 +54,13 @@ export const HOME_SERVICES = [
   {
     id: "media",
     name: "Media",
-    kind: "reserved",
-    release: "Release F",
-    defaultExpanded: false,
-    summary: "Reserved for Release F (arcade cabinets and media center).",
+    kind: "launcher",
+    defaultExpanded: true,
+    summary: "Retro arcade cabinets and glass-blue media center.",
+    windows: [
+      { id: "arcade", title: "Arcade", href: "arcade.html" },
+      { id: "media-center", title: "Media Center", href: "media.html" },
+    ],
   },
 ];
 
@@ -642,7 +645,7 @@ export function initServicesRack({
   if (!rackRoot || !summaryEl) return null;
 
   const expandedState = new Map(HOME_SERVICES.map((s) => [s.id, Boolean(s.defaultExpanded)]));
-  const refs = { launchers: {} };
+  const refs = { launchers: {}, launcherBays: {} };
 
   const controller = createServicesController({
     fetchImpl,
@@ -951,42 +954,58 @@ export function initServicesRack({
       header.led.className = "led led-green";
       header.status.textContent = "Launcher · Ready";
 
-      const launchBtn = el("button", {
-        type: "button",
-        className: "svc-btn svc-launch-btn",
-        textContent: `Open ${service.windowTitle}`,
-      });
-      const newTabLink = el("a", {
-        className: "svc-btn svc-link",
-        href: service.href,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        textContent: "Open in new tab",
-      });
+      const entries =
+        Array.isArray(service.windows) && service.windows.length > 0
+          ? service.windows
+          : [{ id: service.id, title: service.windowTitle, href: service.href }];
 
-      launchBtn.addEventListener("click", () => {
-        if (!manager) {
-          globalThis.location?.assign?.(service.href);
-          return;
-        }
-        manager.openWindow({
-          id: service.id,
-          title: service.windowTitle,
-          href: service.href,
-          launcher: launchBtn,
+      const actionGroups = entries.map((entry) => {
+        const launchBtn = el("button", {
+          type: "button",
+          className: "svc-btn svc-launch-btn",
+          textContent: `Open ${entry.title}`,
         });
+        const newTabLink = el("a", {
+          className: "svc-btn svc-link",
+          href: entry.href,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          textContent: "Open in new tab",
+          ariaLabel: `Open ${entry.title} in new tab`,
+        });
+
+        launchBtn.addEventListener("click", () => {
+          if (!manager) {
+            globalThis.location?.assign?.(entry.href);
+            return;
+          }
+          manager.openWindow({
+            id: entry.id,
+            title: entry.title,
+            href: entry.href,
+            launcher: launchBtn,
+          });
+        });
+
+        refs.launchers[entry.id] = {
+          launchBtn,
+          title: entry.title,
+        };
+
+        return el("div", { className: "svc-actions" }, launchBtn, newTabLink);
       });
 
-      panel.append(
-        el("p", { className: "svc-note", textContent: service.summary }),
-        el("div", { className: "svc-actions" }, launchBtn, newTabLink),
-      );
+      const actionsWrap =
+        actionGroups.length > 1
+          ? el("div", { className: "svc-launcher-stack" }, ...actionGroups)
+          : actionGroups[0];
 
-      refs.launchers[service.id] = {
+      panel.append(el("p", { className: "svc-note", textContent: service.summary }), actionsWrap);
+
+      refs.launcherBays[service.id] = {
         led: header.led,
         status: header.status,
-        launchBtn,
-        title: service.windowTitle,
+        windowIds: entries.map((e) => e.id),
       };
     };
   }
@@ -1106,22 +1125,38 @@ export function initServicesRack({
     for (const [id, entry] of Object.entries(refs.launchers)) {
       const state = winStates[id];
       if (!state) {
-        entry.led.className = "led led-green";
-        entry.status.textContent = "Launcher · Ready";
         entry.launchBtn.textContent = `Open ${entry.title}`;
       } else if (state.minimized) {
-        entry.led.className = "led led-amber";
-        entry.status.textContent = "Window · Minimized";
         entry.launchBtn.textContent = `Restore ${entry.title}`;
       } else {
-        entry.led.className = "led led-green";
-        entry.status.textContent = "Window · Open";
         entry.launchBtn.textContent = `Focus ${entry.title}`;
       }
     }
 
+    for (const bay of Object.values(refs.launcherBays)) {
+      let openCount = 0;
+      let minimizedCount = 0;
+      for (const winId of bay.windowIds) {
+        const state = winStates[winId];
+        if (!state) continue;
+        if (state.minimized) minimizedCount += 1;
+        else openCount += 1;
+      }
+      if (openCount > 0) {
+        bay.led.className = "led led-green";
+        bay.status.textContent = openCount > 1 ? `${openCount} windows · Open` : "Window · Open";
+      } else if (minimizedCount > 0) {
+        bay.led.className = "led led-amber";
+        bay.status.textContent =
+          minimizedCount > 1 ? `${minimizedCount} windows · Minimized` : "Window · Minimized";
+      } else {
+        bay.led.className = "led led-green";
+        bay.status.textContent = "Launcher · Ready";
+      }
+    }
+
     const onlineCount = snap.connected ? 1 : 0;
-    summaryEl.textContent = `${onlineCount} online · 1 local-first · 1 read-only · 2 launchers · 1 reserved`;
+    summaryEl.textContent = `${onlineCount} online · 1 local-first · 1 read-only · 3 launchers`;
   }
 
   render(controller.getSnapshot());
