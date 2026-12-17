@@ -16,6 +16,8 @@ const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
 const INVITE_CODE_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 const PRIVACY_VALUES = new Set(["public", "friends", "private"]);
 const ROLE_VALUES = new Set(["user", "moderator"]);
+const MAX_AWAY_MESSAGE_LENGTH = 160;
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const ONLINE_PRESENCE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
@@ -162,9 +164,18 @@ function computePresence(user, nowMs) {
   return "offline";
 }
 
-function toPublicProfile(user, db, nowMs, viewerUsername) {
+export function toPublicProfile(user, db, nowMs, viewerUsername) {
   const isSelf = viewerUsername === user.username;
   const hidePrivateFields = !isSelf && user.privacy === "private";
+  const rawAwayMessage = typeof user.awayMessage === "string" ? user.awayMessage : "";
+  const canViewAwayMessage =
+    isSelf ||
+    (Boolean(user.away) &&
+      user.privacy !== "private" &&
+      typeof viewerUsername === "string" &&
+      viewerUsername.length > 0 &&
+      !isBlockedBetween(db, user.username, viewerUsername) &&
+      areReciprocalFriends(db, user.username, viewerUsername));
   return {
     username: user.username,
     role: user.role,
@@ -173,6 +184,7 @@ function toPublicProfile(user, db, nowMs, viewerUsername) {
     decoration: user.decoration,
     privacy: user.privacy,
     away: hidePrivateFields ? false : Boolean(user.away),
+    awayMessage: canViewAwayMessage ? rawAwayMessage : "",
     presence: hidePrivateFields ? "hidden" : computePresence(user, nowMs),
     badges: computeBadges(user, db),
     suspended: Boolean(user.suspended),
@@ -555,6 +567,7 @@ export function createOnline(options = {}) {
               decoration: "",
               privacy: "friends",
               away: false,
+              awayMessage: "",
               suspended: false,
               createdAt: nowMs,
               lastActiveAt: nowMs,
@@ -712,6 +725,26 @@ export function createOnline(options = {}) {
                 throw new OnlineError(400, "invalid_profile", "away must be a boolean.");
               }
               user.away = payload.away;
+            }
+            if ("awayMessage" in payload) {
+              if (typeof payload.awayMessage !== "string") {
+                throw new OnlineError(400, "invalid_profile", "awayMessage must be a string.");
+              }
+              if (CONTROL_CHAR_RE.test(payload.awayMessage)) {
+                throw new OnlineError(
+                  400,
+                  "invalid_profile",
+                  "awayMessage must be a plain string without control characters."
+                );
+              }
+              if (payload.awayMessage.length > MAX_AWAY_MESSAGE_LENGTH) {
+                throw new OnlineError(
+                  400,
+                  "invalid_profile",
+                  `awayMessage must be a string up to ${MAX_AWAY_MESSAGE_LENGTH} characters.`
+                );
+              }
+              user.awayMessage = payload.awayMessage.trim();
             }
 
             return {
