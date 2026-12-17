@@ -1,7 +1,8 @@
 // Tools desktop: folder windows of tool icons (from js/tools.js), draggable by their title bars
 // on wide screens with a mouse. On phones, touch screens and for keyboard use the windows stack
 // normally, so nothing depends on dragging.
-import { TOOLS } from "./tools.js";
+import { toolsFor } from "./tools.js";
+import { el, toolLink } from "./dom.js";
 
 const POSITIONS_KEY = "christopia:desktop";
 const draggable = window.matchMedia("(min-width: 900px) and (pointer: fine)");
@@ -13,21 +14,12 @@ let zTop = 1;
 /** Each folder's icons and object count come from TOOLS, so a new tool appears by itself. */
 function renderFolders() {
   for (const grid of desktop.querySelectorAll(".icon-grid[data-category]")) {
-    const tools = TOOLS.filter((t) => t.status === "live" && t.category === grid.dataset.category);
+    const tools = toolsFor(grid.dataset.category);
     grid.replaceChildren(
       ...tools.map((tool) => {
-        const img = Object.assign(document.createElement("img"), {
-          src: `images/icons/${tool.id}.svg`,
-          alt: "", // the label below names the tool
-          width: 48,
-          height: 48,
-        });
-        const label = Object.assign(document.createElement("span"), { textContent: tool.name });
-        const link = Object.assign(document.createElement("a"), { href: tool.href });
-        link.append(img, label);
-        const li = document.createElement("li");
-        li.append(link);
-        return li;
+        const img = el("img", { src: tool.icon, alt: "", width: 48, height: 48 });
+        const label = el("span", { textContent: tool.name });
+        return el("li", {}, toolLink(tool, img, label));
       }),
     );
     const count = desktop.querySelector(`[data-count="${grid.dataset.category}"]`);

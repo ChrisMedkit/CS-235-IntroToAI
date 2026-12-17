@@ -22,12 +22,30 @@ Tests (Node 18+, nothing to install): `npm test`
 - Shared: `css/style.css`, `js/script.js`, `fonts/`, `images/`. Pages in folders link up with `../`.
 
 ## Add a tool
-1. Add an entry to `js/tools.js` (`href` is from the site root, `category` is `math`, `cs` or `social`).
-   It then shows up by itself on the Tools desktop, the Home gallery and the Start-menu sitemap. A `planned` entry shows up instead as a service on Home's control panel.
-2. Add `images/<id>.svg` (card image) and, for Math/CS tools, `images/icons/<id>.svg` (48×48 desktop icon).
-   `npm test` fails if either is missing.
-3. Copy a page in that folder (header, address bar or sub-nav, footer are already there), change its
-   address-bar name, and add `js/<tool>.js`. Social tools also need a link in the Social sub-nav.
+1. Add a unique `id`, name, summary, project-relative `href` and category (`math`, `cs` or
+   `social`) to `TOOLS` in `js/tools.js`. Home, Start and the relevant folder or section use
+   that entry. Reserve future services in `PLANNED_SERVICES` for the Home rack.
+2. Add a card image at `images/<id>.svg` and a 48×48 icon at `images/icons/<id>.svg` for
+   Math or CS. Social uses the card image. Copy a standalone page in the section, update
+   its address bar or sub-nav and add the page script.
+3. Add matching fallback anchors in Home and Tools or Social. Run `npm test` to check for
+   duplicate IDs, missing assets and broken fallback links.
+
+### Desktop contract
+
+The catalog supplies default, minimum and maximum window dimensions in CSS pixels.
+`fileTypes` describes inputs the app understands. An empty list has no file association.
+Matrix and function describe the editors' data. Drive import and export are future work.
+
+Ordinary pages use browser navigation. Set `launch` to `"window"` only for apps with a
+compact embedded view. Each launch keeps its original link and gets an instance ID from
+`createInstance`. Math and CS can have independent documents. Social reserves one ID per
+app within the desktop. This does not restrict standalone browser tabs.
+
+The lifecycle specifies whether the browser owns the page or the desktop hides and
+shows the same frame on suspend and resume. Closing a window removes only its frame.
+The save policy describes existing behavior (`none`, `export`, `local` or `vault`).
+The desktop does not save document contents.
 
 Every push to `main` updates the live site within a minute or two (GitHub Pages).
 
