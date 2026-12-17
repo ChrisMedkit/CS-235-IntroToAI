@@ -19,6 +19,7 @@ const state = {
   grid: [], // grid[r][c] = cost to enter: 0 wall, 1 open, WEIGHT weighted
   start: [10, 5],
   end: [10, 35],
+  heuristic: "manhattan",
   cells: [], // cells[r][c] = <button>
   result: null, // last gridSearch result
   frames: [], // [{r, c, kind: "visited"|"path"}] still to show
@@ -148,7 +149,7 @@ function clearPath() {
 /** Run the search once and queue its frames: visited cells first, then the path. */
 function prepare() {
   const algorithm = $("graph-algorithm").value;
-  state.result = gridSearch(state.grid, state.start, state.end, algorithm);
+  state.result = gridSearch(state.grid, state.start, state.end, algorithm, state.heuristic);
   state.frames = [
     ...state.result.visited.map(([r, c]) => ({ r, c, kind: "visited" })),
     ...state.result.path.map(([r, c]) => ({ r, c, kind: "path" })),
@@ -315,6 +316,7 @@ function readState() {
   if (state.closed) throw new Error("Graphs instance is closed.");
   return {
     algorithm: $("graph-algorithm").value,
+    heuristic: $("graph-heuristic")?.value ?? state.heuristic,
     tool: tool(),
     speed: Number($("graph-speed").value),
     rows: state.rows,
@@ -333,6 +335,8 @@ function writeState(rawState) {
   state.paint = null;
   state.resumeRun = false;
   $("graph-algorithm").value = next.algorithm;
+  state.heuristic = next.heuristic;
+  if ($("graph-heuristic")) $("graph-heuristic").value = next.heuristic;
   for (const radio of document.querySelectorAll('[name="tool"]')) {
     radio.checked = radio.value === next.tool;
   }

@@ -1,7 +1,10 @@
 // Set this before the first paint. A standalone tab always gets the full page.
+const EMBEDDED_FRAME_SELECTOR =
+  "#desktop .app-window > iframe.app-frame, #assistant-actions-root .aa-iframe-panel > iframe.aa-graph-frame";
+
 let embedded = false;
 try {
-  embedded = Boolean(window.frameElement?.matches("#desktop .app-window > iframe.app-frame"));
+  embedded = Boolean(window.frameElement?.matches(EMBEDDED_FRAME_SELECTOR));
 } catch {
   embedded = false;
 }

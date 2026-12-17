@@ -1,0 +1,217 @@
+/* Assistant Actions panel: approved glass-blue Win98 responsive controls. */
+
+.aa-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--glass, rgb(236 247 253 / 0.72));
+  color: var(--text, #000000);
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  box-shadow: var(--bevel-out, inset -1px -1px #0a0a0a, inset 1px 1px #ffffff);
+}
+
+.aa-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  min-width: 0;
+}
+
+.aa-status {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #000000);
+  border: 1px solid var(--border, #808080);
+  box-shadow: var(--bevel-in, inset -1px -1px #ffffff, inset 1px 1px #808080);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.aa-status.is-error {
+  color: var(--error, #a00000);
+  font-weight: 700;
+}
+
+.aa-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border, #808080);
+  background: rgb(255 255 255 / 0.35);
+  min-width: 0;
+}
+
+.aa-section > legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.aa-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.aa-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+}
+
+.aa-field-grow {
+  flex: 1 1 220px;
+}
+
+.aa-label {
+  font-size: 11px;
+  color: var(--muted, #444444);
+}
+
+.aa-select,
+.aa-input {
+  min-height: 26px;
+  padding: 3px 6px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #000000);
+  border: 1px solid var(--border, #808080);
+  box-shadow: var(--bevel-in, inset -1px -1px #ffffff, inset 1px 1px #808080);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.aa-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aa-btn {
+  min-height: 26px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.aa-btn.primary {
+  background: var(--accent, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+  font-weight: 700;
+}
+
+.aa-btn:focus-visible,
+.aa-select:focus-visible,
+.aa-input:focus-visible {
+  outline: 2px dotted var(--accent-strong, #0b5f8f);
+  outline-offset: 2px;
+}
+
+.aa-compare-output,
+.aa-preview-box {
+  padding: 8px 10px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #808080);
+  box-shadow: var(--bevel-in, inset -1px -1px #ffffff, inset 1px 1px #808080);
+}
+
+.aa-compare-summary,
+.aa-preview-meta {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.aa-trace-list {
+  margin: 0;
+  padding-left: 18px;
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.aa-trace-item + .aa-trace-item {
+  margin-top: 4px;
+}
+
+.aa-preview-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.aa-preview-text {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  max-height: 160px;
+  overflow: auto;
+  background: var(--paper, #ece8dc);
+  border: 1px solid var(--border, #808080);
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.aa-iframe-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: var(--glass, rgb(236 247 253 / 0.72));
+  border: 1px solid var(--border, #808080);
+  box-shadow: var(--bevel-out, inset -1px -1px #0a0a0a, inset 1px 1px #ffffff);
+}
+
+.aa-iframe-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.aa-iframe-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.aa-graph-frame {
+  width: 100%;
+  min-height: 440px;
+  border: 1px solid var(--border, #808080);
+  background: var(--surface, #ffffff);
+}
+
+@media (max-width: 640px) {
+  .aa-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .aa-field,
+  .aa-field-grow {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .aa-button-row {
+    flex-direction: column;
+  }
+
+  .aa-btn {
+    width: 100%;
+  }
+
+  .aa-graph-frame {
+    min-height: 360px;
+  }
+}

@@ -380,16 +380,20 @@ export function hashIndex(key, size) {
 /**
  * Search a grid. grid[r][c] is the cost to enter that cell: 0 = wall, 1 = normal, 5 = weight.
  * BFS and DFS ignore costs when choosing (fewest steps / first found); Dijkstra and A* minimize cost.
- * A* uses the Manhattan distance. Neighbors in order: up, right, down, left.
+ * A* uses the given heuristic ("manhattan" default, "euclidean", or "zero"). Neighbors in order: up, right, down, left.
  * @param {number[][]} grid
  * @param {[number, number]} start  [row, col]
  * @param {[number, number]} end
  * @param {"bfs"|"dfs"|"dijkstra"|"astar"} algorithm
+ * @param {"manhattan"|"euclidean"|"zero"} [heuristic="manhattan"]
  * @returns {{visited: [number, number][], path: [number, number][], cost: number}}
  *   visited in the order cells were taken off the frontier; path from start to end inclusive,
  *   [] if unreachable; cost = sum of grid values along the path excluding start (0 if no path).
  */
-export function gridSearch(grid, start, end, algorithm) {
+export function gridSearch(grid, start, end, algorithm, heuristic = "manhattan") {
+  if (heuristic !== "manhattan" && heuristic !== "euclidean" && heuristic !== "zero") {
+    throw new RangeError(`Unknown heuristic: ${heuristic}`);
+  }
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   const id = (r, c) => r * cols + c;
@@ -449,8 +453,9 @@ export function gridSearch(grid, start, end, algorithm) {
   } else if (algorithm === "dijkstra" || algorithm === "astar") {
     const [er, ec] = end;
     const h = (i) => {
-      if (algorithm !== "astar") return 0;
+      if (algorithm !== "astar" || heuristic === "zero") return 0;
       const [r, c] = cell(i);
+      if (heuristic === "euclidean") return Math.hypot(r - er, c - ec);
       return Math.abs(r - er) + Math.abs(c - ec); // every move costs >= 1, so this never overestimates
     };
     const dist = new Map([[startId, 0]]);
