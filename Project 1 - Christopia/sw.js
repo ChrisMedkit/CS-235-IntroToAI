@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-90613e864749";
+const CACHE_VERSION = "christopia-offline-a569e71c7e70";
 const PRECACHE_ASSETS = [
   "cs/big-o.html",
   "cs/data-structures.html",
@@ -73,6 +73,7 @@ const PRECACHE_ASSETS = [
   "images/structures.svg",
   "index.html",
   "js/app-layout.js",
+  "js/assistant-core.js",
   "js/assistant-graphs.js",
   "js/bigo.js",
   "js/controls.js",
