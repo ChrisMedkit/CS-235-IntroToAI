@@ -6,6 +6,71 @@ const POINTS_3D = 60; // per axis; 60x60 = 3600 evaluations, keeps rotation smoo
 const $ = (id) => document.getElementById(id);
 let nextId = 1; // expr-0 is in the HTML
 
+/**
+ * Validate and normalize plotted points from raw JSON or an array.
+ * @param {unknown} raw
+ * @returns {number[][]|null}
+ */
+export function parsePlotPoints(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const arity = Array.isArray(parsed[0]) ? parsed[0].length : 0;
+  if (arity !== 2 && arity !== 3) return null;
+  for (const point of parsed) {
+    if (!Array.isArray(point) || point.length !== arity) return null;
+    if (!point.every((coord) => typeof coord === "number" && Number.isFinite(coord))) return null;
+  }
+  return parsed.map((point) => [...point]);
+}
+
+/**
+ * Convert validated coordinate tuples into a Plotly markers trace for the current mode.
+ * @param {number[][]} points
+ * @param {"2d"|"3d"} mode
+ * @returns {object|null}
+ */
+export function buildPointTrace(points, mode) {
+  if (!Array.isArray(points) || points.length === 0) return null;
+  const arity = mode === "3d" ? 3 : 2;
+  if (
+    !points.every(
+      (p) =>
+        Array.isArray(p) &&
+        p.length === arity &&
+        p.every((v) => typeof v === "number" && Number.isFinite(v)),
+    )
+  ) {
+    return null;
+  }
+  if (mode === "3d") {
+    return {
+      type: "scatter3d",
+      mode: "markers",
+      name: "Points",
+      x: points.map((p) => p[0]),
+      y: points.map((p) => p[1]),
+      z: points.map((p) => p[2]),
+      marker: { size: 5 },
+    };
+  }
+  return {
+    type: "scatter",
+    mode: "markers",
+    name: "Points",
+    x: points.map((p) => p[0]),
+    y: points.map((p) => p[1]),
+    marker: { size: 9 },
+  };
+}
+
 /** Give each row its f₁, f₂, … label and a matching Remove label, in order. */
 function renumberRows() {
   document.querySelectorAll(".expression-row").forEach((row, i) => {
@@ -18,6 +83,7 @@ function renumberRows() {
 function addExpressionRow() {
   const rows = document.querySelectorAll(".expression-row");
   const row = rows[rows.length - 1].cloneNode(true);
+  while ($(`expr-${nextId}`)) nextId++;
   const id = `expr-${nextId++}`;
   row.querySelector("label").htmlFor = id;
   Object.assign(row.querySelector("input"), { id, value: "" });
@@ -94,7 +160,7 @@ function layout(mode, win) {
       "#ff0000",
       "#0000ff",
     ],
-    uirevision: mode, // keep the user's zoom / 3D camera across redraws
+    uirevision: `${mode}:${$("plot")?.dataset?.plotRevision || "0"}`, // keep the user's zoom / 3D camera across redraws
   };
   const axis = (range, title) => ({
     range,
@@ -155,20 +221,55 @@ function redraw() {
       });
     }
   });
+  const points = parsePlotPoints($("plot")?.dataset?.points);
+  const pointTrace = points ? buildPointTrace(points, mode) : null;
+  if (pointTrace) traces.push(pointTrace);
+  else if (points && traces.length === 0) {
+    errors.push(`Stored ${points[0].length}D points cannot be shown in ${mode.toUpperCase()} mode.`);
+  }
   $("plot-error").textContent = errors.join(" ");
   Plotly.react("plot", traces, layout(mode, win), { responsive: true, displaylogo: false });
 }
 
 let timer = null;
-document.addEventListener("DOMContentLoaded", () => {
-  $("add-expr").addEventListener("click", addExpressionRow);
-  $("expression-list").addEventListener("click", (e) => {
-    if (e.target.closest(".remove-expr")) removeExpressionRow(e.target.closest(".remove-expr"));
+let resizeObserver = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", () => {
+    $("add-expr").addEventListener("click", addExpressionRow);
+    $("expression-list").addEventListener("click", (e) => {
+      if (e.target.closest(".remove-expr")) removeExpressionRow(e.target.closest(".remove-expr"));
+    });
+    // Typing redraws 250 ms after the last key, not on every key.
+    $("plot-controls").addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(redraw, 250);
+    });
+    document.addEventListener("christopia:plot-update", () => {
+      clearTimeout(timer);
+      redraw();
+    });
+    const plotEl = $("plot");
+    let lastW = 0;
+    let lastH = 0;
+    if (typeof ResizeObserver !== "undefined" && plotEl) {
+      resizeObserver = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (!rect) return;
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        if (w === 0 || h === 0 || (w === lastW && h === lastH)) return;
+        lastW = w;
+        lastH = h;
+        if (plotEl.data) globalThis.Plotly?.Plots?.resize?.(plotEl);
+      });
+      resizeObserver.observe(plotEl);
+    }
+    redraw();
   });
-  // Typing redraws 250 ms after the last key, not on every key.
-  $("plot-controls").addEventListener("input", () => {
+  globalThis.window?.addEventListener?.("pagehide", () => {
     clearTimeout(timer);
-    timer = setTimeout(redraw, 250);
+    timer = null;
+    resizeObserver?.disconnect();
+    resizeObserver = null;
   });
-  redraw();
-});
+}
