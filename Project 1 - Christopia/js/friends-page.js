@@ -2,8 +2,9 @@
 // and a guestbook. Guestbook entries go through storage.js: this browser only for now, shared
 // once storage.js talks to the home server.
 import { el } from "./dom.js";
-import { FRIENDS, NEIGHBORS } from "./friends.js";
-import { load, save } from "./storage.js";
+import { FRIENDS } from "./friends.js";
+import { NEIGHBORS } from "./friends.js";
+import { isConflictError, loadRecord, saveRecord } from "./storage.js";
 import { validatePost, relativeTime } from "./social-lib.js";
 
 const $ = (id) => document.getElementById(id);
@@ -80,6 +81,19 @@ async function copyButtonCode() {
 /* ---------------- Guestbook ---------------- */
 
 let entries = [];
+let guestbookRevision = null;
+let busy = false;
+
+const sanitizeEntries = (saved) =>
+  Array.isArray(saved)
+    ? saved.filter((e) => e && typeof e.name === "string" && typeof e.message === "string")
+    : [];
+
+async function reloadEntries() {
+  const saved = await loadRecord("guestbook", []);
+  entries = sanitizeEntries(saved.data);
+  guestbookRevision = saved.revision;
+}
 
 function renderEntries() {
   const list = $("gb-entries");
@@ -106,6 +120,7 @@ function renderEntries() {
 }
 
 async function sign(form) {
+  if (busy) return;
   // By id: form.name would be the form's own name attribute, not the "name" field.
   const name = $("gb-name").value.trim();
   const message = $("gb-message").value.trim();
@@ -125,13 +140,24 @@ async function sign(form) {
     site: site ? webUrl(site) : null,
     createdAt: Date.now(),
   };
+  busy = true;
   const next = [entry, ...entries].slice(0, MAX_ENTRIES);
   try {
-    await save("guestbook", next);
-  } catch {
-    $("gb-error").textContent =
-      "Not saved: this browser isn't letting the page store anything (private mode?).";
+    const { revision } = await saveRecord("guestbook", next, guestbookRevision);
+    guestbookRevision = revision;
+  } catch (err) {
+    if (isConflictError(err)) {
+      await reloadEntries();
+      renderEntries();
+      $("gb-error").textContent =
+        "Not saved: the guestbook was updated in another tab or window. Signatures have been refreshed—submit again to add yours.";
+    } else {
+      $("gb-error").textContent =
+        "Not saved: this browser isn't letting the page store anything (private mode?).";
+    }
     return; // keep what they typed
+  } finally {
+    busy = false;
   }
   entries = next;
   form.reset();
@@ -140,16 +166,28 @@ async function sign(form) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  const listeners = new AbortController();
+  const { signal } = listeners;
   renderFriends();
   renderButtonCode();
-  $("copy-button-code").addEventListener("click", copyButtonCode);
-  const saved = await load("guestbook", []);
-  entries = Array.isArray(saved)
-    ? saved.filter((e) => e && typeof e.name === "string" && typeof e.message === "string")
-    : [];
+  $("copy-button-code").addEventListener("click", copyButtonCode, { signal });
+  await reloadEntries();
   renderEntries();
-  $("gb-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    sign(e.target);
-  });
+  $("gb-form").addEventListener(
+    "submit",
+    (e) => {
+      e.preventDefault();
+      sign(e.target);
+    },
+    { signal },
+  );
+  if (typeof window !== "undefined") {
+    window.addEventListener(
+      "pagehide",
+      (e) => {
+        if (!e.persisted) listeners.abort();
+      },
+      { signal },
+    );
+  }
 });

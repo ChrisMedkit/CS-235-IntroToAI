@@ -4,7 +4,7 @@
 // Decrypted pages: [{id, parentId, order, icon, title, blocks: [{id, type, text, html?, checked?, body?, open?}],
 //                    favorite, trashed, createdAt, updatedAt}]
 import { el } from "./dom.js";
-import { load, save } from "./storage.js";
+import { isConflictError, loadRecord, saveRecord } from "./storage.js";
 import {
   deriveKey,
   encryptJSON,
@@ -41,25 +41,95 @@ const PLAIN_TYPES = new Set(["code", "math"]); // stored as plain text, no forma
 // Key and pages exist only in memory while unlocked; lock() drops them.
 let key = null;
 let vault = null; // salt / iterations / check: not secret, kept to rewrite the vault on save
+let vaultRevision = null;
+let setupRevision = null;
 let pages = [];
 let currentId = null;
 let trashMode = false;
 const expanded = new Set(); // page ids whose children show in the sidebar
 let lastActivity = Date.now();
+let lockEpoch = 0; // incremented on lock/suspend so an in-flight unlock/setup cannot open afterward
+let autoLockTimer = null;
+let listeners = null;
 
 const current = () => pages.find((p) => p.id === currentId);
 const newBlock = (type = "text", text = "") => ({ id: crypto.randomUUID(), type, text });
 
 /* ---------------- Lock, unlock, save ---------------- */
 
+function stopTimers() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  clearInterval(autoLockTimer);
+  autoLockTimer = null;
+}
+
+function startAutoLockTimer() {
+  clearInterval(autoLockTimer);
+  autoLockTimer = setInterval(() => {
+    if (key && Date.now() - lastActivity > AUTO_LOCK_MS) lock();
+  }, 30_000);
+}
+
+function clearLockInputs() {
+  for (const id of ["unlock-password", "setup-password", "setup-confirm"]) {
+    const input = $(id);
+    if (!input) continue;
+    input.value = "";
+    input.defaultValue = "";
+  }
+}
+
+function clearDecryptedState() {
+  stopTimers();
+  key = null;
+  vault = null;
+  vaultRevision = null;
+  pages = [];
+  currentId = null;
+  trashMode = false;
+  dirty = false;
+  lastSaveError = null;
+  expanded.clear();
+  slashRow = null;
+  saving = Promise.resolve();
+  savingInFlight = false;
+  for (const id of ["blocks", "page-tree", "favorite-list", "breadcrumb"]) {
+    $(id)?.replaceChildren();
+  }
+  for (const id of ["page-title", "page-search"]) {
+    const input = $(id);
+    if (!input) continue;
+    input.value = "";
+    input.defaultValue = "";
+  }
+  if ($("page-meta")) $("page-meta").textContent = "";
+  if ($("page-icon")) $("page-icon").textContent = "📄";
+  if ($("save-status")) $("save-status").textContent = "";
+  if ($("favorite-toggle")) {
+    $("favorite-toggle").setAttribute("aria-pressed", "false");
+    $("favorite-toggle").textContent = "☆ Favorite";
+  }
+  if ($("open-trash")) $("open-trash").setAttribute("aria-pressed", "false");
+  clearLockInputs();
+  closeSlashMenu();
+  try {
+    (document.getSelection?.() ?? globalThis.getSelection?.())?.removeAllRanges?.();
+  } catch {
+    /* ignore selection clearing failures */
+  }
+}
+
 /** Show #setup-form if there is no vault yet, else #unlock-form. */
-async function showLockScreen() {
-  const existing = await load("journal-vault", null);
-  $("setup-form").hidden = !!existing;
-  $("unlock-form").hidden = !existing;
+async function showLockScreen({ focus = true } = {}) {
+  const { data: existing, revision, exists } = await loadRecord("journal-vault", null);
+  const hasVault = !!(exists && existing);
+  setupRevision = hasVault ? null : revision;
+  $("setup-form").hidden = hasVault;
+  $("unlock-form").hidden = !hasVault;
   $("journal-app").hidden = true;
   $("journal-lock").hidden = false;
-  $(existing ? "unlock-password" : "setup-password").focus();
+  if (focus) $(hasVault ? "unlock-password" : "setup-password").focus();
 }
 
 /** Run a slow key derivation with the form's button disabled and a message. */
@@ -79,40 +149,87 @@ async function setup(password, confirm) {
   if (password.length < 8) return void ($("lock-error").textContent = "Use at least 8 characters.");
   if (password !== confirm)
     return void ($("lock-error").textContent = "The two passwords don't match.");
+  const myEpoch = lockEpoch;
   await busy($("setup-form"), "Creating your journal…", async () => {
+    const existing = await loadRecord("journal-vault", null);
+    if (existing.exists && existing.data) {
+      clearLockInputs();
+      await showLockScreen();
+      $("lock-error").textContent =
+        "A journal already exists (created in another tab or window). Unlock it instead.";
+      return;
+    }
+    const expectedRev = setupRevision ?? existing.revision;
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const k = await deriveKey(password, salt);
+    if (myEpoch !== lockEpoch) {
+      clearLockInputs();
+      $("lock-error").textContent = "";
+      return;
+    }
     const fresh = {
       salt: toBase64(salt),
       iterations: PBKDF2_ITERATIONS,
       check: await encryptJSON(k, "christopia"),
     };
-    pages = [welcomePage()];
-    fresh.pages = await encryptJSON(k, pages);
+    const initialPages = [welcomePage()];
+    fresh.pages = await encryptJSON(k, initialPages);
+    if (myEpoch !== lockEpoch) {
+      clearLockInputs();
+      $("lock-error").textContent = "";
+      return;
+    }
+    let savedRev;
     try {
-      await save("journal-vault", fresh);
-    } catch {
+      ({ revision: savedRev } = await saveRecord("journal-vault", fresh, expectedRev));
+    } catch (err) {
       pages = [];
+      if (isConflictError(err)) {
+        clearLockInputs();
+        await showLockScreen();
+        $("lock-error").textContent =
+          "A journal was already created in another tab or window. Unlock it instead.";
+        return;
+      }
       $("lock-error").textContent =
         "Not saved: this browser isn't letting the page store anything (private mode?).";
       return;
     }
     $("setup-form").reset();
-    openApp(k, fresh);
+    clearLockInputs();
+    if (myEpoch !== lockEpoch) {
+      pages = [];
+      await showLockScreen({ focus: false });
+      $("lock-error").textContent = "";
+      return;
+    }
+    pages = initialPages;
+    openApp(k, fresh, savedRev);
   });
 }
 
 /** Derive the key, decrypt `check` (catch -> "Wrong password"), decrypt pages, open the app. */
 async function unlock(password) {
-  $("unlock-password").value = ""; // don't leave it in the DOM either way
+  clearLockInputs(); // don't leave it in the DOM either way
+  const myEpoch = lockEpoch;
   await busy($("unlock-form"), "Unlocking…", async () => {
-    const stored = await load("journal-vault", null);
-    if (!stored) return showLockScreen();
-    const k = await deriveKey(
-      password,
-      fromBase64(stored.salt),
-      stored.iterations ?? PBKDF2_ITERATIONS,
-    );
+    const { data: stored, revision, exists } = await loadRecord("journal-vault", null);
+    if (!exists || !stored) return showLockScreen();
+    let k;
+    try {
+      k = await deriveKey(
+        password,
+        fromBase64(stored.salt),
+        stored.iterations ?? PBKDF2_ITERATIONS,
+      );
+    } catch {
+      $("lock-error").textContent = "The saved journal metadata is damaged and can't be read.";
+      return;
+    }
+    if (myEpoch !== lockEpoch) {
+      $("lock-error").textContent = "";
+      return;
+    }
     try {
       await decryptJSON(k, stored.check);
     } catch {
@@ -120,54 +237,95 @@ async function unlock(password) {
       $("unlock-password").focus();
       return;
     }
+    let decryptedPages;
     try {
       const decrypted = await decryptJSON(k, stored.pages);
-      pages = Array.isArray(decrypted) ? decrypted : [];
+      decryptedPages = Array.isArray(decrypted) ? decrypted : [];
     } catch {
       $("lock-error").textContent =
         "Your password is right, but the saved pages are damaged and can't be read.";
       return;
     }
-    openApp(k, stored);
+    if (myEpoch !== lockEpoch) {
+      decryptedPages = null;
+      $("lock-error").textContent = "";
+      return;
+    }
+    pages = decryptedPages;
+    openApp(k, stored, revision);
   });
 }
 
-function openApp(k, v) {
+function openApp(k, v, revision) {
   key = k;
   vault = v;
+  vaultRevision = revision;
+  dirty = false;
+  lastSaveError = null;
+  trashMode = false;
   lastActivity = Date.now();
   $("lock-error").textContent = "";
   $("journal-lock").hidden = true;
   $("journal-app").hidden = false;
   setSaveStatus("Saved");
+  startAutoLockTimer();
   const first = pages.find((p) => !p.trashed) ?? addPage(null);
   openPage(first.id);
 }
 
-/** Drop key + pages from memory, clear the editor DOM, show the lock screen. */
-async function lock() {
-  if (!key) return;
-  await flush(); // save the last edits while we still have the key
-  if (dirty) {
-    // Locking drops the pages from memory: never do that while edits exist only there.
-    setSaveStatus("Not saved, so not locked: free up browser storage, then lock again");
-    return;
-  }
-  key = null;
-  vault = null;
-  pages = [];
-  currentId = null;
-  expanded.clear();
-  for (const id of ["blocks", "page-tree", "favorite-list", "breadcrumb"]) $(id).replaceChildren();
-  $("page-title").value = "";
-  $("page-search").value = "";
-  closeSlashMenu();
-  await showLockScreen();
-}
-
 let saveTimer = null;
 let saving = Promise.resolve();
+let savingInFlight = false;
+let locking = null;
 let dirty = false;
+let lastSaveError = null;
+
+/** Drop key + pages from memory, clear the editor DOM, show the lock screen. Returns true if locked. */
+async function lock() {
+  if (locking) return locking;
+  locking = (async () => {
+    lockEpoch++;
+    if (!key) {
+      clearLockInputs();
+      stopTimers();
+      return true;
+    }
+    if ($("blocks")?.children.length) syncFromDom();
+    if (dirty) lastSaveError = null;
+    await flush(); // save the last edits while we still have the key
+    while (dirty && key && !lastSaveError) {
+      await flush();
+    }
+    if (dirty) {
+      // Locking drops the pages from memory: never do that while edits exist only there.
+      setSaveStatus(
+        lastSaveError === "conflict"
+          ? "Not saved (journal updated in another tab or window), so not locked: your draft is kept open."
+          : "Not saved, so not locked: free up browser storage, then lock again",
+      );
+      return false;
+    }
+    clearDecryptedState();
+    await showLockScreen();
+    return true;
+  })();
+  try {
+    return await locking;
+  } finally {
+    locking = null;
+  }
+}
+
+/** Suspend / close hook for the Astra desktop shell: returns true when safely locked, false if open. */
+export async function christopiaSuspend() {
+  return lock();
+}
+
+export { christopiaSuspend as christopiaClose };
+
+const host = typeof window !== "undefined" ? window : globalThis;
+host.christopiaSuspend = christopiaSuspend;
+host.christopiaClose = christopiaSuspend;
 
 function setSaveStatus(text) {
   $("save-status").textContent = text;
@@ -179,6 +337,7 @@ function touch() {
   if (page) page.updatedAt = Date.now();
   $("page-meta").textContent = "Edited just now";
   dirty = true;
+  lastSaveError = null;
   setSaveStatus("Saving…");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 500);
@@ -187,21 +346,41 @@ function touch() {
 /** Encrypt and save all pages now (queued so two saves never interleave). */
 function flush() {
   clearTimeout(saveTimer);
+  saveTimer = null;
   if (!dirty || !key) return saving;
   dirty = false;
+  lastSaveError = null;
   const [k, v, snapshot] = [key, vault, structuredClone(pages)];
   saving = saving.then(() => persist(k, v, snapshot));
   return saving;
 }
 
-/** Encrypt and save; #save-status "Saved" / "Not saved". */
+/** Encrypt and save; #save-status "Saved" / error message. */
 async function persist(k, v, snapshot) {
+  if (key !== k) return;
+  savingInFlight = true;
   try {
-    await save("journal-vault", { ...v, pages: await encryptJSON(k, snapshot) });
-    if (!dirty) setSaveStatus("Saved");
-  } catch {
-    dirty = true; // try again on the next edit
-    setSaveStatus("Not saved (storage full or blocked)");
+    const encrypted = { ...v, pages: await encryptJSON(k, snapshot) };
+    if (key !== k) return;
+    const { revision } = await saveRecord("journal-vault", encrypted, vaultRevision);
+    if (key === k) {
+      vaultRevision = revision;
+      lastSaveError = null;
+      if (!dirty) setSaveStatus("Saved");
+    }
+  } catch (err) {
+    if (key === k) {
+      dirty = true; // try again on the next edit
+      if (isConflictError(err)) {
+        lastSaveError = "conflict";
+        setSaveStatus("Not saved (journal updated in another tab or window)");
+      } else {
+        lastSaveError = "storage";
+        setSaveStatus("Not saved (storage full or blocked)");
+      }
+    }
+  } finally {
+    savingInFlight = false;
   }
 }
 
@@ -365,6 +544,7 @@ function trashPage(id) {
 
 function restorePage(id) {
   const page = pages.find((p) => p.id === id);
+  if (!page) return;
   for (const p of withDescendants(id)) p.trashed = false;
   if (pages.find((p) => p.id === page.parentId)?.trashed) page.parentId = null; // parent still in trash
   trashMode = false;
@@ -374,6 +554,7 @@ function restorePage(id) {
 
 function deleteForever(id) {
   const doomed = withDescendants(id);
+  if (!doomed.length) return;
   const name = doomed[0].title || "Untitled";
   if (
     !confirm(
@@ -382,7 +563,9 @@ function deleteForever(id) {
   )
     return;
   pages = pages.filter((p) => !doomed.includes(p));
+  if (doomed.some((p) => p.id === currentId)) currentId = null;
   dirty = true;
+  lastSaveError = null;
   flush();
   renderTree();
 }
@@ -445,14 +628,15 @@ function readRow(row) {
   const b = { id: row.dataset.id, type: row.dataset.type };
   if (b.type === "divider") return b;
   const ed = row.querySelector(".block");
-  if (PLAIN_TYPES.has(b.type)) b.text = ed.innerText.replace(/\n$/, "");
+  if (PLAIN_TYPES.has(b.type)) b.text = (ed.innerText ?? ed.textContent ?? "").replace(/\n$/, "");
   else {
     b.html = cleanHtml(ed.innerHTML);
     b.text = ed.textContent;
   }
   if (b.type === "todo") b.checked = row.querySelector("input").checked;
   if (b.type === "toggle") {
-    b.body = row.querySelector(".toggle-body").innerText.replace(/\n$/, "");
+    const body = row.querySelector(".toggle-body");
+    b.body = (body.innerText ?? body.textContent ?? "").replace(/\n$/, "");
     b.open = row.querySelector(".toggle-arrow").getAttribute("aria-expanded") === "true";
   }
   return b;
@@ -466,9 +650,11 @@ function syncFromDom() {
 
 function renderMath(row) {
   const out = row.querySelector(".math-out");
-  const tex = row.querySelector(".block").innerText.trim();
+  const block = row.querySelector(".block");
+  const tex = (block.innerText ?? block.textContent ?? "").trim();
   if (!tex) out.textContent = "Empty equation: click to write LaTeX";
-  else katex.render(tex, out, { throwOnError: false, displayMode: true });
+  else if (typeof katex !== "undefined") katex.render(tex, out, { throwOnError: false, displayMode: true });
+  else out.textContent = tex;
 }
 
 function blockRow(b) {
@@ -540,8 +726,8 @@ const editorOf = (row) => row?.querySelector(".block");
 
 /** Caret position as a character offset inside the element (0 when there's no caret in it). */
 function caretOffset(ed) {
-  const sel = getSelection();
-  if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return 0;
+  const sel = document.getSelection?.() ?? globalThis.getSelection?.();
+  if (!sel?.rangeCount || !ed.contains(sel.anchorNode)) return 0;
   const r = sel.getRangeAt(0).cloneRange();
   r.selectNodeContents(ed);
   r.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset);
@@ -549,6 +735,8 @@ function caretOffset(ed) {
 }
 
 function setCaret(ed, offset) {
+  const sel = document.getSelection?.() ?? globalThis.getSelection?.();
+  if (!sel) return;
   const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
   const r = document.createRange();
   let node;
@@ -565,8 +753,8 @@ function setCaret(ed, offset) {
     r.selectNodeContents(ed); // no text yet: caret at the end
     r.collapse(false);
   }
-  getSelection().removeAllRanges();
-  getSelection().addRange(r);
+  sel.removeAllRanges();
+  sel.addRange(r);
 }
 
 /** Focus a block by id; a divider passes focus to the block after it. */
@@ -664,7 +852,7 @@ function onBlockKeydown(e) {
 
   const text = ed.textContent;
   const offset = caretOffset(ed);
-  const collapsed = getSelection().isCollapsed;
+  const collapsed = (document.getSelection?.() ?? globalThis.getSelection?.())?.isCollapsed ?? true;
 
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -711,7 +899,7 @@ function onBlockBeforeInput(e) {
     openSlashMenu(row);
   } else if (
     e.data === " " &&
-    getSelection().isCollapsed &&
+    ((document.getSelection?.() ?? globalThis.getSelection?.())?.isCollapsed ?? true) &&
     caretOffset(ed) === text.length &&
     type !== "code"
   ) {
@@ -738,7 +926,8 @@ function insertAfter(row, type) {
 
 /** Enter: everything after the caret moves to a new block below (formatting kept). */
 function splitBlock(ed, row) {
-  const sel = getSelection();
+  const sel = document.getSelection?.() ?? globalThis.getSelection?.();
+  if (!sel?.rangeCount) return;
   const r = sel.getRangeAt(0);
   r.deleteContents();
   const tail = document.createRange();
@@ -787,138 +976,272 @@ function mergeIntoPrevious(row) {
 
 /* ---------------- Wiring ---------------- */
 
-document.addEventListener("DOMContentLoaded", () => {
-  $("setup-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    setup($("setup-password").value, $("setup-confirm").value);
-  });
-  $("unlock-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    unlock($("unlock-password").value);
-  });
-  $("lock-now").addEventListener("click", lock);
+function init() {
+  listeners?.abort();
+  listeners = new AbortController();
+  const { signal } = listeners;
+
+  $("page-title").setAttribute("autocomplete", "off");
+  $("page-search").setAttribute("autocomplete", "off");
+
+  $("setup-form").addEventListener(
+    "submit",
+    (e) => {
+      e.preventDefault();
+      setup($("setup-password").value, $("setup-confirm").value);
+    },
+    { signal },
+  );
+  $("unlock-form").addEventListener(
+    "submit",
+    (e) => {
+      e.preventDefault();
+      unlock($("unlock-password").value);
+    },
+    { signal },
+  );
+  $("lock-now").addEventListener("click", lock, { signal });
 
   const blocks = $("blocks");
-  blocks.addEventListener("keydown", onBlockKeydown);
-  blocks.addEventListener("beforeinput", onBlockBeforeInput);
-  blocks.addEventListener("input", (e) => {
-    const row = rowOf(e.target);
-    if (row?.dataset.type === "math") renderMath(row);
-    const typed = e.target.closest(".block")?.textContent;
-    // ``` and --- convert as soon as they're typed (no space needed).
-    if ((typed === "```" || typed === "---") && row.dataset.type === "text") {
-      e.target.textContent = "";
-      setType(row, markdownShortcut(typed));
-      return;
-    }
-    syncFromDom();
-    touch();
-  });
-  blocks.addEventListener("paste", (e) => {
-    e.preventDefault(); // plain text only: pasted web pages can't bring their HTML (or scripts) in
-    document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
-  });
-  blocks.addEventListener("change", (e) => {
-    if (e.target.type !== "checkbox") return;
-    rowOf(e.target).classList.toggle("checked", e.target.checked);
-    syncFromDom();
-    touch();
-  });
-  blocks.addEventListener("click", (e) => {
-    const arrow = e.target.closest(".toggle-arrow");
-    if (arrow) {
-      const open = arrow.getAttribute("aria-expanded") !== "true";
-      arrow.setAttribute("aria-expanded", String(open));
-      arrow.textContent = open ? "▾" : "▸";
-      rowOf(arrow).querySelector(".toggle-body").hidden = !open;
+  blocks.addEventListener("keydown", onBlockKeydown, { signal });
+  blocks.addEventListener("beforeinput", onBlockBeforeInput, { signal });
+  blocks.addEventListener(
+    "input",
+    (e) => {
+      const row = rowOf(e.target);
+      if (row?.dataset.type === "math") renderMath(row);
+      const typed = e.target.closest(".block")?.textContent;
+      // ``` and --- convert as soon as they're typed (no space needed).
+      if ((typed === "```" || typed === "---") && row?.dataset.type === "text") {
+        e.target.textContent = "";
+        setType(row, markdownShortcut(typed));
+        return;
+      }
       syncFromDom();
       touch();
-    }
-    const out = e.target.closest(".math-out");
-    if (out) focusBlock(rowOf(out).dataset.id, Infinity);
-  });
-  blocks.addEventListener("keydown", (e) => {
-    if (e.target.classList.contains("math-out") && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      focusBlock(rowOf(e.target).dataset.id, Infinity);
-    }
-  });
-  blocks.addEventListener("focusout", (e) => {
-    const row = rowOf(e.target);
-    if (row?.dataset.type === "math" && !row.contains(e.relatedTarget))
-      row.classList.remove("editing");
-  });
+    },
+    { signal },
+  );
+  blocks.addEventListener(
+    "paste",
+    (e) => {
+      e.preventDefault(); // plain text only: pasted web pages can't bring their HTML (or scripts) in
+      document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+    },
+    { signal },
+  );
+  blocks.addEventListener(
+    "change",
+    (e) => {
+      if (e.target.type !== "checkbox") return;
+      rowOf(e.target).classList.toggle("checked", e.target.checked);
+      syncFromDom();
+      touch();
+    },
+    { signal },
+  );
+  blocks.addEventListener(
+    "click",
+    (e) => {
+      const arrow = e.target.closest(".toggle-arrow");
+      if (arrow) {
+        const open = arrow.getAttribute("aria-expanded") !== "true";
+        arrow.setAttribute("aria-expanded", String(open));
+        arrow.textContent = open ? "▾" : "▸";
+        rowOf(arrow).querySelector(".toggle-body").hidden = !open;
+        syncFromDom();
+        touch();
+      }
+      const out = e.target.closest(".math-out");
+      if (out) focusBlock(rowOf(out).dataset.id, Infinity);
+    },
+    { signal },
+  );
+  blocks.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.target.classList.contains("math-out") && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        focusBlock(rowOf(e.target).dataset.id, Infinity);
+      }
+    },
+    { signal },
+  );
+  blocks.addEventListener(
+    "focusout",
+    (e) => {
+      const row = rowOf(e.target);
+      if (row?.dataset.type === "math" && !row.contains(e.relatedTarget))
+        row.classList.remove("editing");
+    },
+    { signal },
+  );
 
-  $("slash-menu").addEventListener("mousedown", (e) => e.preventDefault()); // keep the caret in the block
-  $("slash-menu").addEventListener("click", (e) => {
-    const li = e.target.closest("li");
-    if (li) pickOption(li);
-  });
+  $("slash-menu").addEventListener("mousedown", (e) => e.preventDefault(), { signal }); // keep the caret in the block
+  $("slash-menu").addEventListener(
+    "click",
+    (e) => {
+      const li = e.target.closest("li");
+      if (li) pickOption(li);
+    },
+    { signal },
+  );
 
-  $("page-title").addEventListener("input", () => {
-    current().title = $("page-title").value;
-    renderBreadcrumb(current());
-    renderTree();
-    touch();
-  });
-  $("page-title").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "ArrowDown") {
-      e.preventDefault();
-      focusBlock(current().blocks[0].id, 0);
-    }
-  });
-  $("page-icon").addEventListener("click", () => {
-    const page = current();
-    page.icon = ICONS[(ICONS.indexOf(page.icon) + 1) % ICONS.length];
-    $("page-icon").textContent = page.icon;
-    renderBreadcrumb(page);
-    renderTree();
-    touch();
-  });
-  $("favorite-toggle").addEventListener("click", () => {
-    current().favorite = !current().favorite;
-    touch();
-    openPage(currentId);
-  });
-  $("delete-page").addEventListener("click", () => trashPage(currentId));
-  $("new-page").addEventListener("click", () => {
-    trashMode = false;
-    $("page-search").value = "";
-    const page = addPage(null);
-    touch();
-    openPage(page.id, { focusTitle: true });
-  });
-  $("open-trash").addEventListener("click", () => {
-    trashMode = !trashMode;
-    renderTree();
-  });
-  $("page-search").addEventListener("input", () => {
-    trashMode = false;
-    renderTree();
-  });
+  $("page-title").addEventListener(
+    "input",
+    () => {
+      const page = current();
+      if (!page) return;
+      page.title = $("page-title").value;
+      renderBreadcrumb(page);
+      renderTree();
+      touch();
+    },
+    { signal },
+  );
+  $("page-title").addEventListener(
+    "keydown",
+    (e) => {
+      const page = current();
+      if (!page || !page.blocks.length) return;
+      if (e.key === "Enter" || e.key === "ArrowDown") {
+        e.preventDefault();
+        focusBlock(page.blocks[0].id, 0);
+      }
+    },
+    { signal },
+  );
+  $("page-icon").addEventListener(
+    "click",
+    () => {
+      const page = current();
+      if (!page) return;
+      page.icon = ICONS[(ICONS.indexOf(page.icon) + 1) % ICONS.length];
+      $("page-icon").textContent = page.icon;
+      renderBreadcrumb(page);
+      renderTree();
+      touch();
+    },
+    { signal },
+  );
+  $("favorite-toggle").addEventListener(
+    "click",
+    () => {
+      const page = current();
+      if (!page) return;
+      page.favorite = !page.favorite;
+      touch();
+      openPage(currentId);
+    },
+    { signal },
+  );
+  $("delete-page").addEventListener(
+    "click",
+    () => {
+      if (currentId) trashPage(currentId);
+    },
+    { signal },
+  );
+  $("new-page").addEventListener(
+    "click",
+    () => {
+      if (!key) return;
+      trashMode = false;
+      $("page-search").value = "";
+      const page = addPage(null);
+      touch();
+      openPage(page.id, { focusTitle: true });
+    },
+    { signal },
+  );
+  $("open-trash").addEventListener(
+    "click",
+    () => {
+      if (!key) return;
+      trashMode = !trashMode;
+      renderTree();
+    },
+    { signal },
+  );
+  $("page-search").addEventListener(
+    "input",
+    () => {
+      if (!key) return;
+      trashMode = false;
+      renderTree();
+    },
+    { signal },
+  );
 
-  // Shortcuts, auto-lock, and saving before the tab goes away.
-  document.addEventListener("keydown", (e) => {
-    if (!key || !(e.metaKey || e.ctrlKey)) return;
-    if (e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      $("page-search").focus();
-    } else if (e.key.toLowerCase() === "l") {
-      e.preventDefault();
-      lock();
-    }
-  });
+  // Shortcuts, auto-lock, and saving/relocking safely across visibility and lifecycle transitions.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!key || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        $("page-search").focus();
+      } else if (e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        lock();
+      }
+    },
+    { signal },
+  );
   for (const type of ["keydown", "pointerdown", "input"])
-    document.addEventListener(type, () => (lastActivity = Date.now()));
-  setInterval(() => {
-    if (key && Date.now() - lastActivity > AUTO_LOCK_MS) lock();
-  }, 30_000);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flush();
-  });
-  addEventListener("beforeunload", (e) => {
-    if (dirty) e.preventDefault(); // the encrypted save is async: ask before leaving mid-save
-  });
+    document.addEventListener(type, () => (lastActivity = Date.now()), { signal });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "hidden") flush();
+    },
+    { signal },
+  );
+  const win = typeof window !== "undefined" ? window : globalThis;
+  win.addEventListener?.(
+    "beforeunload",
+    (e) => {
+      if (dirty) e.preventDefault(); // the encrypted save is async: ask before leaving mid-save
+    },
+    { signal },
+  );
+  win.addEventListener?.(
+    "pagehide",
+    (e) => {
+      stopTimers();
+      if (key) {
+        if ($("blocks")?.children.length) syncFromDom();
+        if (!dirty && !savingInFlight) {
+          const hadVault = !!vault;
+          clearDecryptedState();
+          $("setup-form").hidden = hadVault;
+          $("unlock-form").hidden = !hadVault;
+          $("journal-app").hidden = true;
+          $("journal-lock").hidden = false;
+        } else {
+          flush();
+        }
+      } else {
+        clearLockInputs();
+      }
+      if (!e.persisted) listeners?.abort();
+    },
+    { signal },
+  );
+  win.addEventListener?.(
+    "pageshow",
+    async (e) => {
+      if (!e.persisted) return;
+      const locked = await lock();
+      if (locked && $("journal-lock").hidden === false) {
+        await showLockScreen({ focus: false });
+      }
+    },
+    { signal },
+  );
 
   showLockScreen();
-});
+}
+
+if (document.readyState === "complete") init();
+else document.addEventListener("DOMContentLoaded", init);
