@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import http from "node:http";
+import { AiError, askAi } from "./ai.mjs";
 import { isPlainObject, StoreError } from "./store.mjs";
 
 class HttpError extends Error {
@@ -31,6 +32,14 @@ function verifyBearerToken(authHeader, expectedToken) {
   return crypto.timingSafeEqual(sha256(provided), sha256(expectedToken));
 }
 
+function extractRawBearerToken(authHeader) {
+  if (typeof authHeader !== "string") {
+    return "";
+  }
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  return match ? match[1].trim() : "";
+}
+
 function sendJson(res, statusCode, body, extraHeaders = {}) {
   const payload = JSON.stringify(body);
   res.writeHead(statusCode, {
@@ -43,7 +52,7 @@ function sendJson(res, statusCode, body, extraHeaders = {}) {
   res.end(payload);
 }
 
-async function readJsonBody(req, maxBytes) {
+async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
   const contentLengthHeader = req.headers["content-length"];
   if (contentLengthHeader !== undefined) {
     const declared = Number(contentLengthHeader);
@@ -68,6 +77,9 @@ async function readJsonBody(req, maxBytes) {
   }
 
   if (total === 0) {
+    if (allowEmpty) {
+      return {};
+    }
     throw new HttpError(400, "empty_body", "Request body is required.");
   }
 
@@ -89,14 +101,39 @@ async function readJsonBody(req, maxBytes) {
  * Create the Christopia loopback HTTP server.
  * @param {ReturnType<import("./config.mjs").loadConfig>} config
  * @param {import("./store.mjs").Store} store
+ * @param {{
+ *   aiModel?: string,
+ *   aiTransport?: import("./ai.mjs").defaultOllamaTransport,
+ *   aiTimeoutMs?: number,
+ *   aiMaxResponseBytes?: number,
+ *   onlineLoader?: () => Promise<{ createOnline: (opts: { dataDir: string }) => any }>,
+ * }} [options]
  */
-export function createAppServer(config, store) {
+export function createAppServer(config, store, options = {}) {
   const allowedOriginSet = new Set(config.allowedOrigins);
+  let onlineDispatchPromise = null;
+
+  async function getOnlineDispatch() {
+    if (!onlineDispatchPromise) {
+      onlineDispatchPromise = (async () => {
+        const mod = await (options.onlineLoader ? options.onlineLoader() : import("./online.mjs"));
+        if (typeof mod?.createOnline !== "function") {
+          throw new Error("online.mjs must export createOnline.");
+        }
+        const dispatch = await mod.createOnline({ dataDir: config.dataDir });
+        if (typeof dispatch !== "function") {
+          throw new Error("createOnline must return a dispatch function.");
+        }
+        return dispatch;
+      })();
+    }
+    return onlineDispatchPromise;
+  }
 
   const server = http.createServer(async (req, res) => {
+    let corsHeaders = {};
     try {
       const origin = req.headers.origin;
-      const corsHeaders = {};
 
       if (origin !== undefined) {
         if (!allowedOriginSet.has(origin)) {
@@ -126,6 +163,56 @@ export function createAppServer(config, store) {
       // Only guest endpoint: GET /health
       if (req.method === "GET" && pathname === "/health") {
         sendJson(res, 200, { ok: true }, corsHeaders);
+        return;
+      }
+
+      // Online account actions: exact-origin CORS enforced above, isolated from Home bearer auth.
+      if (req.method === "POST" && pathname.startsWith("/online/")) {
+        const rawAction = pathname.slice("/online/".length);
+        if (!rawAction || rawAction.includes("/")) {
+          throw new HttpError(400, "invalid_online_action", "Invalid online action path.");
+        }
+        let action;
+        try {
+          action = decodeURIComponent(rawAction).trim();
+        } catch {
+          throw new HttpError(400, "invalid_online_action", "Malformed online action encoding.");
+        }
+        if (!action) {
+          throw new HttpError(400, "invalid_online_action", "Invalid online action.");
+        }
+
+        const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
+        const token = extractRawBearerToken(req.headers.authorization);
+
+        let dispatch;
+        try {
+          dispatch = await getOnlineDispatch();
+        } catch {
+          onlineDispatchPromise = null;
+          sendJson(res, 503, { error: "online_unavailable" }, corsHeaders);
+          return;
+        }
+
+        let result;
+        try {
+          result = await dispatch({ action, body, token });
+        } catch {
+          sendJson(res, 500, { error: "online_dispatch_failed" }, corsHeaders);
+          return;
+        }
+
+        if (
+          !isPlainObject(result) ||
+          !Number.isInteger(result.status) ||
+          result.status < 200 ||
+          result.status > 599
+        ) {
+          sendJson(res, 502, { error: "invalid_online_response" }, corsHeaders);
+          return;
+        }
+
+        sendJson(res, result.status, result.body ?? {}, corsHeaders);
         return;
       }
 
@@ -167,7 +254,7 @@ export function createAppServer(config, store) {
           throw new HttpError(400, "invalid_file_id", "Malformed file id encoding.");
         }
 
-        const body = await readJsonBody(req, config.limits.maxBodyBytes);
+        const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
         const { record } = await store.putFile({
           id,
           expectedRevision: body.expectedRevision,
@@ -179,9 +266,21 @@ export function createAppServer(config, store) {
       }
 
       if (req.method === "POST" && pathname === "/jobs") {
-        const body = await readJsonBody(req, config.limits.maxBodyBytes);
+        const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
         const job = await store.runSummaryJob(body.values);
         sendJson(res, 201, job, corsHeaders);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/ai") {
+        const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
+        const result = await askAi(body, {
+          model: options.aiModel,
+          transport: options.aiTransport,
+          timeoutMs: options.aiTimeoutMs,
+          maxResponseBytes: options.aiMaxResponseBytes,
+        });
+        sendJson(res, 200, result, corsHeaders);
         return;
       }
 
@@ -192,22 +291,44 @@ export function createAppServer(config, store) {
         return;
       }
       if (err instanceof HttpError) {
-        sendJson(res, err.statusCode, {
-          error: err.code,
-          message: err.message,
-          ...(err.details ?? {}),
-        });
+        sendJson(
+          res,
+          err.statusCode,
+          {
+            error: err.code,
+            message: err.message,
+            ...(err.details ?? {}),
+          },
+          corsHeaders
+        );
+        return;
+      }
+      if (err instanceof AiError) {
+        sendJson(
+          res,
+          err.statusCode,
+          {
+            error: err.code,
+            message: err.message,
+          },
+          corsHeaders
+        );
         return;
       }
       if (err instanceof StoreError) {
-        sendJson(res, err.statusCode, {
-          error: err.code,
-          message: err.message,
-          ...(err.details ?? {}),
-        });
+        sendJson(
+          res,
+          err.statusCode,
+          {
+            error: err.code,
+            message: err.message,
+            ...(err.details ?? {}),
+          },
+          corsHeaders
+        );
         return;
       }
-      sendJson(res, 500, { error: "internal_error" });
+      sendJson(res, 500, { error: "internal_error" }, corsHeaders);
     }
   });
 

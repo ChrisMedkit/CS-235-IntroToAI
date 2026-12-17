@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Christopia: Online</title>
+    <script src="../js/embedded.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="https://unpkg.com/98.css@0.1.21/dist/98.css" />
+    <link rel="stylesheet" href="../css/style.css" />
+    <link rel="stylesheet" href="../css/embedded.css" />
+    <link rel="stylesheet" href="../css/online-sharing.css" />
+    <link rel="stylesheet" href="../css/online.css" />
+  </head>
+  <body data-root="../">
+    <!-- Shared header: identical on every page except aria-current. -->
+    <header class="site-header">
+      <a class="brand" href="../home.html">Christopia</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+        Menu
+      </button>
+      <nav id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="../home.html">Home</a></li>
+          <li><a href="../tools.html">Tools</a></li>
+          <li><a href="../social/index.html" aria-current="page">Social</a></li>
+          <li><a href="../me.html">Me</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <!-- News ticker: edit the text here (same on every page). Pauses on hover. -->
+    <div class="ticker" role="marquee" aria-label="Site news">
+      <p class="ticker-track">
+        Welcome to Christopia &#9733; Now in 98: windows, a Start menu and a Tools desktop &#9733;
+        Every Math, CS and Social tool is live &#9733; New: a private journal, a forum and events
+        &#9733;
+      </p>
+    </div>
+
+    <nav class="sub-nav" aria-label="Social pages">
+      <ul>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="forum.html">Forum</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="journal.html">Journal</a></li>
+        <li><a href="friends.html">Friends</a></li>
+        <li><a href="online.html" aria-current="page">Online</a></li>
+      </ul>
+    </nav>
+
+    <main class="tool-layout online-layout">
+      <section class="window online-window" id="online-app" aria-labelledby="online-heading">
+        <div class="title-bar">
+          <h1 class="title-bar-text" id="online-heading">
+            Online<span class="title-bar-program" aria-hidden="true"> - online.exe</span>
+          </h1>
+        </div>
+        <div class="window-body online-body">
+          <div class="online-toolbar" role="region" aria-label="Server connection and session">
+            <form id="online-connect-form" class="online-connect-form" novalidate>
+              <label for="online-server-url">Server</label>
+              <input
+                id="online-server-url"
+                name="serverUrl"
+                type="url"
+                value="http://127.0.0.1:8787"
+                placeholder="http://127.0.0.1:8787"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+              <div class="online-toolbar-actions">
+                <button type="submit" id="online-connect-btn">Connect</button>
+                <button type="button" id="online-refresh-btn" disabled>Refresh</button>
+                <button type="button" id="online-reconnect-btn">Reconnect</button>
+              </div>
+            </form>
+            <div class="online-session-bar">
+              <span id="online-session-badge" class="online-pill online-pill--muted"
+                >Signed out</span
+              >
+              <button type="button" id="online-logout-btn" hidden>Log out</button>
+            </div>
+          </div>
+
+          <p id="online-status" class="online-status meta" role="status" aria-live="polite"></p>
+          <p id="online-error" class="error online-error" role="alert" hidden></p>
+
+          <section
+            id="online-recovery-banner"
+            class="online-recovery-banner"
+            aria-label="One-time recovery code"
+            hidden
+          >
+            <p class="online-recovery-title">
+              Save your one-time recovery code now. It is shown only once and is never stored on
+              this device:
+            </p>
+            <div class="online-recovery-row">
+              <code id="online-recovery-value" class="online-recovery-code"></code>
+              <button type="button" id="online-copy-recovery-btn">Copy code</button>
+              <button type="button" id="online-dismiss-recovery-btn">Dismiss</button>
+            </div>
+          </section>
+
+          <div class="online-tabs" role="tablist" aria-label="Online sections">
+            <button
+              type="button"
+              role="tab"
+              id="tab-friends"
+              class="online-tab"
+              aria-controls="panel-friends"
+              aria-selected="true"
+              tabindex="0"
+            >
+              Friends
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-messages"
+              class="online-tab"
+              aria-controls="panel-messages"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Messages
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-sharing"
+              class="online-tab"
+              aria-controls="panel-sharing"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Sharing
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-account"
+              class="online-tab"
+              aria-controls="panel-account"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Account
+            </button>
+          </div>
+
+          <section
+            id="panel-friends"
+            class="online-tabpanel"
+            role="tabpanel"
+            aria-labelledby="tab-friends"
+          >
+            <p id="online-friends-guest" class="notice">
+              Sign in or register in the <strong>Account</strong> tab to invite friends, manage
+              blocks, and view presence.
+            </p>
+            <div id="online-friends-content" class="online-stack" hidden>
+              <fieldset class="online-fieldset">
+                <legend>Invite a friend</legend>
+                <form id="online-invite-form" class="online-inline-form" novalidate>
+                  <label for="online-invite-username">Username</label>
+                  <input
+                    id="online-invite-username"
+                    name="username"
+                    type="text"
+                    maxlength="32"
+                    autocomplete="off"
+                    placeholder="friend_username"
+                    required
+                  />
+                  <button type="submit">Send invite</button>
+                </form>
+              </fieldset>
+
+              <div class="online-grid-2">
+                <fieldset class="online-fieldset">
+                  <legend>Incoming invites</legend>
+                  <ul id="online-incoming-list" class="online-list"></ul>
+                  <p id="online-incoming-empty" class="meta">No incoming invites.</p>
+                </fieldset>
+
+                <fieldset class="online-fieldset">
+                  <legend>Outgoing invites</legend>
+                  <ul id="online-outgoing-list" class="online-list"></ul>
+                  <p id="online-outgoing-empty" class="meta">No outgoing invites.</p>
+                </fieldset>
+              </div>
+
+              <fieldset class="online-fieldset">
+                <legend>Friends</legend>
+                <ul id="online-friends-list" class="online-list"></ul>
+                <p id="online-friends-empty" class="meta">No friends connected yet.</p>
+              </fieldset>
+
+              <div class="online-grid-2">
+                <fieldset class="online-fieldset">
+                  <legend>Blocked users</legend>
+                  <ul id="online-blocked-list" class="online-list"></ul>
+                  <p id="online-blocked-empty" class="meta">No blocked users.</p>
+                </fieldset>
+
+                <fieldset class="online-fieldset">
+                  <legend>Report a user</legend>
+                  <form id="online-report-form" class="online-form" novalidate>
+                    <label for="online-report-username">Username</label>
+                    <input
+                      id="online-report-username"
+                      name="username"
+                      type="text"
+                      maxlength="32"
+                      autocomplete="off"
+                      required
+                    />
+                    <label for="online-report-reason">Reason (optional)</label>
+                    <textarea
+                      id="online-report-reason"
+                      name="reason"
+                      rows="2"
+                      maxlength="500"
+                    ></textarea>
+                    <button type="submit">Submit report</button>
+                  </form>
+                  <h3 class="online-subheading">Reports</h3>
+                  <ul id="online-reports-list" class="online-list"></ul>
+                  <p id="online-reports-empty" class="meta">No reports.</p>
+                </fieldset>
+              </div>
+
+              <fieldset id="online-mod-panel" class="online-fieldset online-mod-panel" hidden>
+                <legend>Moderator actions</legend>
+                <form id="online-moderate-form" class="online-inline-form" novalidate>
+                  <label for="online-mod-username">Target username</label>
+                  <input
+                    id="online-mod-username"
+                    name="username"
+                    type="text"
+                    maxlength="32"
+                    autocomplete="off"
+                    required
+                  />
+                  <div class="button-row">
+                    <button type="button" id="online-suspend-btn">Suspend</button>
+                    <button type="button" id="online-unsuspend-btn">Unsuspend</button>
+                  </div>
+                </form>
+              </fieldset>
+            </div>
+          </section>
+
+          <section
+            id="panel-messages"
+            class="online-tabpanel"
+            role="tabpanel"
+            aria-labelledby="tab-messages"
+            hidden
+          >
+            <div id="online-messages-root"></div>
+          </section>
+
+          <section
+            id="panel-sharing"
+            class="online-tabpanel"
+            role="tabpanel"
+            aria-labelledby="tab-sharing"
+            hidden
+          >
+            <div id="online-sharing-root"></div>
+          </section>
+
+          <section
+            id="panel-account"
+            class="online-tabpanel"
+            role="tabpanel"
+            aria-labelledby="tab-account"
+            hidden
+          >
+            <div id="online-auth-views" class="online-grid-3">
+              <fieldset class="online-fieldset">
+                <legend>Sign in</legend>
+                <form id="online-login-form" class="online-form" novalidate>
+                  <label for="online-login-username">Username</label>
+                  <input
+                    id="online-login-username"
+                    name="username"
+                    type="text"
+                    maxlength="32"
+                    autocomplete="username"
+                    required
+                  />
+                  <label for="online-login-password">Password</label>
+                  <input
+                    id="online-login-password"
+                    name="password"
+                    type="password"
+                    minlength="8"
+                    maxlength="128"
+                    autocomplete="current-password"
+                    required
+                  />
+                  <button type="submit">Sign in</button>
+                </form>
+              </fieldset>
+
+              <fieldset class="online-fieldset">
+                <legend>Register (invite code)</legend>
+                <form id="online-register-form" class="online-form" novalidate>
+                  <label for="online-reg-username">Username</label>
+                  <input
+                    id="online-reg-username"
+                    name="username"
+                    type="text"
+                    minlength="3"
+                    maxlength="32"
+                    autocomplete="username"
+                    required
+                  />
+                  <label for="online-reg-password">Password (8+ chars)</label>
+                  <input
+                    id="online-reg-password"
+                    name="password"
+                    type="password"
+                    minlength="8"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    required
+                  />
+                  <label for="online-reg-code">Provisioned signup code</label>
+                  <input
+                    id="online-reg-code"
+                    name="code"
+                    type="text"
+                    minlength="8"
+                    maxlength="128"
+                    autocomplete="off"
+                    required
+                  />
+                  <button type="submit">Register</button>
+                </form>
+              </fieldset>
+
+              <fieldset class="online-fieldset">
+                <legend>Account recovery</legend>
+                <form id="online-recover-form" class="online-form" novalidate>
+                  <label for="online-rec-username">Username</label>
+                  <input
+                    id="online-rec-username"
+                    name="username"
+                    type="text"
+                    maxlength="32"
+                    autocomplete="username"
+                    required
+                  />
+                  <label for="online-rec-code">One-time recovery code</label>
+                  <input
+                    id="online-rec-code"
+                    name="recoveryCode"
+                    type="text"
+                    autocomplete="off"
+                    required
+                  />
+                  <label for="online-rec-password">New password (8+ chars)</label>
+                  <input
+                    id="online-rec-password"
+                    name="password"
+                    type="password"
+                    minlength="8"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    required
+                  />
+                  <button type="submit">Reset password</button>
+                </form>
+              </fieldset>
+            </div>
+
+            <div id="online-account-view" class="online-stack" hidden>
+              <fieldset class="online-fieldset">
+                <legend>Your profile</legend>
+                <div id="online-self-summary" class="online-profile-summary"></div>
+                <form id="online-profile-form" class="online-form" novalidate>
+                  <div class="online-grid-2">
+                    <div>
+                      <label for="online-prof-displayname">Display name</label>
+                      <input
+                        id="online-prof-displayname"
+                        name="displayName"
+                        type="text"
+                        maxlength="48"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label for="online-prof-privacy">Profile privacy</label>
+                      <select id="online-prof-privacy" name="privacy">
+                        <option value="public">Public</option>
+                        <option value="friends">Friends only</option>
+                        <option value="private">Private</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <label for="online-prof-bio">Bio</label>
+                  <textarea id="online-prof-bio" name="bio" rows="2" maxlength="280"></textarea>
+
+                  <div class="online-grid-2">
+                    <div>
+                      <label for="online-prof-decoration-preset">Decoration preset</label>
+                      <select id="online-prof-decoration-preset" name="decorationPreset">
+                        <option value="">None</option>
+                        <option value="★ Starlight">★ Starlight</option>
+                        <option value="❄ Frost 98">❄ Frost 98</option>
+                        <option value="☁ Cloud Glass">☁ Cloud Glass</option>
+                        <option value="✦ Cyber Mint">✦ Cyber Mint</option>
+                        <option value="__custom__">Custom…</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="online-prof-decoration">Decoration text (max 64 chars)</label>
+                      <input
+                        id="online-prof-decoration"
+                        name="decoration"
+                        type="text"
+                        maxlength="64"
+                        placeholder="Optional badge or motif"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="field-row">
+                    <input id="online-prof-away" name="away" type="checkbox" />
+                    <label for="online-prof-away">Set status to Away</label>
+                  </div>
+
+                  <label for="online-prof-away-message">Away message (max 160 chars)</label>
+                  <input
+                    id="online-prof-away-message"
+                    name="awayMessage"
+                    type="text"
+                    maxlength="160"
+                    autocomplete="off"
+                    placeholder="Optional away status note"
+                  />
+
+                  <div class="button-row">
+                    <button type="submit">Save profile</button>
+                  </div>
+                </form>
+              </fieldset>
+
+              <fieldset id="online-journal-sync" class="online-fieldset">
+                <legend>Encrypted Journal Vault Sync (Opt-in)</legend>
+                <p class="notice">
+                  Explicitly back up or restore your encrypted local journal vault. Only ciphertext is
+                  sent; your journal password never leaves this browser, and no automatic migration
+                  occurs.
+                </p>
+                <div class="field-row">
+                  <input id="online-journal-optin" type="checkbox" />
+                  <label for="online-journal-optin"
+                    >Enable manual encrypted journal upload/download</label
+                  >
+                </div>
+                <div id="online-journal-controls" class="online-stack" hidden>
+                  <div class="button-row">
+                    <button type="button" id="online-journal-check-btn">Check remote status</button>
+                    <button type="button" id="online-journal-upload-btn">
+                      Upload local vault
+                    </button>
+                    <button type="button" id="online-journal-download-btn">
+                      Download remote vault
+                    </button>
+                  </div>
+                  <p id="online-journal-status" class="meta" role="status"></p>
+                  <div id="online-journal-confirm" class="online-confirm-box" hidden>
+                    <p id="online-journal-confirm-text"></p>
+                    <div class="button-row">
+                      <button type="button" id="online-journal-confirm-yes">Confirm</button>
+                      <button type="button" id="online-journal-confirm-no">Cancel</button>
+                    </div>
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
+      <ul class="badges" aria-label="Site badges">
+        <li>
+          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" />
+        </li>
+        <li>
+          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+        </li>
+        <li>
+          <img
+            src="../images/badges/any-browser.svg"
+            alt="Best viewed in any browser"
+            width="88"
+            height="31"
+          />
+        </li>
+      </ul>
+      <p>
+        &copy; 2026 Christopia.
+        <a
+          href="https://github.com/ChrisMedkit/CS-235-IntroToAI/tree/main/Project%201%20-%20Christopia"
+          target="_blank"
+          rel="noopener noreferrer"
+          >GitHub</a
+        >
+      </p>
+    </footer>
+
+    <script type="module" src="../js/script.js"></script>
+    <script type="module" src="../js/online-ui.js"></script>
+  </body>
+</html>
