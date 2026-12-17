@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Christopia: Assistant</title>
+    <script src="js/embedded.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="https://unpkg.com/98.css@0.1.21/dist/98.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/embedded.css" />
+    <link rel="stylesheet" href="css/assistant-actions.css" />
+    <link rel="stylesheet" href="css/assistant.css" />
+  </head>
+  <body data-root="">
+    <!-- Shared header: identical on every page except aria-current. -->
+    <header class="site-header">
+      <a class="brand" href="home.html">Christopia</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+        Menu
+      </button>
+      <nav id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="home.html">Home</a></li>
+          <li><a href="tools.html">Tools</a></li>
+          <li><a href="social/index.html">Social</a></li>
+          <li><a href="me.html">Me</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <div class="ticker" role="marquee" aria-label="Site news">
+      <p class="ticker-track">
+        Welcome to Christopia &#9733; Now in 98: windows, a Start menu and a Tools desktop &#9733;
+        Every Math, CS and Social tool is live &#9733; Offline tutoring &amp; cited Drive search
+        ready &#9733;
+      </p>
+    </div>
+
+    <nav class="address-bar" aria-label="Breadcrumb">
+      <span class="address-label" aria-hidden="true">Address</span>
+      <ol class="address">
+        <li><a href="home.html">Home</a></li>
+        <li aria-current="page">Assistant</li>
+      </ol>
+    </nav>
+
+    <main class="tool-layout assistant-layout">
+      <section class="window assistant-sidebar" id="assistant-controls" aria-labelledby="assistant-heading">
+        <div class="title-bar">
+          <h1 class="title-bar-text" id="assistant-heading">
+            <img src="images/assistant-mascot.svg" alt="" width="16" height="16" /> Assistant<span
+              class="title-bar-program"
+              aria-hidden="true"
+            >
+              - assistant.exe</span
+            >
+          </h1>
+        </div>
+
+        <div class="window-body assistant-sidebar-body">
+          <!-- Optional Mascot -->
+          <section class="assistant-panel assistant-mascot-card" aria-labelledby="mascot-heading">
+            <div class="assistant-panel-head">
+              <h2 id="mascot-heading">Study Buddy</h2>
+              <button
+                type="button"
+                id="toggle-mascot"
+                aria-expanded="true"
+                aria-controls="mascot-stage"
+              >
+                Hide Mascot
+              </button>
+            </div>
+            <div id="mascot-stage" class="mascot-stage">
+              <img
+                src="images/assistant-mascot.svg"
+                alt="Friendly glass-blue Christopia Assistant mascot"
+                width="72"
+                height="72"
+              />
+              <p id="mascot-caption" class="meta">
+                Ready for offline math &amp; CS tutoring or cited Drive search.
+              </p>
+            </div>
+          </section>
+
+          <!-- Explicit Local Model Opt-In (Home token memory only) -->
+          <section class="assistant-panel" aria-labelledby="local-ai-heading">
+            <div class="assistant-panel-head">
+              <h2 id="local-ai-heading">Local Home AI</h2>
+              <span id="ai-mode-badge" class="assistant-badge" data-mode="offline">Offline Tutor</span>
+            </div>
+            <p class="assistant-hint">
+              Offline Tutor is active by default. Opt in below to query your loopback Home AI
+              server. Your token is kept in memory only and cleared on disconnect or close.
+            </p>
+            <form id="ai-connect-form" class="assistant-connect-form">
+              <div class="field-row-stacked">
+                <label for="ai-base-url">Home Server URL (loopback only)</label>
+                <input
+                  id="ai-base-url"
+                  type="url"
+                  value="http://127.0.0.1:8787"
+                  placeholder="http://127.0.0.1:8787"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <div class="field-row-stacked">
+                <label for="ai-token">Home Token (memory only)</label>
+                <input
+                  id="ai-token"
+                  type="password"
+                  placeholder="Paste Home bearer token"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <div class="field-row">
+                <input id="ai-opt-in" type="checkbox" />
+                <label for="ai-opt-in">I explicitly opt in to use my local Home AI model</label>
+              </div>
+              <div class="button-row">
+                <button type="submit" id="ai-connect-btn">Connect</button>
+                <button type="button" id="ai-disconnect-btn" disabled>Disconnect</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Drive Document Picker -->
+          <section class="assistant-panel" aria-labelledby="sources-heading">
+            <div class="assistant-panel-head">
+              <h2 id="sources-heading">Drive Sources</h2>
+              <div class="assistant-inline-actions">
+                <button type="button" id="refresh-sources-btn">Refresh</button>
+                <button type="button" id="clear-sources-btn" disabled>Clear</button>
+              </div>
+            </div>
+            <p class="assistant-hint">
+              Select local Drive notes, matrices, tables, functions, graphs, or labs. Private
+              journal and social posts are never accessed.
+            </p>
+            <p id="sources-summary" class="meta" aria-live="polite">0 sources selected</p>
+            <ul id="sources-list" class="sources-list" aria-label="Eligible Drive documents">
+              <li class="empty-state">Loading Drive sources...</li>
+            </ul>
+          </section>
+
+          <!-- Local-Only Voice Controls -->
+          <section class="assistant-panel" aria-labelledby="voice-heading">
+            <div class="assistant-panel-head">
+              <h2 id="voice-heading">Local Voice</h2>
+              <span id="voice-status" class="meta" aria-live="polite">Checking local voice...</span>
+            </div>
+            <p class="assistant-hint">
+              Explicit activation only. Uses local-only browser speech when supported; normal chat
+              controls always work offline.
+            </p>
+            <div class="button-row">
+              <button type="button" id="voice-speak-btn" disabled>Speak Answer</button>
+              <button type="button" id="voice-stop-speak-btn" disabled>Stop Speaking</button>
+              <button type="button" id="voice-dictate-btn" disabled>Dictate</button>
+            </div>
+          </section>
+
+          <!-- Action Preview Section (managed by js/assistant-actions.js) -->
+          <section class="assistant-panel assistant-actions-section" aria-labelledby="actions-heading">
+            <div class="assistant-panel-head">
+              <h2 id="actions-heading">Action Preview</h2>
+            </div>
+            <div id="assistant-actions-root"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="window assistant-chat-window" id="assistant-chat" aria-labelledby="chat-heading">
+        <div class="title-bar">
+          <h2 class="title-bar-text" id="chat-heading">Chat &amp; Cited Excerpts</h2>
+        </div>
+
+        <div class="window-body assistant-chat-body">
+          <div id="assistant-notify" class="notice assistant-notify" role="status" aria-live="polite" hidden></div>
+          <p id="assistant-error" class="error" role="alert"></p>
+
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Assistant messages">
+            <article class="chat-msg chat-msg-assistant">
+              <header class="chat-msg-meta">
+                <strong>Assistant</strong>
+                <span>Offline Tutor</span>
+              </header>
+              <p class="chat-msg-text">
+                Ask a math or CS question (sorting, BSTs, heaps, hashing, BFS, DFS, Dijkstra, A*,
+                Big-O, regex, matrices/RREF, calculus), or select Drive documents on the left for
+                source-grounded answers.
+              </p>
+            </article>
+          </div>
+
+          <section class="cited-excerpts-panel" aria-labelledby="excerpts-heading">
+            <div class="assistant-panel-head">
+              <h3 id="excerpts-heading">Cited Excerpts</h3>
+              <span id="excerpts-count" class="meta">None</span>
+            </div>
+            <div id="cited-excerpts" class="cited-excerpts" aria-live="polite">
+              <p class="empty-state">No cited excerpts for the current answer.</p>
+            </div>
+          </section>
+
+          <form id="chat-form" class="chat-form">
+            <label for="chat-input">Ask Christopia Assistant</label>
+            <textarea
+              id="chat-input"
+              rows="3"
+              placeholder="Ask about algorithms, math, or your selected Drive documents... (Enter to send, Shift+Enter for newline)"
+              spellcheck="true"
+            ></textarea>
+            <div class="button-row chat-actions">
+              <button type="submit" id="chat-send-btn">Send</button>
+              <button type="button" id="chat-cancel-btn" disabled>Cancel</button>
+              <button type="button" id="chat-clear-btn">Clear Chat</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="status-bar">
+          <p class="status-bar-field" id="status-mode">Mode: Offline Tutor</p>
+          <p class="status-bar-field" id="status-sources">Sources: 0 selected</p>
+          <p class="status-bar-field" id="status-voice">Voice: Checking</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
+      <ul class="badges" aria-label="Site badges">
+        <li><img src="images/badges/christopia.svg" alt="Christopia" width="88" height="31" /></li>
+        <li>
+          <img src="images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+        </li>
+        <li>
+          <img
+            src="images/badges/any-browser.svg"
+            alt="Best viewed in any browser"
+            width="88"
+            height="31"
+          />
+        </li>
+      </ul>
+      <p>
+        &copy; 2026 Christopia.
+        <a
+          href="https://github.com/ChrisMedkit/CS-235-IntroToAI/tree/main/Project%201%20-%20Christopia"
+          target="_blank"
+          rel="noopener noreferrer"
+          >GitHub</a
+        >
+      </p>
+    </footer>
+
+    <script type="module" src="js/script.js"></script>
+    <script type="module" src="js/assistant-ui.js"></script>
+  </body>
+</html>
