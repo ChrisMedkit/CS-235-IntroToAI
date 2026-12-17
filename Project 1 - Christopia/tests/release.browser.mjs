@@ -92,7 +92,7 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
     case "matrix": {
       const box = frame.getByLabel("Matrix A");
       await box.fill("2 1\n1 3");
-      await press(frame.getByLabel("Determinant"), touch);
+      await press(frame.locator('label[for="op-det"]'), touch);
       await press(frame.getByRole("button", { name: "Compute" }), touch);
       await frame.getByText("det(A) = 5").waitFor();
       return async () => {
@@ -126,14 +126,14 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
       // Check denied camera access handling if a camera capture trigger exists.
       const camBtn = frame.getByRole("button", { name: /camera|webcam|capture/i }).first();
       if ((await camBtn.count()) > 0) {
-        await win.evaluate((sel) => {
-          const doc = document.querySelector(sel)?.contentDocument;
+        await win.evaluate((winEl) => {
+          const doc = winEl.querySelector("iframe.app-frame")?.contentDocument;
           const winFrame = doc?.defaultView;
           if (winFrame?.navigator?.mediaDevices) {
             winFrame.navigator.mediaDevices.getUserMedia = () =>
               Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
           }
-        }, `.app-window[data-app-id="scanner"] iframe.app-frame`);
+        });
         await press(camBtn, touch);
         await frame.locator('[role="alert"], [role="status"]').first().waitFor({ state: "visible" });
       }
@@ -177,11 +177,11 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
       await press(frame.getByRole("button", { name: "Push" }), touch);
       assert.equal(await frame.locator("#ds-size").innerText(), "1");
       assert.match(await frame.locator("#ds-canvas").textContent(), /42/);
-      await press(frame.getByLabel("Queue"), touch);
+      await press(frame.locator('label[for="ds-queue"]'), touch);
       await frame.getByLabel("Value").fill("99");
       await press(frame.getByRole("button", { name: "Enqueue" }), touch);
       assert.match(await frame.locator("#ds-canvas").textContent(), /99/);
-      await press(frame.getByLabel("Stack"), touch);
+      await press(frame.locator('label[for="ds-stack"]'), touch);
       assert.equal(await frame.locator("#ds-size").innerText(), "1");
       return async () => {
         assert.equal(await frame.locator("#ds-size").innerText(), "1");
@@ -192,18 +192,18 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
     case "graphs": {
       const wallCell = frame.getByRole("button", { name: /Row 11, column 10,/i });
       await press(wallCell, touch);
-      assert.equal(await frame.locator(".cell.wall").count(), 1);
-      await press(frame.getByLabel(/Weight/i), touch);
+      assert.equal(await frame.locator("#graph-grid .cell.wall").count(), 1);
+      await press(frame.locator('label[for="tool-weight"]'), touch);
       const weightCell = frame.getByRole("button", { name: /Row 11, column 11,/i });
       await press(weightCell, touch);
-      assert.equal(await frame.locator(".cell.weight").count(), 1);
+      assert.equal(await frame.locator("#graph-grid .cell.weight").count(), 1);
       await press(frame.getByRole("button", { name: "Run" }), touch);
       await frame.locator("#graph-status").filter({ hasText: /found a path/i }).waitFor();
       assert.ok(Number(await frame.locator("#graph-visited").innerText()) > 0);
       assert.ok(Number(await frame.locator("#graph-length").innerText()) > 0);
       return async () => {
-        assert.equal(await frame.locator(".cell.wall").count(), 1);
-        assert.equal(await frame.locator(".cell.weight").count(), 1);
+        assert.equal(await frame.locator("#graph-grid .cell.wall").count(), 1);
+        assert.equal(await frame.locator("#graph-grid .cell.weight").count(), 1);
         assert.match(await frame.locator("#graph-status").innerText(), /found a path/i);
       };
     }
@@ -211,7 +211,7 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
     case "bigo": {
       await frame.locator("#bigo-plot .scatterlayer path.js-line").first().waitFor({ state: "attached" });
       const before = await frame.locator("#bigo-plot .legendtext").count();
-      await press(frame.getByLabel("O(n³)"), touch);
+      await press(frame.locator('label[for="growth-npow3"]'), touch);
       await page.waitForFunction(
         ({ sel, min }) =>
           (document.querySelector(sel)?.contentDocument?.querySelectorAll("#bigo-plot .legendtext")?.length || 0) > min,
@@ -252,11 +252,12 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
     }
 
     case "forum": {
-      await press(frame.locator("#new-thread summary"), touch);
-      await frame.getByLabel("Title").fill("Synthetic Release Thread");
-      await frame.getByLabel("Post").fill("Persisted synthetic post body.");
-      await frame.getByLabel("Display name").fill("SynthTester");
-      await press(frame.getByRole("button", { name: "Post", exact: true }), touch);
+      const newThread = frame.locator("#new-thread");
+      await press(newThread.locator("summary"), touch);
+      await newThread.getByLabel("Title").fill("Synthetic Release Thread");
+      await newThread.getByLabel("Post").fill("Persisted synthetic post body.");
+      await newThread.getByLabel("Display name").fill("SynthTester");
+      await press(newThread.getByRole("button", { name: "Post", exact: true }), touch);
       await frame.locator("#thread-title").filter({ hasText: "Synthetic Release Thread" }).waitFor();
       return async () => {
         assert.equal(await frame.locator("#thread-title").innerText(), "Synthetic Release Thread");
@@ -508,13 +509,11 @@ async function suiteWindowAndDesktopControls(runner, browser, base, fixtures) {
         throw new Error("Start menu missing Task Manager entry (needs A4)");
       }
       await tmBtn.click();
-      const tm = page
-        .getByRole("dialog", { name: /task manager/i })
-        .or(page.locator('.window, .app-window').filter({ hasText: /task manager/i }))
-        .first();
+      const tm = page.getByRole("dialog", { name: /task manager/i });
       await tm.waitFor({ state: "visible" });
       assert.match(await tm.innerText(), /Function Plotter/i);
       assert.match(await tm.innerText(), /unavailable|not available|n\/a/i);
+      await tm.getByRole("button", { name: /close/i }).click();
     });
 
     await runner.check("A4", "Desktop Settings / Themes & reduced-motion controls", async () => {
@@ -635,14 +634,14 @@ async function suitePhoneTouch(runner, browser, base, engine, fixtures) {
       const m1 = await launchFromStart(page, mTool, { touch: true });
       const m1Frame = await waitForEmbeddedFrame(page, m1.win);
       await m1Frame.getByLabel("Matrix A").fill("1 2\n3 4");
-      await m1Frame.getByLabel("Determinant").tap();
+      await m1Frame.locator('label[for="op-det"]').tap();
       await m1Frame.getByRole("button", { name: "Compute" }).tap();
       await m1Frame.getByText("det(A) = -2").waitFor();
 
       const m2 = await launchFromStart(page, mTool, { touch: true });
       const m2Frame = await waitForEmbeddedFrame(page, m2.win);
       await m2Frame.getByLabel("Matrix A").fill("2 0\n1 5");
-      await m2Frame.getByLabel("Determinant").tap();
+      await m2Frame.locator('label[for="op-det"]').tap();
       await m2Frame.getByRole("button", { name: "Compute" }).tap();
       await m2Frame.getByText("det(A) = 10").waitFor();
 
@@ -695,31 +694,17 @@ async function suiteTypedDataExchange(runner, browser, base, fixtures) {
       await m1Frame.getByLabel("Matrix A").fill("1 2\n2 4\n3 6");
       await m2Frame.getByLabel("Matrix A").fill("9 8\n7 6");
 
-      const sendBtn = m1Frame
-        .getByRole("button", { name: /open with|send to|plot|copy.*data|copy matrix/i })
-        .first();
-      if ((await sendBtn.count()) === 0) {
-        throw new Error("Matrix Lab missing Copy / Open With typed data exchange controls (needs A5)");
+      const editTrigger = m1.win.locator(".app-menubar").getByRole("button", { name: "Edit" });
+      if ((await editTrigger.count()) === 0) {
+        throw new Error("Matrix Lab shell missing Edit menu for typed data exchange (needs A5)");
       }
-      await sendBtn.click();
+      await editTrigger.click();
+      const openWithItem = m1.win.locator(".app-menubar").getByRole("menuitem", { name: /open with/i });
+      await openWithItem.click();
 
-      const destOption = page
-        .getByRole("menuitem", { name: /Function Plotter/i })
-        .or(page.getByRole("button", { name: /Function Plotter/i }))
-        .or(m1Frame.getByRole("button", { name: /Function Plotter/i }))
-        .first();
-      if ((await destOption.count()) > 0 && (await destOption.isVisible().catch(() => false))) {
-        await destOption.click();
-      } else {
-        const pTool = CATALOG.find((t) => t.id === "plotter");
-        const p1 = await launchFromStart(page, pTool);
-        const pFrame = await waitForEmbeddedFrame(page, p1.win);
-        const pasteBtn = pFrame.getByRole("button", { name: /paste/i }).first();
-        if ((await pasteBtn.count()) === 0) {
-          throw new Error("Plotter missing Paste typed record control (needs A5)");
-        }
-        await pasteBtn.click();
-      }
+      const openWithDialog = page.getByRole("dialog", { name: /open with/i });
+      await openWithDialog.waitFor({ state: "visible" });
+      await openWithDialog.getByRole("button", { name: /Function Plotter/i }).first().click();
 
       const plotWin = page.locator('.app-window[data-app-id="plotter"]').first();
       await plotWin.waitFor({ state: "visible" });
@@ -791,13 +776,31 @@ async function suitePersistencePrivacyOffline(runner, browser, base, fixtures) {
         throw new Error("Start menu missing Local Drive entry (needs A8)");
       }
       await driveBtn.click();
-      const driveUi = page
-        .getByRole("dialog", { name: /drive|files/i })
-        .or(page.locator('.window, .app-window').filter({ hasText: /recycle bin/i }))
-        .first();
+      const driveUi = page.getByRole("dialog", { name: /drive/i });
       await driveUi.waitFor({ state: "visible" });
-      await driveUi.getByRole("button", { name: /new/i }).first().click();
-      await driveUi.getByRole("button", { name: /recycle bin/i }).first().waitFor();
+      try {
+        await driveUi.getByRole("button", { name: "+ Document" }).click();
+        await driveUi.getByLabel("Document name").fill("Synthetic Drive Note");
+        await driveUi.getByRole("button", { name: "Create document" }).click();
+        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").waitFor();
+
+        await driveUi.locator("#drive-search").fill("Synthetic Drive Note");
+        assert.equal(await driveUi.locator(".drive-list li").count(), 1);
+        await driveUi.getByRole("button", { name: "Clear" }).click();
+
+        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").click();
+        await driveUi.getByRole("button", { name: "Delete" }).click();
+        await driveUi.getByRole("button", { name: "Move to Recycle Bin" }).click();
+        await driveUi.getByRole("button", { name: "Recycle Bin", exact: true }).click();
+        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").click();
+        await driveUi.getByRole("button", { name: "Restore", exact: true }).click();
+        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").waitFor();
+      } finally {
+        const closeDriveBtn = driveUi.getByRole("button", { name: /close drive/i });
+        if ((await closeDriveBtn.count()) > 0 && (await closeDriveBtn.isVisible().catch(() => false))) {
+          await closeDriveBtn.click();
+        }
+      }
     });
 
     await runner.check("A9", "Session restore clamps windows in smaller viewport & keeps Journal locked", async () => {
@@ -818,10 +821,10 @@ async function suitePersistencePrivacyOffline(runner, browser, base, fixtures) {
       const box = await page.locator('.app-window[data-app-id="matrix"]').first().boundingBox();
       assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1024, "Restored window clamped to viewport");
 
-      const jFrame = page.locator('.app-window[data-app-id="journal"] iframe.app-frame');
-      if ((await jFrame.count()) > 0) {
-        const jLocked = await jFrame.first().evaluate((el) => el.contentDocument?.getElementById("journal-app")?.hidden);
-        assert.equal(jLocked, true, "Restored journal must stay locked");
+      const jWin = page.locator('.app-window[data-app-id="journal"]');
+      if ((await jWin.count()) > 0) {
+        const restoredJFrame = await waitForEmbeddedFrame(page, jWin.first());
+        assert.equal(await restoredJFrame.locator("#journal-app").isHidden(), true, "Restored journal must stay locked");
       }
     });
 

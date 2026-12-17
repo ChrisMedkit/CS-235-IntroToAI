@@ -190,13 +190,21 @@ export async function launchFromStart(page, tool, { touch = false, keyboard = fa
     }
     const count = await windows.count();
     if (count > beforeCount) {
-      return { status: "window", win: windows.last() };
+      const newWin = windows.last();
+      const winId = await newWin.getAttribute("id");
+      return { status: "window", win: winId ? page.locator(`.app-window[id="${winId}"]`) : newWin };
     }
     if (tool.instancePolicy === "single" && count === 1) {
-      const active = await windows.first().locator(".title-bar:not(.inactive)").count();
-      const hidden = await windows.first().evaluate((el) => el.hidden);
+      const firstWin = windows.first();
+      const active = await firstWin.locator(".title-bar:not(.inactive)").count();
+      const hidden = await firstWin.evaluate((el) => el.hidden);
       if (active === 1 && !hidden) {
-        return { status: "window", win: windows.first(), reused: true };
+        const winId = await firstWin.getAttribute("id");
+        return {
+          status: "window",
+          win: winId ? page.locator(`.app-window[id="${winId}"]`) : firstWin,
+          reused: true,
+        };
       }
     }
     await page.waitForTimeout(50);
@@ -367,9 +375,12 @@ async function journey(browser, base, engine, records, seed, touch) {
   async function launch(id, title) {
     if (!touch && title === "Matrix Lab 1") await icon(id).press("Enter");
     else await press(icon(id), touch);
-    const win = page.locator(`.app-window[data-app-id="${id}"]`).filter({
+    const candidate = page.locator(`.app-window[data-app-id="${id}"]`).filter({
       has: page.getByRole("heading", { name: title, exact: true }),
     });
+    await candidate.waitFor({ state: "attached" });
+    const winId = await candidate.getAttribute("id");
+    const win = winId ? page.locator(`.app-window[id="${winId}"]`) : candidate;
     const frame = await waitForEmbeddedFrame(page, win, title);
     return { win, frame };
   }
@@ -529,7 +540,7 @@ async function journey(browser, base, engine, records, seed, touch) {
 }
 
 async function checkStartup(browser, base) {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ serviceWorkers: "block" });
   page.setDefaultTimeout(15000);
   const url = (path) => new URL(path, base).href;
   // Simulate a missing desktop module, then a slow editor module.
