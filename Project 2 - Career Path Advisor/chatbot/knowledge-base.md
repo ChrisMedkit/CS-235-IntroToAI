@@ -1,7 +1,4 @@
-# CS Career Path Advisor: Knowledge Base, v1
-
-Upload this file (or paste its text) into JotForm AI Chatbot → **Train → Knowledge → Add a document / text**.
-Sections KB-1 to KB-9 match the rubric and the assignment's career-path table, so each part can be traced back to them.
+# CS Career Path Advisor: Knowledge Base
 
 ---
 
