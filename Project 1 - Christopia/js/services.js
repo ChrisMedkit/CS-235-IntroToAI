@@ -4,6 +4,7 @@
 
 import { el } from "./dom.js";
 import { syncDrive } from "./drive-sync.js";
+import { createServiceWindowManager } from "./service-windows.js";
 
 export const MAX_JOB_VALUES = 10_000;
 const MAX_METRICS_SHOWN = 200;
@@ -35,18 +36,20 @@ export const HOME_SERVICES = [
   {
     id: "online",
     name: "Online",
-    kind: "reserved",
-    release: "Release D",
-    defaultExpanded: false,
-    summary: "Reserved for Release D (accounts, friends, presence, messaging). Local social pages work offline.",
+    kind: "launcher",
+    href: "social/online.html",
+    windowTitle: "Online",
+    defaultExpanded: true,
+    summary: "Accounts, friends, presence, and messaging.",
   },
   {
     id: "ai",
     name: "AI",
-    kind: "reserved",
-    release: "Release E",
-    defaultExpanded: false,
-    summary: "Reserved for Release E (local model assistant and cited search).",
+    kind: "launcher",
+    href: "assistant.html",
+    windowTitle: "Assistant",
+    defaultExpanded: true,
+    summary: "Local model assistant and cited search.",
   },
   {
     id: "media",
@@ -630,6 +633,7 @@ export function initServicesRack({
   container = typeof document !== "undefined" ? document.getElementById("services") : null,
   fetchImpl = globalThis.fetch,
   syncDriveImpl = syncDrive,
+  windowManager = undefined,
 } = {}) {
   if (!container) return null;
 
@@ -638,13 +642,20 @@ export function initServicesRack({
   if (!rackRoot || !summaryEl) return null;
 
   const expandedState = new Map(HOME_SERVICES.map((s) => [s.id, Boolean(s.defaultExpanded)]));
-  const refs = {};
+  const refs = { launchers: {} };
 
   const controller = createServicesController({
     fetchImpl,
     syncDriveImpl,
     onUpdate: render,
   });
+
+  const manager =
+    windowManager === undefined
+      ? createServiceWindowManager({
+          onStateChange: () => render(controller.getSnapshot()),
+        })
+      : windowManager;
 
   function makeRackBay(service, buildBody) {
     const panelId = `service-panel-${service.id}`;
@@ -935,6 +946,51 @@ export function initServicesRack({
     });
   }
 
+  function buildLauncherPanel(service) {
+    return (panel, header) => {
+      header.led.className = "led led-green";
+      header.status.textContent = "Launcher · Ready";
+
+      const launchBtn = el("button", {
+        type: "button",
+        className: "svc-btn svc-launch-btn",
+        textContent: `Open ${service.windowTitle}`,
+      });
+      const newTabLink = el("a", {
+        className: "svc-btn svc-link",
+        href: service.href,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        textContent: "Open in new tab",
+      });
+
+      launchBtn.addEventListener("click", () => {
+        if (!manager) {
+          globalThis.location?.assign?.(service.href);
+          return;
+        }
+        manager.openWindow({
+          id: service.id,
+          title: service.windowTitle,
+          href: service.href,
+          launcher: launchBtn,
+        });
+      });
+
+      panel.append(
+        el("p", { className: "svc-note", textContent: service.summary }),
+        el("div", { className: "svc-actions" }, launchBtn, newTabLink),
+      );
+
+      refs.launchers[service.id] = {
+        led: header.led,
+        status: header.status,
+        launchBtn,
+        title: service.windowTitle,
+      };
+    };
+  }
+
   function buildReservedPanel(service) {
     return (panel, header) => {
       header.led.className = "led led-amber";
@@ -947,6 +1003,7 @@ export function initServicesRack({
     if (service.id === "home-server") return makeRackBay(service, buildHomeServerPanel);
     if (service.id === "smart-home") return makeRackBay(service, buildSmartHomePanel);
     if (service.id === "drive") return makeRackBay(service, buildDrivePanel);
+    if (service.kind === "launcher") return makeRackBay(service, buildLauncherPanel(service));
     return makeRackBay(service, buildReservedPanel(service));
   });
 
@@ -1045,8 +1102,26 @@ export function initServicesRack({
     refs.downloadedEl.textContent = String(snap.driveSyncResult ? snap.driveSyncResult.downloaded : 0);
     refs.conflictsEl.textContent = String(snap.driveSyncResult ? snap.driveSyncResult.conflicts : 0);
 
+    const winStates = manager?.getState?.() ?? {};
+    for (const [id, entry] of Object.entries(refs.launchers)) {
+      const state = winStates[id];
+      if (!state) {
+        entry.led.className = "led led-green";
+        entry.status.textContent = "Launcher · Ready";
+        entry.launchBtn.textContent = `Open ${entry.title}`;
+      } else if (state.minimized) {
+        entry.led.className = "led led-amber";
+        entry.status.textContent = "Window · Minimized";
+        entry.launchBtn.textContent = `Restore ${entry.title}`;
+      } else {
+        entry.led.className = "led led-green";
+        entry.status.textContent = "Window · Open";
+        entry.launchBtn.textContent = `Focus ${entry.title}`;
+      }
+    }
+
     const onlineCount = snap.connected ? 1 : 0;
-    summaryEl.textContent = `${onlineCount} online · 1 local-first · 1 read-only · 3 reserved`;
+    summaryEl.textContent = `${onlineCount} online · 1 local-first · 1 read-only · 2 launchers · 1 reserved`;
   }
 
   render(controller.getSnapshot());
