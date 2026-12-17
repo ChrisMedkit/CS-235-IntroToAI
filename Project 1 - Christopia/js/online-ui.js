@@ -124,6 +124,7 @@ export function initOnlineUi() {
   const profDecorationPreset = $("online-prof-decoration-preset");
   const profDecorationInput = $("online-prof-decoration");
   const profAwayCheckbox = $("online-prof-away");
+  const profAwayMessageInput = $("online-prof-away-message");
 
   const journalOptIn = $("online-journal-optin");
   const journalControls = $("online-journal-controls");
@@ -232,6 +233,7 @@ export function initOnlineUi() {
     profDecorationInput.value = "";
     profPrivacySelect.value = "public";
     profAwayCheckbox.checked = false;
+    profAwayMessageInput.value = "";
 
     journalOptIn.checked = false;
     journalControls.hidden = true;
@@ -286,6 +288,7 @@ export function initOnlineUi() {
     profBioInput.value = user.bio || "";
     profPrivacySelect.value = user.privacy || "public";
     profAwayCheckbox.checked = Boolean(user.away);
+    profAwayMessageInput.value = typeof user.awayMessage === "string" ? user.awayMessage : "";
 
     const deco = formatDecoration(user.decoration);
     profDecorationInput.value = deco;
@@ -368,6 +371,9 @@ export function initOnlineUi() {
       }
 
       main.appendChild(header);
+      if (friend.away && friend.awayMessage) {
+        main.appendChild(el("p", "meta online-away-message", `Away: ${friend.awayMessage}`));
+      }
       if (friend.bio) {
         main.appendChild(el("p", "meta", friend.bio));
       }
@@ -699,6 +705,7 @@ export function initOnlineUi() {
         decoration: profDecorationInput.value,
         privacy: profPrivacySelect.value,
         away: profAwayCheckbox.checked,
+        awayMessage: profAwayMessageInput.value.trim(),
       });
       if (destroyed || myGen !== sessionGen) return;
       notify("Profile updated.");
