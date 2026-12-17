@@ -2,12 +2,20 @@
 import { toLatexDocument, SCAN_STORAGE_KEY } from "./utils.js";
 import { download } from "./dom.js";
 
+const SCAN_HANDOFF_KEY = "christopia:openLastScan";
 const $ = (id) => document.getElementById(id);
 
 /** Copy #latex-source into #latex-preview as text, then render $...$ / $$...$$ with KaTeX. */
 function renderPreview() {
   const preview = $("latex-preview");
   preview.textContent = $("latex-source").value; // textContent, never innerHTML: the text is user input
+  if (typeof renderMathInElement !== "function") {
+    if (!$("latex-status").textContent) {
+      $("latex-status").textContent =
+        "Math renderer didn't load (offline or blocked CDN); showing plain text.";
+    }
+    return;
+  }
   renderMathInElement(preview, {
     delimiters: [
       { left: "$$", right: "$$", display: true },
@@ -29,6 +37,7 @@ function loadLastScan() {
   }
   if (!text) {
     $("latex-status").textContent = "No scan yet: scan some notes on the Notes Scanner first.";
+    renderPreview();
     return;
   }
   $("latex-source").value = text;
@@ -42,20 +51,56 @@ function downloadTex() {
   $("latex-status").textContent = "Saved notes.tex: it compiles with pdflatex or on Overleaf.";
 }
 
+function consumeScannerHandoff() {
+  if (new URLSearchParams(location.search).get("from") === "scanner") return true;
+  try {
+    const stamp = sessionStorage.getItem(SCAN_HANDOFF_KEY);
+    if (!stamp) return false;
+    sessionStorage.removeItem(SCAN_HANDOFF_KEY);
+    return Date.now() - Number(stamp) < 30_000;
+  } catch {
+    return false;
+  }
+}
+
 let timer = null;
-document.addEventListener("DOMContentLoaded", () => {
-  $("latex-source").addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(renderPreview, 150);
-  });
-  $("load-scan").addEventListener("click", loadLastScan);
-  $("download-tex").addEventListener("click", downloadTex);
-  $("clear-latex").addEventListener("click", () => {
-    $("latex-source").value = "";
-    $("latex-status").textContent = "";
-    renderPreview();
-    $("latex-source").focus();
-  });
-  if (new URLSearchParams(location.search).get("from") === "scanner") loadLastScan();
-  else renderPreview();
-});
+const ac = new AbortController();
+
+function cleanup() {
+  clearTimeout(timer);
+  timer = null;
+  ac.abort();
+}
+
+document.addEventListener(
+  "DOMContentLoaded",
+  () => {
+    const opts = { signal: ac.signal };
+    $("latex-source").addEventListener(
+      "input",
+      () => {
+        clearTimeout(timer);
+        timer = setTimeout(renderPreview, 150);
+      },
+      opts,
+    );
+    $("load-scan").addEventListener("click", loadLastScan, opts);
+    $("download-tex").addEventListener("click", downloadTex, opts);
+    $("clear-latex").addEventListener(
+      "click",
+      () => {
+        $("latex-source").value = "";
+        $("latex-status").textContent = "";
+        renderPreview();
+        $("latex-source").focus();
+      },
+      opts,
+    );
+    if (consumeScannerHandoff()) loadLastScan();
+    else renderPreview();
+  },
+  { signal: ac.signal },
+);
+
+window.addEventListener("pagehide", cleanup, { once: true });
+window.addEventListener("unload", cleanup, { once: true });

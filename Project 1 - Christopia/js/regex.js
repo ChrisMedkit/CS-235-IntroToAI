@@ -1,12 +1,26 @@
 // Regex Builder page. Explanation runs here (cheap); matching runs in regex-worker.js with a
 // time limit, because some patterns take exponential time and would freeze the page.
 import { explainRegex, PRESETS } from "./cs-lib.js";
+import { registerCSAdapter, validateCSState } from "./cs-documents.js";
 
 const TIMEOUT_MS = 1000;
 const TABLE_ROWS = 200; // the table lists the first 200 matches; the count and highlight show all
 const LIMIT = 1000; // findMatches' default cap
+const ALLOWED_FLAGS = new Set(["d", "g", "i", "m", "s", "u", "v", "y"]);
+
+const state = {
+  suspended: false,
+  closed: false,
+  resumeMatch: false,
+};
+
+let ac = null;
+let initialized = false;
 
 const $ = (id) => document.getElementById(id);
+const hostWindow = () =>
+  (typeof document !== "undefined" ? document.defaultView : null) ??
+  (typeof window !== "undefined" ? window : null);
 
 /* ---------------- Building blocks ---------------- */
 
@@ -22,6 +36,7 @@ const PLACEHOLDER = { "[abc]": "abc", "[^abc]": "abc", "[a-z]": "a-z", "(?<name>
 
 /** Insert a building block at the cursor in #regex-pattern (or around the selection, for groups). */
 function insertToken(token) {
+  if (state.closed) return;
   const input = $("regex-pattern");
   const { selectionStart: start, selectionEnd: end, value } = input;
   input.focus();
@@ -134,14 +149,27 @@ let worker = null;
 let inFlight = null; // {id, text, timer} of the request the worker is busy with
 let nextId = 0;
 let debounce = null;
+let copyTimer = null;
+
+function setMatching(active) {
+  const bar = $("regex-match-bar");
+  const cancelBtn = $("regex-cancel");
+  const status = $("regex-status");
+  if (bar) bar.hidden = !active;
+  if (cancelBtn) cancelBtn.hidden = !active;
+  if (status) status.textContent = active ? "Matching…" : "";
+}
 
 function startWorker() {
+  if (state.closed || typeof Worker === "undefined") return;
   worker = new Worker(new URL("./regex-worker.js", import.meta.url), { type: "module" });
   worker.onmessage = ({ data }) => {
+    if (state.closed) return;
     if (!inFlight || data.id !== inFlight.id) return; // an answer to an older request
     clearTimeout(inFlight.timer);
     const { text } = inFlight;
     inFlight = null;
+    setMatching(false);
     if (data.error) {
       $("regex-error").textContent = data.error;
       showResults(text, [], "");
@@ -149,21 +177,50 @@ function startWorker() {
       showResults(text, data.matches, data.replaced);
     }
   };
+  worker.onerror = (event) => {
+    if (state.closed || !inFlight) return;
+    const { text } = inFlight;
+    killWorker({ restart: !state.suspended });
+    $("regex-error").textContent = event?.message || "Regex worker failed.";
+    showResults(text, [], "");
+  };
 }
 
-/** Restart the worker: the only way to stop a regex that is still running. */
-function killWorker() {
+/** Terminate the running worker and optionally spin up a clean replacement. */
+function killWorker({ restart = true } = {}) {
   clearTimeout(inFlight?.timer);
   inFlight = null;
-  worker.terminate();
-  startWorker();
+  setMatching(false);
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+  if (restart && !state.closed) startWorker();
+}
+
+function cancelMatch() {
+  if (state.closed) return;
+  clearTimeout(debounce);
+  debounce = null;
+  state.resumeMatch = false;
+  const text = $("regex-text").value;
+  if (inFlight) killWorker({ restart: !state.suspended });
+  else setMatching(false);
+  $("regex-error").textContent = "Cancelled matching. Edit the pattern or test string to try again.";
+  showResults(text, [], "");
+  $("regex-pattern")?.focus();
 }
 
 function runMatch(pattern, flags, text, replacement) {
+  if (state.closed || state.suspended) return;
+  if (!worker) startWorker();
+  if (!worker) return;
   if (inFlight) killWorker(); // still busy with an old pattern: don't let it delay this one
   const id = ++nextId;
+  setMatching(true);
   const timer = setTimeout(() => {
-    killWorker();
+    if (state.closed) return;
+    killWorker({ restart: !state.suspended });
     $("regex-error").textContent =
       `Stopped after ${TIMEOUT_MS / 1000} s: this pattern backtracks too much on this text ` +
       "(nested quantifiers like (a+)+ are the usual cause). Make it more specific.";
@@ -174,7 +231,8 @@ function runMatch(pattern, flags, text, replacement) {
 }
 
 /** Re-run everything after any input. Syntax errors show at once; matching waits for a typing pause. */
-function update() {
+function update({ immediate = false } = {}) {
+  if (state.closed) return;
   const pattern = $("regex-pattern").value;
   const flags = $("regex-flags").value.trim();
   const text = $("regex-text").value;
@@ -182,20 +240,34 @@ function update() {
   $("regex-error").textContent = "";
   renderExplanation(pattern);
   clearTimeout(debounce);
+  debounce = null;
   if (!pattern) {
-    if (inFlight) killWorker();
+    state.resumeMatch = false;
+    if (inFlight) killWorker({ restart: !state.suspended });
     showResults(text, [], text);
     return;
   }
   try {
     new RegExp(pattern, flags); // compiling is fast and safe; only matching can run away
   } catch (error) {
-    if (inFlight) killWorker();
+    state.resumeMatch = false;
+    if (inFlight) killWorker({ restart: !state.suspended });
     $("regex-error").textContent = error.message;
     showResults(text, [], "");
     return;
   }
-  debounce = setTimeout(() => runMatch(pattern, flags, text, replacement), 120);
+  if (state.suspended) {
+    state.resumeMatch = true;
+    return;
+  }
+  if (immediate) {
+    runMatch(pattern, flags, text, replacement);
+  } else {
+    debounce = setTimeout(() => {
+      debounce = null;
+      if (!state.closed && !state.suspended) runMatch(pattern, flags, text, replacement);
+    }, 120);
+  }
 }
 
 /* ---------------- Copy ---------------- */
@@ -217,6 +289,7 @@ function asLiteral(pattern, flags) {
 }
 
 async function copyAsJs() {
+  if (state.closed) return;
   const button = $("regex-copy");
   const literal = asLiteral($("regex-pattern").value, $("regex-flags").value.trim());
   try {
@@ -226,25 +299,132 @@ async function copyAsJs() {
     button.textContent = "Couldn't copy";
     $("regex-error").textContent = `Copy this yourself: ${literal}`;
   }
-  setTimeout(() => (button.textContent = "Copy as JavaScript"), 1500);
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copyTimer = null;
+    if (!state.closed && button) button.textContent = "Copy as JavaScript";
+  }, 1500);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+/* ---------------- Lifecycle & state adapter ---------------- */
+
+function readState() {
+  if (state.closed) throw new Error("Regex instance is closed.");
+  const rawFlags = ($("regex-flags").value ?? "").trim();
+  const flags = [...new Set(rawFlags)]
+    .filter((c) => ALLOWED_FLAGS.has(c))
+    .slice(0, 7)
+    .join("");
+  return {
+    pattern: $("regex-pattern").value,
+    flags,
+    preset: $("regex-preset").value,
+    text: $("regex-text").value,
+    replacement: $("regex-replace").value,
+  };
+}
+
+function writeState(rawState) {
+  if (state.closed) throw new Error("Regex instance is closed.");
+  const next = validateCSState("regex", rawState);
+  clearTimeout(debounce);
+  debounce = null;
+  if (inFlight) killWorker({ restart: !state.suspended });
+  $("regex-pattern").value = next.pattern;
+  $("regex-flags").value = next.flags;
+  $("regex-preset").value = next.preset;
+  $("regex-text").value = next.text;
+  $("regex-replace").value = next.replacement;
+  update({ immediate: true });
+}
+
+function suspend() {
+  if (state.suspended || state.closed) return;
+  state.suspended = true;
+  const hadPending = Boolean(debounce || inFlight);
+  clearTimeout(debounce);
+  debounce = null;
+  if (inFlight) killWorker({ restart: false });
+  if (hadPending) state.resumeMatch = true;
+}
+
+function resume() {
+  if (state.closed) return;
+  const shouldMatch = state.suspended && state.resumeMatch;
+  state.suspended = false;
+  state.resumeMatch = false;
+  if (!initialized) return;
+  if (!worker) startWorker();
+  if (shouldMatch) update({ immediate: true });
+}
+
+function close() {
+  if (state.closed) return;
+  state.closed = true;
+  state.suspended = false;
+  state.resumeMatch = false;
+  clearTimeout(debounce);
+  debounce = null;
+  clearTimeout(copyTimer);
+  copyTimer = null;
+  killWorker({ restart: false });
+  ac?.abort();
+  ac = null;
+}
+
+const win = hostWindow();
+if (win) {
+  win.christopiaSuspend = suspend;
+  win.christopiaResume = resume;
+  win.christopiaClose = close;
+}
+
+function init() {
+  if (initialized || state.closed) return;
+  initialized = true;
+  ac = new AbortController();
+  const { signal } = ac;
+
   startWorker();
-  document.querySelector(".token-palette").addEventListener("click", (e) => {
-    const button = e.target.closest("button[data-token]");
-    if (button) insertToken(button.dataset.token);
-  });
-  $("regex-preset").addEventListener("change", (e) => {
-    const preset = PRESETS[e.target.value];
-    if (!preset) return;
-    $("regex-pattern").value = preset.pattern;
-    $("regex-flags").value = preset.flags;
-    update();
-  });
+  document.querySelector(".token-palette").addEventListener(
+    "click",
+    (e) => {
+      const button = e.target.closest("button[data-token]");
+      if (button) insertToken(button.dataset.token);
+    },
+    { signal },
+  );
+  $("regex-preset").addEventListener(
+    "change",
+    (e) => {
+      const preset = PRESETS[e.target.value];
+      if (!preset) return;
+      $("regex-pattern").value = preset.pattern;
+      $("regex-flags").value = preset.flags;
+      update({ immediate: true });
+    },
+    { signal },
+  );
   for (const id of ["regex-pattern", "regex-flags", "regex-text", "regex-replace"]) {
-    $(id).addEventListener("input", update);
+    $(id).addEventListener("input", () => update(), { signal });
   }
-  $("regex-copy").addEventListener("click", copyAsJs);
-  update();
-});
+  $("regex-copy").addEventListener("click", copyAsJs, { signal });
+  $("regex-cancel")?.addEventListener("click", cancelMatch, { signal });
+
+  win?.addEventListener?.(
+    "pagehide",
+    (e) => {
+      if (!e.persisted) close();
+      else suspend();
+    },
+    { signal },
+  );
+
+  registerCSAdapter("regex", { read: readState, write: writeState }, hostWindow());
+  update({ immediate: true });
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}

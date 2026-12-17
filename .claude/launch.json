@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "casino-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8123",
+        "--directory",
+        "Project 1 - 8-Bit Casino Website (Archive)"
+      ],
+      "port": 8123
+    },
+    {
+      "name": "christopia",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8124",
+        "--directory",
+        "Project 1 - Christopia"
+      ],
+      "port": 8124
+    }
+  ]
+}

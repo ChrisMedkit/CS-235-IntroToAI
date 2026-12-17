@@ -1,0 +1,769 @@
+/* Christopia Drive dialog (Roadmap A8). Injected dynamically by js/drive-ui.js.
+   Follows Christopia's glass-blue Windows 98 look and adapts cleanly to phones. */
+
+.drive-dialog {
+  margin: auto;
+  padding: 2px;
+  border: 0;
+  width: min(860px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: min(640px, calc(100dvh - 16px));
+  color: var(--text, #000000);
+  background: rgb(232 246 254 / 0.92);
+  background: color-mix(in srgb, var(--glass, rgb(236 247 253 / 0.72)) 45%, #eaf6fd 55%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.35);
+  backdrop-filter: blur(12px) saturate(1.35);
+  box-shadow:
+    var(
+      --bevel-out,
+      inset -1px -1px #0a0a0a,
+      inset 1px 1px #ffffff,
+      inset -2px -2px #808080,
+      inset 2px 2px #dfdfdf
+    ),
+    var(--shadow, 4px 4px 0 rgb(0 0 0 / 0.35));
+  font-family: var(--font, "M PLUS Rounded 1c", system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+.drive-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.drive-dialog[data-fallback-modal="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+
+.drive-dialog::backdrop {
+  background: rgb(9 39 64 / 0.42);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.drive-dialog *,
+.drive-dialog *::before,
+.drive-dialog *::after {
+  box-sizing: border-box;
+}
+
+.drive-dialog [hidden] {
+  display: none !important;
+}
+
+.drive-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.drive-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  gap: 6px;
+  padding: 6px;
+}
+
+/* ---------- Title bar ---------- */
+.drive-title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 5px;
+  background: var(
+    --title-bar,
+    linear-gradient(180deg, rgb(255 255 255 / 0.35) 0 45%, transparent 55%),
+    linear-gradient(90deg, #0b5f8f, #1878ad)
+  );
+  color: var(--accent-text, #ffffff);
+  user-select: none;
+}
+
+.drive-title-bar .title-bar-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 1px 1px 0 rgb(0 0 0 / 0.35);
+}
+
+.drive-title-bar img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+/* ---------- Buttons & 98 controls ---------- */
+.drive-dialog button,
+.drive-dialog input,
+.drive-dialog select,
+.drive-dialog textarea {
+  font-family: inherit;
+  color: var(--text, #000000);
+}
+
+.drive-dialog button {
+  min-width: 0;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 0;
+  background: var(
+    --gloss,
+    linear-gradient(180deg, #ffffff 0%, #f1f8fc 48%, #dceef8 52%, #f4fafd 100%)
+  );
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.drive-dialog button:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.drive-dialog button:active:not(:disabled),
+.drive-dialog button[aria-pressed="true"],
+.drive-dialog button[aria-expanded="true"] {
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  background: var(--pressed, #cfe8f7);
+}
+
+.drive-dialog button:disabled {
+  color: #666666;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.drive-dialog button:focus-visible,
+.drive-dialog input:focus-visible,
+.drive-dialog select:focus-visible,
+.drive-dialog textarea:focus-visible {
+  outline: 2px solid var(--accent-strong, #0b5f8f);
+  outline-offset: 1px;
+}
+
+.drive-dialog .drive-close {
+  min-height: 22px;
+  padding: 1px 9px;
+  font-weight: 700;
+}
+
+.drive-dialog .drive-btn-primary {
+  font-weight: 700;
+}
+
+.drive-dialog .drive-btn-danger {
+  color: #7c0000;
+}
+
+/* ---------- Toolbar, breadcrumbs & search ---------- */
+.drive-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drive-nav-row,
+.drive-actions-row,
+.drive-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.drive-breadcrumbs {
+  flex: 1 1 200px;
+  min-width: 0;
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  padding: 2px 6px;
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+}
+
+.drive-breadcrumbs ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.drive-breadcrumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.drive-breadcrumbs li + li::before {
+  content: "\\";
+  color: var(--muted, #444444);
+  font: 11px var(--font-ui, sans-serif);
+  margin-inline: 2px;
+}
+
+.drive-dialog .drive-crumb-btn {
+  min-height: 20px;
+  padding: 1px 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-strong, #0b5f8f);
+  font: 11px var(--font-ui, sans-serif);
+  text-decoration: underline;
+}
+
+.drive-dialog .drive-crumb-btn[aria-current="page"] {
+  color: var(--text, #000000);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: default;
+}
+
+.drive-search-row input[type="search"] {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: auto;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 0;
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  font-size: 13px;
+}
+
+/* ---------- Alert banner ---------- */
+.drive-alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #fff4f4;
+  border: 1px solid var(--error, #a00000);
+  color: var(--error, #a00000);
+  font-size: 12.5px;
+}
+
+.drive-alert-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.drive-dialog .drive-alert-dismiss {
+  min-height: 20px;
+  padding: 1px 7px;
+  flex: none;
+}
+
+/* ---------- Two-pane workspace ---------- */
+.drive-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr);
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.drive-list-panel,
+.drive-inspector-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.drive-list-panel {
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.drive-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--pressed, #cfe8f7);
+  border-bottom: 1px solid #9ab9cc;
+  font: 700 11px var(--font-ui, sans-serif);
+}
+
+.drive-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drive-dialog .drive-row-btn {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 13px;
+}
+
+.drive-dialog .drive-row-btn:hover:not(:disabled) {
+  background: #e6f4fc;
+  filter: none;
+}
+
+.drive-dialog .drive-row-btn[aria-current="true"] {
+  background: var(--select, #0b6fa4);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.drive-dialog .drive-row-btn[aria-current="true"]:focus-visible {
+  outline: 1px dotted #ffffff;
+  outline-offset: -2px;
+}
+
+.drive-row-icon {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  image-rendering: pixelated;
+  font-size: 14px;
+}
+
+.drive-row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.drive-row-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-row-path {
+  font-size: 11px;
+  color: var(--muted, #444444);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-dialog .drive-row-btn[aria-current="true"] .drive-row-path,
+.drive-dialog .drive-row-btn[aria-current="true"] .drive-row-meta {
+  color: #e4f4fd;
+}
+
+.drive-row-meta {
+  font: 11px var(--font-ui, sans-serif);
+  color: var(--muted, #444444);
+  white-space: nowrap;
+}
+
+.drive-empty {
+  margin: 0;
+  padding: 18px 12px;
+  color: var(--muted, #444444);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- Right pane: Inspector & forms ---------- */
+.drive-inspector-panel {
+  background: rgb(255 255 255 / 0.65);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  padding: 8px;
+  overflow-y: auto;
+  gap: 8px;
+}
+
+.drive-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid #a8c7da;
+  padding-bottom: 4px;
+}
+
+.drive-section-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+  overflow-wrap: anywhere;
+}
+
+.drive-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  background: var(--pressed, #cfe8f7);
+  border: 1px solid #7aa6c2;
+  font: 700 10px var(--font-ui, sans-serif);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.drive-meta-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 10px;
+  font-size: 12px;
+}
+
+.drive-meta-grid dt {
+  font-weight: 700;
+  color: var(--muted, #444444);
+}
+
+.drive-meta-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.drive-action-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.drive-open-with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  background: rgb(207 232 247 / 0.55);
+  border: 1px solid #9dc2d8;
+}
+
+.drive-open-with-label {
+  font: 700 11px var(--font-ui, sans-serif);
+  margin-right: 2px;
+}
+
+.drive-dialog .drive-app-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.drive-dialog .drive-app-btn img {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+}
+
+.drive-preview-box {
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  padding: 7px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+/* ---------- Forms ---------- */
+.drive-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.drive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+}
+
+.drive-field label {
+  margin: 0;
+  font: 700 11px var(--font-ui, sans-serif);
+}
+
+.drive-field input[type="text"],
+.drive-field input[type="number"],
+.drive-field select,
+.drive-field textarea {
+  width: 100%;
+  height: auto;
+  min-height: 26px;
+  padding: 4px 6px;
+  border: 0;
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  font-size: 13px;
+}
+
+.drive-field textarea {
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 12.5px;
+  resize: vertical;
+}
+
+.drive-field input[type="file"] {
+  font-size: 12px;
+  max-width: 100%;
+}
+
+.drive-ranges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.drive-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.drive-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #444444);
+}
+
+.drive-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  background: #ffffe1;
+  border: 1px solid #000000;
+  font-size: 12.5px;
+}
+
+/* ---------- Revision history ---------- */
+.drive-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.drive-history-item {
+  background: var(--surface, #ffffff);
+  border: 1px solid #9dc2d8;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drive-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.drive-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ---------- Status bar ---------- */
+.drive-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+}
+
+.drive-status-bar .status-bar-field {
+  box-shadow:
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080;
+  padding: 2px 6px;
+  margin: 0;
+  font: 11px var(--font-ui, sans-serif);
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Phone & coarse-touch responsiveness ---------- */
+@media (max-width: 699px) {
+  .drive-dialog {
+    width: calc(100vw - 8px);
+    max-width: calc(100vw - 8px);
+    max-height: calc(100dvh - 8px);
+  }
+
+  .drive-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(150px, 38dvh) minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .drive-list-panel {
+    min-height: 150px;
+  }
+
+  .drive-inspector-panel {
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 699px), (pointer: coarse) {
+  .drive-dialog button {
+    min-height: 36px;
+    padding: 5px 11px;
+  }
+
+  .drive-dialog .drive-close {
+    min-height: 32px;
+  }
+
+  .drive-dialog .drive-crumb-btn {
+    min-height: 30px;
+    padding: 3px 7px;
+  }
+
+  .drive-dialog .drive-row-btn {
+    min-height: 42px;
+    padding: 6px 8px;
+  }
+
+  .drive-search-row input[type="search"],
+  .drive-field input[type="text"],
+  .drive-field input[type="number"],
+  .drive-field select,
+  .drive-field textarea {
+    min-height: 36px;
+    font-size: 16px; /* prevents iOS zoom while typing */
+  }
+}
+
+/* ---------- High contrast / forced colors / reduced motion ---------- */
+@media (prefers-contrast: more) {
+  .drive-dialog {
+    background: #ffffff;
+    border: 2px solid #000000;
+  }
+
+  .drive-inspector-panel {
+    background: #ffffff;
+  }
+}
+
+@media (forced-colors: active) {
+  .drive-dialog {
+    border: 2px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .drive-title-bar {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .drive-dialog .drive-row-btn[aria-current="true"] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive-dialog,
+  .drive-dialog * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

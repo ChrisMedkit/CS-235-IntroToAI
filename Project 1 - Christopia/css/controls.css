@@ -1,0 +1,824 @@
+/* Christopia A4 Desktop Controls (injected by js/controls.js).
+   Extends css/style.css and 98.css using the approved glass-blue 98 design system. */
+
+/* ---------- Theme tokens (default glass-blue inherits :root from style.css) ---------- */
+html[data-astra-theme="aqua-mint"] {
+  --glass: rgb(228 250 245 / 0.78);
+  --pressed: #c5ede6;
+  --select: #0b6e64;
+  --accent: #0b6e64;
+  --accent-strong: #08524a;
+  --gloss: linear-gradient(180deg, #ffffff 0%, #eefaf7 48%, #d5f0ea 52%, #f2fbf9 100%);
+  --title-bar: linear-gradient(180deg, rgb(255 255 255 / 0.35) 0 45%, transparent 55%),
+    linear-gradient(90deg, #0b6e64, #149182);
+  --gloss-accent: linear-gradient(90deg, #0b6e64, #149182);
+}
+
+html[data-astra-theme="sunset-coral"] {
+  --glass: rgb(253 242 238 / 0.8);
+  --pressed: #f5d8dc;
+  --select: #8e3b46;
+  --accent: #8e3b46;
+  --accent-strong: #6d2a33;
+  --gloss: linear-gradient(180deg, #ffffff 0%, #fdf4f2 48%, #f6e1e4 52%, #fef8f7 100%);
+  --title-bar: linear-gradient(180deg, rgb(255 255 255 / 0.35) 0 45%, transparent 55%),
+    linear-gradient(90deg, #8e3b46, #b34f5c);
+  --gloss-accent: linear-gradient(90deg, #8e3b46, #b34f5c);
+}
+
+html[data-astra-theme="classic-98"] {
+  --glass: #c0c0c0;
+  --pressed: #dcdcdc;
+  --select: #000080;
+  --accent: #000080;
+  --accent-strong: #000060;
+  --gloss: #c0c0c0;
+  --title-bar: linear-gradient(90deg, #000080, #1084d0);
+  --gloss-accent: linear-gradient(90deg, #000080, #1084d0);
+}
+
+html[data-astra-theme="classic-98"] :is(.window, .site-header, .sub-nav, .address-bar, .site-footer, .taskbar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-astra-theme="midnight-glass"] {
+  --glass: rgb(18 32 48 / 0.86);
+  --surface: #132234;
+  --paper: #162638;
+  --text: #eef6ff;
+  --muted: #b6cbe0;
+  --pressed: #1d3c5c;
+  --select: #1c6ea4;
+  --accent: #5cb8ff;
+  --accent-strong: #0d4a78;
+  --accent-text: #ffffff;
+  --error: #ff8e8e;
+  --border: #4e6f8f;
+  --gloss: linear-gradient(180deg, #28425e 0%, #1d334a 52%, #243e59 100%);
+  --title-bar: linear-gradient(180deg, rgb(255 255 255 / 0.16) 0 45%, transparent 55%),
+    linear-gradient(90deg, #0d3a5c, #175c8f);
+  --gloss-accent: linear-gradient(90deg, #0d3a5c, #175c8f);
+  --bevel-out: inset -1px -1px #060e17, inset 1px 1px #5e7e9e, inset -2px -2px #1a2d42,
+    inset 2px 2px #365573;
+  --bevel-in: inset -1px -1px #4c6c8c, inset 1px 1px #0a141f, inset -2px -2px #29435e,
+    inset 2px 2px #050a10;
+}
+
+html[data-astra-theme="midnight-glass"] body {
+  color: var(--text);
+}
+
+html[data-astra-theme="midnight-glass"] a {
+  color: #7cc9ff;
+}
+
+html[data-astra-theme="midnight-glass"] a:visited {
+  color: #c2a8ff;
+}
+
+html[data-astra-theme="midnight-glass"] :is(
+  button,
+  .button,
+  #site-nav li a,
+  .sub-nav a,
+  .launch-pad a,
+  .icon-grid a,
+  .icon-grid a:visited,
+  .start-menu .tree-view a,
+  .start-item,
+  .task-button,
+  .tray,
+  .window-body,
+  .brand,
+  .brand:visited
+) {
+  color: var(--text);
+}
+
+html[data-astra-theme="midnight-glass"] :is(.icon-grid, .address, input, select, textarea, #plot, .plot) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+html[data-astra-theme="midnight-glass"] .start-item {
+  background: none;
+}
+
+html[data-astra-theme="midnight-glass"] .start-item:hover,
+html[data-astra-theme="midnight-glass"] .start-item:focus-visible {
+  background: var(--select);
+  color: #ffffff;
+}
+
+html[data-astra-theme="midnight-glass"] .notice {
+  background: #233345;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+html[data-astra-theme="midnight-glass"] .brand {
+  text-shadow: 2px 2px 0 #071320;
+}
+
+html[data-astra-theme="midnight-glass"] :is(.home-tagline, .splash-subtitle, .splash-note) {
+  color: #eef6ff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+
+/* ---------- Wallpapers (applied via --sky so style.css body layers render cleanly) ---------- */
+html[data-astra-wallpaper="teal-98"] {
+  --sky: linear-gradient(180deg, #008080 0%, #006666 100%);
+}
+
+html[data-astra-wallpaper="aero-grid"] {
+  --sky: linear-gradient(90deg, rgb(11 111 164 / 0.14) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(0deg, rgb(11 111 164 / 0.14) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(180deg, #9dddf9 0%, #daf2fd 60%, #f5fbff 100%);
+}
+
+html[data-astra-wallpaper="starfield"] {
+  --sky: radial-gradient(circle at 14% 22%, #ffffff 0 1.5px, transparent 2px),
+    radial-gradient(circle at 38% 68%, #bfe6ff 0 1.5px, transparent 2px),
+    radial-gradient(circle at 67% 19%, #ffffff 0 1.5px, transparent 2px),
+    radial-gradient(circle at 82% 52%, #ffe99e 0 2px, transparent 2.5px),
+    radial-gradient(circle at 26% 84%, #ffffff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 90% 15%, #ffffff 0 1px, transparent 1.5px),
+    linear-gradient(180deg, #071222 0%, #102645 60%, #183b66 100%);
+}
+
+html[data-astra-wallpaper="sunset-horizon"] {
+  --sky: radial-gradient(circle at 50% 62%, rgb(255 245 190 / 0.85) 0 12%, transparent 32%),
+    linear-gradient(180deg, #74b0e0 0%, #c6c7e8 42%, #f4a8b8 72%, #fbd2b4 100%);
+}
+
+html[data-astra-wallpaper="minimal-mist"] {
+  --sky: linear-gradient(180deg, #dde9f0 0%, #eef5f9 55%, #f8fbfd 100%);
+}
+
+/* ---------- High Contrast Mode ---------- */
+html[data-astra-contrast="high"] {
+  --sky: #000000;
+  --glass: #000000;
+  --surface: #000000;
+  --paper: #000000;
+  --text: #ffffff;
+  --muted: #f0f0f0;
+  --pressed: #004799;
+  --select: #005fcc;
+  --accent: #ffff00;
+  --accent-strong: #005fcc;
+  --accent-text: #ffffff;
+  --error: #ff7b7b;
+  --border: #ffffff;
+  --gloss: #000000;
+  --title-bar: #005fcc;
+  --gloss-accent: #005fcc;
+  --bevel-out: inset 0 0 0 2px #ffffff;
+  --bevel-in: inset 0 0 0 2px #ffffff;
+  --shadow: none;
+}
+
+html[data-astra-contrast="high"] body,
+html[data-astra-contrast="high"] body.math-bg {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] :is(.window, .site-header, .sub-nav, .address-bar, .site-footer, .taskbar, .start-menu) {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 2px solid #ffffff;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-astra-contrast="high"] .title-bar {
+  background: #005fcc !important;
+  border-bottom: 2px solid #ffffff;
+}
+
+html[data-astra-contrast="high"] .title-bar.inactive {
+  background: #222222 !important;
+}
+
+html[data-astra-contrast="high"] .title-bar-text {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+html[data-astra-contrast="high"] :is(
+  button,
+  .button,
+  #site-nav li a,
+  .sub-nav a,
+  .launch-pad a,
+  .icon-grid,
+  .address,
+  input,
+  select,
+  textarea,
+  .notice,
+  .stats div,
+  .data-table,
+  .data-table th,
+  .data-table td,
+  .output,
+  .task-button,
+  .tray,
+  .astra-dialog,
+  .astra-toast,
+  .astra-badge,
+  .astra-badge-warn,
+  .astra-tray-badge,
+  .astra-notify-item,
+  .astra-catalog-item,
+  .astra-theme-swatch,
+  .astra-folder-empty,
+  .astra-sequence-window
+) {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 1px solid #ffffff;
+  box-shadow: none !important;
+}
+
+html[data-astra-contrast="high"] :is(a, a:visited, .icon-grid a, .icon-grid a:visited, .start-menu .tree-view a) {
+  color: #ffff00 !important;
+}
+
+html[data-astra-contrast="high"] :is(
+  button:hover,
+  .button:hover,
+  .start-item:hover,
+  .start-item:focus-visible,
+  [aria-pressed="true"],
+  #site-nav a[aria-current="page"],
+  .task-button.is-active
+) {
+  background: #005fcc !important;
+  color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] :focus-visible {
+  outline: 3px solid #ffff00 !important;
+  outline-offset: 2px !important;
+}
+
+html[data-astra-contrast="high"] :is(.home-tagline, .splash-subtitle, .splash-note, .brand, .brand:visited) {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+html[data-astra-contrast="high"] .app-actions a,
+html[data-astra-contrast="high"] .app-actions a:visited {
+  color: #ffff00 !important;
+  text-shadow: none !important;
+}
+
+/* ---------- Reduced Motion ---------- */
+html[data-astra-motion="reduce"] *,
+html[data-astra-motion="reduce"] *::before,
+html[data-astra-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-astra-motion="reduce"] .sparkle {
+  display: none !important;
+}
+
+/* ---------- Taskbar + Tray + Start Menu additions ---------- */
+.taskbar {
+  z-index: 50;
+}
+
+.start-menu {
+  z-index: 51;
+}
+
+.astra-tray-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  height: 19px;
+  padding: 0 6px;
+  margin-right: 6px;
+  font: 700 11px var(--font-ui);
+  line-height: 1;
+}
+
+.astra-tray-badge {
+  display: inline-block;
+  min-width: 14px;
+  padding: 1px 4px;
+  background: var(--select);
+  color: var(--accent-text);
+  font: 700 10px var(--font-ui);
+  text-align: center;
+}
+
+.astra-start-utilities {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.astra-folder-empty {
+  margin: 0 0 8px;
+  padding: 8px;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  font-size: 0.9rem;
+}
+
+/* ---------- Toast Notifications ---------- */
+.astra-toast-region {
+  position: fixed;
+  right: 10px;
+  bottom: 40px;
+  z-index: 52;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 20px));
+  pointer-events: none;
+}
+
+.astra-toast {
+  pointer-events: auto;
+  display: grid;
+  gap: 4px;
+  background: var(--glass);
+  box-shadow: var(--bevel-out), var(--shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+}
+
+.astra-toast > .title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 4px;
+}
+
+.astra-toast-body {
+  margin: 0;
+  padding: 6px 8px 8px;
+  font-size: 0.9rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.astra-toast-close {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px;
+  font: 700 11px var(--font-ui);
+}
+
+/* ---------- Controls Dialog Windows ---------- */
+.astra-controls-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.astra-dialog {
+  position: fixed;
+  pointer-events: auto;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: var(--astra-dialog-width, min(620px, calc(100vw - 24px)));
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 88px);
+  max-height: calc(100dvh - 88px);
+  margin: 0;
+  background: var(--glass);
+  box-shadow: var(--bevel-out), var(--shadow);
+}
+
+.astra-dialog:focus-visible {
+  outline: 2px dotted var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.astra-dialog > .title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 4px;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.astra-dialog-body {
+  overflow: auto;
+  margin: 8px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.astra-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.astra-dialog-status {
+  margin: 0 4px 4px;
+}
+
+.astra-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.astra-field {
+  display: grid;
+  gap: 4px;
+}
+
+.astra-field label {
+  margin: 0;
+  font: 700 11px var(--font-ui);
+}
+
+.astra-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.astra-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.astra-theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  font-size: 0.85rem;
+}
+
+.astra-swatch-chip {
+  display: inline-block;
+  width: 28px;
+  height: 16px;
+  background: var(--title-bar);
+  box-shadow: var(--bevel-out);
+  flex: none;
+}
+
+/* ---------- Bundled Apps Catalog ---------- */
+.astra-catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.astra-catalog-toolbar input[type="search"] {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.astra-catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.astra-catalog-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+}
+
+.astra-catalog-item.is-disabled {
+  opacity: 0.78;
+}
+
+.astra-catalog-icon {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+.astra-catalog-meta {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.astra-catalog-meta strong {
+  font-size: 0.95rem;
+}
+
+.astra-catalog-tags {
+  font: 11px var(--font-ui);
+  color: var(--muted);
+}
+
+.astra-catalog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ---------- Task Manager ---------- */
+#astra-dialog-task-manager {
+  --astra-dialog-width: min(760px, calc(100vw - 24px));
+}
+
+.astra-tm-table {
+  margin-top: 0;
+}
+
+.astra-tm-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.astra-tm-app img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.astra-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  font: 700 10px var(--font-ui);
+  background: var(--pressed);
+  color: var(--text);
+  box-shadow: var(--bevel-out);
+}
+
+.astra-badge-warn {
+  background: #ffffe1;
+  color: #000000;
+}
+
+.astra-tm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.astra-tm-actions button {
+  min-width: 0;
+  padding: 2px 8px;
+}
+
+/* ---------- Notification History & Shortcuts ---------- */
+.astra-notify-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.astra-notify-item {
+  padding: 6px 8px;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  display: grid;
+  gap: 2px;
+}
+
+.astra-notify-item.is-unread {
+  border-left: 3px solid var(--select);
+}
+
+.astra-notify-meta {
+  font: 11px var(--font-ui);
+  color: var(--muted);
+}
+
+.astra-shortcut-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: center;
+}
+
+.astra-shortcut-list dt {
+  white-space: nowrap;
+}
+
+.astra-shortcut-list dd {
+  margin: 0;
+}
+
+/* ---------- Startup & Shutdown Sequence Modal ---------- */
+.astra-sequence-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(5 22 40 / 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.astra-sequence-window {
+  width: min(440px, 100%);
+  background: var(--glass);
+  box-shadow: var(--bevel-out), var(--shadow);
+}
+
+.astra-sequence-window > .title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 4px;
+}
+
+.astra-sequence-body {
+  display: grid;
+  gap: 10px;
+}
+
+.astra-sequence-progress {
+  width: 100%;
+  height: 18px;
+}
+
+.astra-sequence-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+
+.astra-sequence-open-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  max-height: 8rem;
+  overflow: auto;
+  font-size: 0.9rem;
+}
+
+/* ---------- Accessible Stacked Phone & Coarse Pointer ---------- */
+@media (max-width: 767px) {
+  .astra-controls-layer {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 56px 8px 40px;
+    overflow-y: auto;
+  }
+
+  .astra-dialog {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 102px);
+    flex: 0 0 auto;
+  }
+
+  .astra-dialog > .title-bar {
+    cursor: default;
+    touch-action: auto;
+  }
+
+  .astra-catalog-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .astra-catalog-controls {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+
+  .astra-shortcut-list {
+    grid-template-columns: 1fr;
+    gap: 2px 0;
+  }
+
+  .astra-shortcut-list dd {
+    margin-bottom: 6px;
+  }
+
+  .astra-toast-region {
+    left: 8px;
+    right: 8px;
+    bottom: 38px;
+    width: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .astra-tm-table,
+  .astra-tm-table tbody,
+  .astra-tm-table tr,
+  .astra-tm-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .astra-tm-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .astra-tm-table tbody {
+    display: grid;
+    gap: 8px;
+    padding: 6px;
+  }
+
+  .astra-tm-table tr {
+    display: grid;
+    gap: 4px;
+    padding: 8px;
+    background: var(--surface);
+    box-shadow: var(--bevel-out);
+  }
+
+  .astra-tm-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+    border-bottom: 1px solid #dfdfdf;
+  }
+
+  .astra-tm-table td:last-child {
+    border-bottom: 0;
+    padding-top: 4px;
+  }
+
+  .astra-tm-table td::before {
+    content: attr(data-label);
+    font: 700 11px var(--font-ui);
+    color: var(--muted);
+    flex: none;
+  }
+
+  .astra-tm-table td[data-label="Actions"]::before {
+    content: "";
+  }
+}
+
+@media (pointer: coarse) {
+  .astra-dialog .app-close,
+  .astra-actions button,
+  .astra-actions .button,
+  .astra-tm-actions button,
+  .astra-catalog-controls button,
+  .astra-catalog-controls .button,
+  .astra-toast-close,
+  .astra-tray-btn {
+    min-height: 36px;
+  }
+
+  .astra-tray-btn {
+    min-height: 24px;
+    padding-inline: 8px;
+  }
+
+  .start-item {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+  }
+}

@@ -9,6 +9,7 @@ import {
   heapPop,
   hashIndex,
 } from "./cs-lib.js";
+import { registerCSAdapter, validateCSState } from "./cs-documents.js";
 
 const HASH_BUCKETS = 8;
 const MIN_W = 320; // drawings are 1:1 pixels; wide ones scroll inside .ds-scroll
@@ -72,15 +73,23 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const kind = () => document.querySelector('[name="ds"]:checked').value;
+const hostWindow = () =>
+  (typeof document !== "undefined" ? document.defaultView : null) ??
+  (typeof window !== "undefined" ? window : null);
+
+let suspended = false;
+let closed = false;
+let ac = null;
+let initialized = false;
 
 /** Relabel the operation buttons and the Value hint for the chosen structure. */
-function renderOps(k) {
+function renderOps(k, { clearError = true } = {}) {
   for (const button of $("ds-ops").querySelectorAll("button[data-op]")) {
     const op = OPS[k][button.dataset.op];
     if (op) button.textContent = op[0];
   }
   $("ds-value").placeholder = OPS[k].hint;
-  $("ds-error").textContent = "";
+  if (clearError) $("ds-error").textContent = "";
 }
 
 function log(text) {
@@ -532,20 +541,111 @@ function draw(k, highlight) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  $("ds-kind").addEventListener("change", () => {
-    renderOps(kind());
-    draw(kind());
-    $("ds-cost").textContent = "-";
-  });
-  $("ds-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    run(kind(), "insert", $("ds-value").value);
-  });
-  $("ds-ops").addEventListener("click", (e) => {
-    const button = e.target.closest("button[data-op]");
-    if (button && button.type !== "submit") run(kind(), button.dataset.op, $("ds-value").value);
-  });
+function cloneBst(node) {
+  if (!node) return null;
+  return { value: node.value, left: cloneBst(node.left), right: cloneBst(node.right) };
+}
+
+function readState() {
+  if (closed) throw new Error("Data Structures instance is closed.");
+  return {
+    kind: kind(),
+    value: $("ds-value").value,
+    stack: [...state.stack],
+    queue: [...state.queue],
+    list: [...state.list],
+    bst: cloneBst(state.bst),
+    heap: [...state.heap],
+    hash: state.hash.map((bucket) => [...bucket]),
+    log: [...$("ds-log").children].map((li) => li.textContent ?? ""),
+  };
+}
+
+function writeState(rawState) {
+  if (closed) throw new Error("Data Structures instance is closed.");
+  const next = validateCSState("structures", rawState);
+  for (const radio of document.querySelectorAll('[name="ds"]')) {
+    radio.checked = radio.value === next.kind;
+  }
+  $("ds-value").value = next.value;
+  state.stack = [...next.stack];
+  state.queue = [...next.queue];
+  state.list = [...next.list];
+  state.bst = cloneBst(next.bst);
+  state.heap = [...next.heap];
+  state.hash = next.hash.map((bucket) => [...bucket]);
+  $("ds-log").replaceChildren(
+    ...next.log.map((text) => Object.assign(document.createElement("li"), { textContent: text })),
+  );
+  $("ds-cost").textContent = "-";
+  renderOps(next.kind);
+  draw(next.kind);
+}
+
+function suspend() {
+  if (suspended || closed) return;
+  suspended = true;
+}
+
+function resume() {
+  if (closed) return;
+  suspended = false;
+  if (!initialized) return;
+  renderOps(kind(), { clearError: false });
+  draw(kind());
+}
+
+function close() {
+  if (closed) return;
+  closed = true;
+  suspended = false;
+  ac?.abort();
+  ac = null;
+}
+
+const win = hostWindow();
+if (win) {
+  win.christopiaSuspend = suspend;
+  win.christopiaResume = resume;
+  win.christopiaClose = close;
+}
+
+function init() {
+  if (initialized || closed) return;
+  initialized = true;
+  ac = new AbortController();
+  const { signal } = ac;
+  $("ds-kind").addEventListener(
+    "change",
+    () => {
+      renderOps(kind());
+      draw(kind());
+      $("ds-cost").textContent = "-";
+    },
+    { signal },
+  );
+  $("ds-form").addEventListener(
+    "submit",
+    (e) => {
+      e.preventDefault();
+      run(kind(), "insert", $("ds-value").value);
+    },
+    { signal },
+  );
+  $("ds-ops").addEventListener(
+    "click",
+    (e) => {
+      const button = e.target.closest("button[data-op]");
+      if (button && button.type !== "submit") run(kind(), button.dataset.op, $("ds-value").value);
+    },
+    { signal },
+  );
+  registerCSAdapter("structures", { read: readState, write: writeState }, hostWindow());
   renderOps(kind());
   draw(kind());
-});
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}

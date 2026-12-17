@@ -1,6 +1,6 @@
 // Events page. Events live in storage.js ("events"); see ChristopiaEvent in social-lib.js.
 import { download, el } from "./dom.js";
-import { load, save } from "./storage.js";
+import { isConflictError, loadRecord, save, saveRecord } from "./storage.js";
 import { rsvpSummary, setRsvp, splitEvents, toICS } from "./social-lib.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,22 +9,57 @@ const STATUSES = [
   ["maybe", "Maybe"],
   ["no", "Can't go"],
 ];
+const VALID_RSVP_STATUSES = new Set(["going", "maybe", "no"]);
+const EVENTS_DAMAGED_MSG =
+  "Not saved: existing event data in this browser is damaged and was preserved instead of being overwritten.";
 
 let events = [];
+let eventsRevision = null;
+let eventsDamaged = false;
+let busy = false;
 const cardErrors = {}; // eventId -> message shown on that card after a re-render
 
-/** Save events; returns false if this browser won't store them. */
+const isPlainObj = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isValidRsvpMap = (rsvps) =>
+  isPlainObj(rsvps) && Object.values(rsvps).every((s) => VALID_RSVP_STATUSES.has(s));
+
+const isValidEvent = (e) =>
+  isPlainObj(e) &&
+  typeof e.id === "string" &&
+  typeof e.title === "string" &&
+  typeof e.start === "number" &&
+  Number.isFinite(e.start) &&
+  (e.end === undefined || (typeof e.end === "number" && Number.isFinite(e.end))) &&
+  (e.location === undefined || typeof e.location === "string") &&
+  (e.description === undefined || typeof e.description === "string") &&
+  (e.capacity === undefined ||
+    e.capacity === null ||
+    (Number.isInteger(e.capacity) && e.capacity >= 1)) &&
+  isValidRsvpMap(e.rsvps);
+
+const isValidEventList = (saved) => Array.isArray(saved) && saved.every(isValidEvent);
+
+async function reloadEvents() {
+  const saved = await loadRecord("events", [], { validate: isValidEventList });
+  eventsDamaged = saved.status === "corrupt" || saved.status === "invalid";
+  events = saved.status === "ok" ? saved.data : [];
+  eventsRevision = saved.revision;
+}
+
+/** Save events; returns "ok", "conflict", or "error". */
 async function persist() {
   try {
-    await save("events", events);
-    return true;
-  } catch {
-    return false;
+    const { revision } = await saveRecord("events", events, eventsRevision);
+    eventsRevision = revision;
+    return "ok";
+  } catch (err) {
+    return isConflictError(err) ? "conflict" : "error";
   }
 }
 
 /** Validate (title required, end after start, capacity >= 1 or blank), add, save, render. */
 async function createEvent(form) {
+  if (busy) return;
   const title = $("event-title").value.trim();
   const start = new Date($("event-start").value).getTime(); // datetime-local is local time
   const endText = $("event-end").value;
@@ -50,16 +85,36 @@ async function createEvent(form) {
     capacity,
     rsvps: {},
   };
-  events.push(event);
-  if (!(await persist())) {
-    events.pop(); // keep the form filled so nothing is lost
-    $("event-error").textContent =
-      "Not saved: this browser isn't letting the page store anything (private mode?).";
-    return;
+  busy = true;
+  try {
+    const conflictMsg =
+      "Not saved: events were updated in another tab or window. The event list has been refreshed—review it and submit again to create this event.";
+    if (eventsDamaged) {
+      await reloadEvents();
+      render();
+      $("event-error").textContent = eventsDamaged ? EVENTS_DAMAGED_MSG : conflictMsg;
+      return;
+    }
+    events.push(event);
+    const status = await persist();
+    if (status !== "ok") {
+      events.pop(); // keep the form filled so nothing is lost
+      if (status === "conflict") {
+        await reloadEvents();
+        render();
+        $("event-error").textContent = eventsDamaged ? EVENTS_DAMAGED_MSG : conflictMsg;
+      } else {
+        $("event-error").textContent =
+          "Not saved: this browser isn't letting the page store anything (private mode?).";
+      }
+      return;
+    }
+    form.reset();
+    render();
+    $(`event-${event.id}`)?.focus();
+  } finally {
+    busy = false;
   }
-  form.reset();
-  render();
-  $(`event-${event.id}`)?.focus();
 }
 
 /** splitEvents(now) into #event-list / #past-event-list; toggle #event-empty. */
@@ -67,6 +122,9 @@ function render() {
   const { upcoming, past } = splitEvents(events, Date.now());
   $("event-list").replaceChildren(...upcoming.map((e) => renderEvent(e, false)));
   $("past-event-list").replaceChildren(...past.map((e) => renderEvent(e, true)));
+  $("event-empty").textContent = eventsDamaged
+    ? "Saved event data in this browser is damaged and could not be loaded."
+    : "No upcoming events yet.";
   $("event-empty").hidden = upcoming.length > 0;
   $("past-event-list").closest("details").hidden = past.length === 0;
 }
@@ -151,9 +209,12 @@ function renderEvent(event, isPast) {
 
 /** RSVP with the #rsvp-name name (ask for it if blank); show setRsvp's error (event full). */
 async function rsvp(eventId, status) {
+  if (busy) return;
   const i = events.findIndex((e) => e.id === eventId);
+  if (i === -1) return;
   const name = $("rsvp-name").value.trim();
   delete cardErrors[eventId];
+  $("event-error").textContent = "";
   if (!name) {
     cardErrors[eventId] = "Type your name above first.";
     render();
@@ -162,14 +223,36 @@ async function rsvp(eventId, status) {
   }
   const { event, error } = setRsvp(events[i], name, status);
   const before = events[i];
-  if (error) cardErrors[eventId] = error;
-  else {
+  if (error) {
+    cardErrors[eventId] = error;
+  } else {
+    busy = true;
     events[i] = event;
-    if (!(await persist())) {
-      events[i] = before;
-      cardErrors[eventId] = "Not saved: this browser isn't letting the page store anything.";
+    try {
+      const result = await persist();
+      if (result === "ok") {
+        loadRecord("rsvp-name", "")
+          .then((saved) => {
+            if (saved.status === "ok" || saved.status === "missing") {
+              return save("rsvp-name", name);
+            }
+          })
+          .catch(() => {}); // a convenience only
+      } else if (result === "conflict") {
+        events[i] = before;
+        await reloadEvents();
+        const msg = eventsDamaged
+          ? EVENTS_DAMAGED_MSG
+          : "RSVP not saved: events were updated in another tab or window. Latest events and spots have been loaded—try your RSVP again.";
+        if (events.some((e) => e.id === eventId)) cardErrors[eventId] = msg;
+        else $("event-error").textContent = msg;
+      } else {
+        events[i] = before;
+        cardErrors[eventId] = "Not saved: this browser isn't letting the page store anything.";
+      }
+    } finally {
+      busy = false;
     }
-    save("rsvp-name", name).catch(() => {}); // a convenience only
   }
   render();
   document.querySelector(`[data-event-id="${eventId}"][data-rsvp="${status}"]`)?.focus(); // re-render replaced the button
@@ -177,6 +260,7 @@ async function rsvp(eventId, status) {
 
 /** Download toICS(event) as <title>.ics. */
 function downloadICS(event) {
+  if (!event) return;
   const name =
     event.title
       .replace(/[^\w\- ]+/g, "")
@@ -186,24 +270,43 @@ function downloadICS(event) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const saved = await load("events", []);
-  events = Array.isArray(saved)
-    ? saved.filter((e) => e && typeof e.title === "string" && Number.isFinite(e.start) && e.rsvps)
-    : [];
-  const name = await load("rsvp-name", "");
-  if (typeof name === "string") $("rsvp-name").value = name;
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const [, savedName] = await Promise.all([reloadEvents(), loadRecord("rsvp-name", "")]);
+  if (savedName.status === "ok") $("rsvp-name").value = savedName.data;
+  if (eventsDamaged) {
+    $("event-error").textContent =
+      "Saved event data in this browser is damaged and could not be loaded. It was preserved so nothing is overwritten.";
+  }
 
-  $("event-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    createEvent(e.target);
-  });
+  $("event-form").addEventListener(
+    "submit",
+    (e) => {
+      e.preventDefault();
+      createEvent(e.target);
+    },
+    { signal },
+  );
   // RSVP and .ics buttons (upcoming and past) are delegated: data-event-id + data-rsvp or data-ics.
-  $("event-list-section").addEventListener("click", (e) => {
-    const button = e.target.closest("button[data-event-id]");
-    if (!button) return;
-    if (button.dataset.rsvp) rsvp(button.dataset.eventId, button.dataset.rsvp);
-    else downloadICS(events.find((ev) => ev.id === button.dataset.eventId));
-  });
-  $("rsvp-name").addEventListener("input", render); // your answers light up as you type your name
+  $("event-list-section").addEventListener(
+    "click",
+    (e) => {
+      const button = e.target.closest("button[data-event-id]");
+      if (!button) return;
+      if (button.dataset.rsvp) rsvp(button.dataset.eventId, button.dataset.rsvp);
+      else downloadICS(events.find((ev) => ev.id === button.dataset.eventId));
+    },
+    { signal },
+  );
+  $("rsvp-name").addEventListener("input", render, { signal }); // your answers light up as you type your name
+  if (typeof window !== "undefined") {
+    window.addEventListener(
+      "pagehide",
+      (e) => {
+        if (!e.persisted) listeners.abort();
+      },
+      { signal },
+    );
+  }
   render();
 });

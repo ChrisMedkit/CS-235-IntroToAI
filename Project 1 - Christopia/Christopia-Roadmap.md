@@ -1,0 +1,108 @@
+# Christopia 2.0 • Delivery plan
+
+**Start with the Astra desktop challenge.** Its release combines milestones 1–3. Keep the CD-ROM splash, Windows 98 styling, stickers, personal desk, existing links and static deployment. The final demonstration connects two friends, a shared mathematical experiment and an optional home server.
+
+Planning baseline is CS-235 Project 1, main at c43236b in the local Git backup. Before implementation, compare with the active repository and reconcile newer work. Keep the class submission recoverable. Use a separate development branch and synthetic test data. Do not publish personal records or change production while testing.
+
+## Release A • The first Astra challenge
+
+Work in the order below. Each checkbox represents a separately testable change. Prove the desktop with two tools before migrating the rest.
+
+### 1 • A working desktop
+
+- [x] **A0. Record the baseline.** Run npm test in a working checkout. Record failures, take desktop and phone screenshots, and inventory standalone URLs, assets, remote dependencies, storage keys and journal lock behavior. Create regression fixtures for existing folder positions, forum posts, events and a locked test journal. Record device, browser, viewport and timing for the benchmark.
+- [x] **A1. Define the application contract.** Extend js/tools.js as the single catalog for Start, Home, folders and launches. Keep planned services separate. Specify app ID, instance ID, URL, icon, supported file types, size bounds, instance policy and launch, suspend, resume, save and close behavior. Test duplicate IDs and missing assets. Preserve ordinary links when the shell is unavailable.
+- [x] **A2. Build the smallest complete workflow.** Launch Matrix Lab and Function Plotter from Tools. Start with same-origin embedded standalone pages to isolate existing IDs and styles. Add a compact embedded view, retain direct navigation and provide a way to open a standalone tab. Run two independent matrices alongside a plot. Close one matrix without resetting the others.
+- [ ] **A3. Complete window management.** Extend js/desktop.js. Implement focus order, drag, resize, snap, minimize, maximize, restore, close, taskbar buttons, Start, tray and show desktop. Restore focus to the launcher. Keep title bars reachable after resizing. Offer keyboard window controls and a stacked phone layout without drag requirements. Test focus crossing embedded pages.
+- [ ] **A4. Finish desktop controls.** Add shortcuts, wallpaper, themes, high contrast, reduced motion, optional startup and shutdown sequences, notifications and settings. Build a catalog for enabling bundled apps and a Task Manager showing running instances, elapsed time and measurable activity. Label unavailable metrics honestly. Warn about unsaved work before ending an app.
+
+**Milestone 1 passes** when someone can launch three windows, edit both matrices independently, switch by keyboard, snap, minimize, restore and close them on desktop, then complete the same work by touch on a phone. No lost input, trapped focus or unreachable controls.
+
+### 2 • All existing tools working together
+
+- [ ] **A5. Add typed data exchange.** Define versioned records for matrices, functions, tables, notes, images and experiment settings. Add Copy, Paste and Open With. Validate origin, sending instance, schema and size. Show compatible destinations and explain rejected inputs. Demonstrate plotting a two-column matrix as points. Provide a menu equivalent for drag and drop.
+- [ ] **A6. Migrate by group.** For each row, test direct URL, shell launch, minimize and resume, close and reopen, keyboard and narrow layout. Verify simultaneous instances where supported. Clean up workers, timers, media and listeners on close.
+
+| Group | Required checks |
+| --- | --- |
+| Math | Plotter redraws after resize. Matrix Lab preserves edits. LaTeX Scratchpad renders. Notes Scanner handles import and denied camera access. |
+| CS | Sorting can pause and resume. Data Structures preserves operations. Graphs retains walls and weights. Big-O redraws. Regex cancels long jobs. |
+| Social | Forum posts persist. Events retain dates and duration. Friends and guestbook retain entries. Private Journal locks without losing drafts. |
+
+- [ ] **A7. Protect shared state.** Give independent documents separate IDs. Detect conflicting edits to shared records. Keep the journal single-instance and locked on restore. Never put decrypted entries in session snapshots, previews, clipboard history, notifications or search. Test with synthetic private text.
+
+**Milestone 2 passes** when all 13 live catalog entries pass the launch matrix, original bookmarks still work, and a matrix reaches the plotter without retyping or overwriting another document.
+
+### 3 • Files, sessions and offline use
+
+- [ ] **A8. Build local Drive.** Add a versioned browser database for files, folders, metadata and revisions. Implement New, Open, Save As, rename, move, import, export, search, Recycle Bin and restore. Cover duplicate names, invalid imports, storage limits and interrupted writes. Preserve originals until migration has been verified.
+- [ ] **A9. Restore sessions.** Import existing christopia:desktop positions. Store layout, theme, active instance and document references separately from private content. Restore valid windows within the current viewport. Offer a layout reset that leaves documents untouched. Test old, damaged and future-version snapshots.
+- [ ] **A10. Support offline operation.** Cache versioned static assets under the project subpath after first load. Bundle required dependencies where permitted. Make network-only actions explicit. Test an offline reload, a saved edit, reconnect and an upgrade with an open draft.
+- [ ] **A11. Verify and package.** Run existing and new unit tests, integration tests for app messages and persistence, and end-to-end journeys in Chromium, Firefox and WebKit. Check phone touch, keyboard-only use, zoom and reduced motion. Document how to add an app, supported file formats, migration recovery and rollback.
+
+**Release A demonstration** — Open two matrices, send points to Plotter, save both documents, change theme, close the browser, reopen offline, restore the session and recover a deleted file. Open the original standalone URLs. Verify the journal stays locked. Repeat after clearing the layout.
+
+**Proposed Astra benchmark** — Record actual results against A0 on the same hardware. Target a usable desktop within 2 seconds on a warm local load, window switching within 100 ms at the 95th percentile over 50 switches, and no remaining app workers or timers after 30 open/close cycles. Record animation frame times with ten windows, device details, failures, retries and unresolved issues. Require all critical journeys to pass and zero data-loss regressions. Never count a skipped test as passed.
+
+**Parallel work during implementation** — After A1, one agent owns the shell, one owns app adapters and one owns regression tests. The lead owns shared interfaces, integration and release decisions. Merge the two-app demonstration first. Run an independent review of persistence and journal privacy before release.
+
+## Releases B–H • Expand from the desktop
+
+Each release inherits the desktop regression suite. Ship useful local features even when the server is disconnected. The numbers below preserve the original milestone order.
+
+### B • 4. Mathematics and CS laboratories
+
+- [ ] Build shared playback, pause, step, rewind, speed controls, seeded examples and saved experiments. Move expensive computation off the interface thread and support cancellation.
+- [ ] Start with 3D graphing and animated linear transformations. Follow with calculus, differential equations, Fourier audio, complex mappings, fractals and L-systems, proofs, statistics and chaotic systems.
+- [ ] Add finite automata, pushdown machines and Turing machines, then compiler stages, CPU and OS simulations, SQL, Git, neural networks, algorithm debugging and editable data structures.
+- [ ] Verify every lab against known examples, numerical tolerances or expected execution traces. Replay a saved transformation from Matrix Lab in 3D and reproduce the same result after rewind. Check that each simulation can stop promptly.
+
+### C • 5. Home server and service panel
+
+- [ ] Preserve the existing Home Server and Smart Home reservations. Use the four empty bays for Drive, Online, AI and Media. Put compute jobs under Home Server. Keep Smart Home read-only until devices and permissions are defined.
+- [ ] Add service health, historical metrics, authenticated storage, job status and backups. Keep administration separate from the public site. Use the existing asynchronous storage boundary for opt-in sync.
+- [ ] Prove a backup restores into a clean environment. Disconnect the server during a save, reconnect and reconcile edits without duplicates. Verify guest access cannot expose private files or operational details.
+
+### D • 6. Christopia Online
+
+- [ ] Introduce accounts, recovery, profiles, friends, privacy controls, blocking, reporting and moderation before opening invitations. Migrate local content only with explicit selection.
+- [ ] Connect forum, replies, guestbooks, presence, away messages, instant messaging, invitations, shared calendars, albums, profile decorations, badges and a shared drawing board. Keep journals local by default. Make encrypted journal sync a separate opt-in feature.
+- [ ] Test with two friends and a third excluded account. Verify invitations, reconnect, blocking, revocation and private journal isolation across devices.
+
+### E • 7. Personal AI assistant
+
+- [ ] Connect a local model through the AI service. Add an original optional mascot, voice controls, algorithm tutoring, mathematical explanations and cited search over selected documents.
+- [ ] Expose a small set of app actions with previews and confirmation for changes or sharing. Keep journals excluded. Provide normal controls when inference is offline.
+- [ ] Compare Dijkstra and A* using recorded runs, open a copy with a different heuristic and verify the original is unchanged. Test unsupported claims and denied document access.
+
+### F • 8. Arcade and Media Center
+
+- [ ] Start with an orbital sandbox and a music player. Add an original pixel RPG, drawing game, dungeon crawler, artificial life, math puzzles, programming challenges, arcade cabinets, hidden games, saves, achievements and leaderboards.
+- [ ] Add player skins, spectrum visualization, radio, virtual CDs, retro TV, VHS effects, photo albums, travel map and personal museum. Use approved media and strip private location metadata by default.
+- [ ] Check saved-game compatibility, multiplayer reconnect, audio controls, reduced motion and playback cleanup. Verify private media remains inaccessible after sharing is revoked.
+
+### G • 9. Real-time collaboration
+
+- [ ] Introduce shared experiment IDs, viewer and editor roles, presence, revision history, conflict handling and offline reconciliation. Start with matrices and 3D scenes, then extend to notes and simulation settings.
+- [ ] Run the flagship demonstration with two accounts. Transform a 3D object, save to Drive, send through Messenger, edit together, request an AI explanation and export a LaTeX report. Disconnect one editor, reconnect and verify both converge. Revoke access and verify further edits stop.
+
+### H • 10. Optional Universe navigation
+
+- [ ] Generate destinations from the same catalog as Start. Map departments to planets and experiments to satellites. Add orbit controls, transitions, secrets and optional achievements.
+- [ ] Maintain direct links, keyboard navigation, reduced motion and a lightweight desktop fallback. Test low graphics capability, phone controls and switching views without losing open work.
+
+## Tracking and sequencing
+
+Start with A0–A2 as the first implementation ticket. Finish A3–A11 before treating the desktop as released. B and C can proceed independently after A. D and E depend on C. Local arcade and media work can begin after A, with shared features following D. G integrates B–F. H can use the stable catalog after A and ships last.
+
+For each ticket record the baseline commit, changed behavior, automated and manual results, performance measurements where relevant, known limitations and rollback procedure. Mark a milestone complete only after its demonstration succeeds. No implementation or benchmark result is implied by this plan.
+
+### A0–A2 • December 16, 2026
+
+The first ticket is implemented and verified on `christopia/astra-desktop` at `69f9715`. The PRs are stacked in review order and remain unmerged.
+
+1. [A0 · Baseline and synthetic fixtures](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/1) starts from `935581f`. See the [baseline measurements](tests/baseline/README.md).
+2. [A1 · App catalog](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/2) starts from `f1405f1`.
+3. [A2 · Two Matrix Labs and a live plot](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/3) starts from `7e75bbb`. See the [checks, screenshots, limitations and rollback steps](tests/astra/README.md).
+
+All 64 Node tests passed. Chromium and WebKit passed the desktop and emulated touch journeys. Firefox failed to start and remains unverified. Milestone 1 and Release A are still open.

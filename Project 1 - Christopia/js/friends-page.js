@@ -2,8 +2,9 @@
 // and a guestbook. Guestbook entries go through storage.js: this browser only for now, shared
 // once storage.js talks to the home server.
 import { el } from "./dom.js";
-import { FRIENDS, NEIGHBORS } from "./friends.js";
-import { load, save } from "./storage.js";
+import { FRIENDS } from "./friends.js";
+import { NEIGHBORS } from "./friends.js";
+import { isConflictError, loadRecord, saveRecord } from "./storage.js";
 import { validatePost, relativeTime } from "./social-lib.js";
 
 const $ = (id) => document.getElementById(id);
@@ -79,13 +80,45 @@ async function copyButtonCode() {
 
 /* ---------------- Guestbook ---------------- */
 
+const GUESTBOOK_DAMAGED_MSG =
+  "Not saved: existing guestbook data in this browser is damaged and was preserved instead of being overwritten.";
+const MAX_DATE_MS = 8.64e15;
+
 let entries = [];
+let guestbookRevision = null;
+let guestbookDamaged = false;
+let busy = false;
+
+const isPlainObj = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isValidEntry = (e) =>
+  isPlainObj(e) &&
+  (e.id === undefined || typeof e.id === "string") &&
+  typeof e.name === "string" &&
+  typeof e.message === "string" &&
+  (e.site === undefined || e.site === null || typeof e.site === "string") &&
+  typeof e.createdAt === "number" &&
+  Number.isFinite(e.createdAt) &&
+  Math.abs(e.createdAt) <= MAX_DATE_MS;
+
+const isValidGuestbook = (saved) => Array.isArray(saved) && saved.every(isValidEntry);
+
+async function reloadEntries() {
+  const saved = await loadRecord("guestbook", [], { validate: isValidGuestbook });
+  guestbookDamaged = saved.status === "corrupt" || saved.status === "invalid";
+  entries = saved.status === "ok" ? saved.data : [];
+  guestbookRevision = saved.revision;
+}
 
 function renderEntries() {
   const list = $("gb-entries");
   if (!entries.length) {
     list.replaceChildren(
-      el("li", { className: "empty-state", textContent: "No one has signed yet. Be the first!" }),
+      el("li", {
+        className: "empty-state",
+        textContent: guestbookDamaged
+          ? "Saved guestbook data in this browser is damaged and could not be loaded."
+          : "No one has signed yet. Be the first!",
+      }),
     );
     return;
   }
@@ -106,6 +139,7 @@ function renderEntries() {
 }
 
 async function sign(form) {
+  if (busy) return;
   // By id: form.name would be the form's own name attribute, not the "name" field.
   const name = $("gb-name").value.trim();
   const message = $("gb-message").value.trim();
@@ -125,13 +159,35 @@ async function sign(form) {
     site: site ? webUrl(site) : null,
     createdAt: Date.now(),
   };
+  busy = true;
+  const conflictMsg =
+    "Not saved: the guestbook was updated in another tab or window. Signatures have been refreshed—submit again to add yours.";
+  if (guestbookDamaged) {
+    try {
+      await reloadEntries();
+      renderEntries();
+      $("gb-error").textContent = guestbookDamaged ? GUESTBOOK_DAMAGED_MSG : conflictMsg;
+    } finally {
+      busy = false;
+    }
+    return;
+  }
   const next = [entry, ...entries].slice(0, MAX_ENTRIES);
   try {
-    await save("guestbook", next);
-  } catch {
-    $("gb-error").textContent =
-      "Not saved: this browser isn't letting the page store anything (private mode?).";
+    const { revision } = await saveRecord("guestbook", next, guestbookRevision);
+    guestbookRevision = revision;
+  } catch (err) {
+    if (isConflictError(err)) {
+      await reloadEntries();
+      renderEntries();
+      $("gb-error").textContent = guestbookDamaged ? GUESTBOOK_DAMAGED_MSG : conflictMsg;
+    } else {
+      $("gb-error").textContent =
+        "Not saved: this browser isn't letting the page store anything (private mode?).";
+    }
     return; // keep what they typed
+  } finally {
+    busy = false;
   }
   entries = next;
   form.reset();
@@ -140,16 +196,32 @@ async function sign(form) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  const listeners = new AbortController();
+  const { signal } = listeners;
   renderFriends();
   renderButtonCode();
-  $("copy-button-code").addEventListener("click", copyButtonCode);
-  const saved = await load("guestbook", []);
-  entries = Array.isArray(saved)
-    ? saved.filter((e) => e && typeof e.name === "string" && typeof e.message === "string")
-    : [];
+  $("copy-button-code").addEventListener("click", copyButtonCode, { signal });
+  await reloadEntries();
   renderEntries();
-  $("gb-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    sign(e.target);
-  });
+  if (guestbookDamaged) {
+    $("gb-error").textContent =
+      "Saved guestbook data in this browser is damaged and could not be loaded. It was preserved so nothing is overwritten.";
+  }
+  $("gb-form").addEventListener(
+    "submit",
+    (e) => {
+      e.preventDefault();
+      sign(e.target);
+    },
+    { signal },
+  );
+  if (typeof window !== "undefined") {
+    window.addEventListener(
+      "pagehide",
+      (e) => {
+        if (!e.persisted) listeners.abort();
+      },
+      { signal },
+    );
+  }
 });
