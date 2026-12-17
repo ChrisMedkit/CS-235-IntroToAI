@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-91d69998cf91";
+const CACHE_VERSION = "christopia-offline-e863561fbe3a";
 const PRECACHE_ASSETS = [
   "cs/big-o.html",
   "cs/data-structures.html",
@@ -18,6 +18,7 @@ const PRECACHE_ASSETS = [
   "css/embedded.css",
   "css/files.css",
   "css/labs.css",
+  "css/services.css",
   "css/style.css",
   "css/windows.css",
   "fonts/digit-lo-fi.woff",
@@ -79,6 +80,7 @@ const PRECACHE_ASSETS = [
   "js/desktop.js",
   "js/dom.js",
   "js/drive-store.js",
+  "js/drive-sync.js",
   "js/drive-ui.js",
   "js/embedded.js",
   "js/events.js",
@@ -104,6 +106,7 @@ const PRECACHE_ASSETS = [
   "js/regex.js",
   "js/scanner.js",
   "js/script.js",
+  "js/services.js",
   "js/session.js",
   "js/social-lib.js",
   "js/sorting.js",

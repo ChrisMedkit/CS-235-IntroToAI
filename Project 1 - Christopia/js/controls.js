@@ -1,7 +1,8 @@
 // Desktop controls (Roadmap A4): preferences, themes, wallpapers, high contrast,
 // reduced motion, optional startup/shutdown sequences, notifications, shortcuts,
 // bundled catalog toggles, and Task Manager.
-import { TOOLS, PLANNED_SERVICES } from "./tools.js";
+import { TOOLS } from "./tools.js";
+import { HOME_SERVICES } from "./services.js";
 import { el } from "./dom.js";
 
 export const PREFS_KEY = "christopia:controls:v1";
@@ -1127,7 +1128,7 @@ export function installControls(shell, options = {}) {
 
     if (catalogStatusField) {
       const enabledCount = TOOLS.length - prefs.disabledApps.length;
-      catalogStatusField.textContent = `${enabledCount} of ${TOOLS.length} bundled apps enabled · ${PLANNED_SERVICES.length} planned services reserved on Home`;
+      catalogStatusField.textContent = `${enabledCount} of ${TOOLS.length} bundled apps enabled · ${HOME_SERVICES.length} services on Home rack`;
     }
   }
 
