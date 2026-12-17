@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { TOOLS, PLANNED_SERVICES, toolsFor, createInstance } from "../js/tools.js";
+import { readCS, writeCS } from "../js/cs-documents.js";
 
 const site = new URL("../", import.meta.url);
 
@@ -20,6 +21,89 @@ function checkCatalog(entries) {
       assert.ok(existsSync(new URL(entry[key], site)), `${entry.id}: missing ${key} ${entry[key]}`);
     }
   }
+}
+
+function makeMockElement(tagName, props = {}) {
+  const listeners = new Map();
+  const el = {
+    tagName: tagName.toUpperCase(),
+    children: [],
+    classList: { contains: () => false },
+    dataset: {},
+    style: {},
+    hidden: false,
+    textContent: "",
+    value: "",
+    checked: false,
+    addEventListener(type, fn, opts) {
+      if (opts?.signal?.aborted) return;
+      const list = listeners.get(type) ?? [];
+      list.push(fn);
+      listeners.set(type, list);
+      opts?.signal?.addEventListener?.("abort", () => {
+        const cur = listeners.get(type) ?? [];
+        listeners.set(
+          type,
+          cur.filter((item) => item !== fn),
+        );
+      });
+    },
+    dispatchEvent(ev) {
+      for (const fn of [...(listeners.get(ev.type) ?? [])]) fn(ev);
+      return true;
+    },
+    append(...nodes) {
+      this.children.push(...nodes);
+    },
+    replaceChildren(...nodes) {
+      this.children = [...nodes];
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    focus() {},
+    ...props,
+  };
+  return el;
+}
+
+function makeMockEnvironment(elements, selectors = {}) {
+  const winListeners = new Map();
+  const win = {
+    addEventListener(type, fn, opts) {
+      if (opts?.signal?.aborted) return;
+      const list = winListeners.get(type) ?? [];
+      list.push(fn);
+      winListeners.set(type, list);
+      opts?.signal?.addEventListener?.("abort", () => {
+        const cur = winListeners.get(type) ?? [];
+        winListeners.set(
+          type,
+          cur.filter((item) => item !== fn),
+        );
+      });
+    },
+    listenerCount(type) {
+      return (winListeners.get(type) ?? []).length;
+    },
+  };
+  const doc = {
+    readyState: "complete",
+    defaultView: win,
+    documentElement: {
+      dataset: {},
+      classList: { contains: () => true },
+    },
+    getElementById: (id) => elements[id] ?? null,
+    querySelector: (sel) => selectors[sel] ?? null,
+    querySelectorAll: (sel) => {
+      const hit = selectors[sel];
+      return typeof hit === "function" ? hit() : (hit ?? []);
+    },
+    createElement: (tag) => makeMockElement(tag),
+    createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+    addEventListener() {},
+  };
+  return { doc, win };
 }
 
 test("each catalog ID is unique and every launch URL, preview and icon exists", () => {
@@ -42,17 +126,17 @@ test("the catalog checks catch collisions with services and missing assets", () 
 });
 
 test("tools declare their file associations, size bounds, lifetime and instance policy", () => {
-  for (const { id, size, fileTypes, lifecycle, instancePolicy } of TOOLS) {
+  for (const { id, category, size, fileTypes, lifecycle, instancePolicy } of TOOLS) {
     assert.ok(Array.isArray(fileTypes));
     assert.ok(0 < size.minWidth && size.minWidth <= size.width && size.width <= size.maxWidth);
     assert.ok(0 < size.minHeight && size.minHeight <= size.height && size.height <= size.maxHeight);
-    assert.match(instancePolicy, /^(single|multiple)$/);
-    const embedded = ["matrix", "plotter"].includes(id);
-    assert.equal(lifecycle.launch, embedded ? "window" : "page");
-    assert.equal(lifecycle.suspend, embedded ? "hide" : "browser");
-    assert.equal(lifecycle.resume, embedded ? "show" : "browser");
-    assert.equal(lifecycle.close, embedded ? "remove" : "browser");
+    assert.equal(instancePolicy, category === "social" ? "single" : "multiple");
+    assert.equal(lifecycle.launch, "window");
+    assert.equal(lifecycle.suspend, "hide");
+    assert.equal(lifecycle.resume, "show");
+    assert.equal(lifecycle.close, "remove");
     assert.match(lifecycle.save, /^(none|export|local|vault)$/);
+    if (id === "journal") assert.equal(lifecycle.save, "vault");
   }
 });
 
@@ -78,5 +162,217 @@ test("static galleries and desktop folders retain direct links without the shell
     for (const tool of tools) {
       assert.ok(links.includes(new URL(tool.href, site).href), `${page} needs ${tool.href}`);
     }
+  }
+});
+
+test("all 13 live tool pages include embedded.js and embedded.css while keeping standalone chrome", () => {
+  for (const tool of TOOLS) {
+    const html = readFileSync(new URL(tool.href, site), "utf8");
+    const embeddedScript = html.indexOf('<script src="../js/embedded.js"></script>');
+    const styleSheet = html.indexOf('<link rel="stylesheet" href="../css/style.css" />');
+    const embeddedCss = html.indexOf('<link rel="stylesheet" href="../css/embedded.css" />');
+    assert.ok(embeddedScript !== -1, `${tool.href}: missing embedded.js`);
+    assert.ok(styleSheet !== -1, `${tool.href}: missing css/style.css`);
+    assert.ok(embeddedCss !== -1, `${tool.href}: missing css/embedded.css`);
+    assert.ok(embeddedScript < styleSheet, `${tool.href}: embedded.js must run before stylesheets`);
+    assert.ok(styleSheet < embeddedCss, `${tool.href}: embedded.css must load after style.css`);
+    assert.match(html, /class="site-header"/, `${tool.href}: missing standalone header`);
+    assert.match(html, /class="site-footer"/, `${tool.href}: missing standalone footer`);
+    assert.match(html, /\.\.\/tools\.html/, `${tool.href}: missing direct link to tools.html`);
+  }
+});
+
+test("Big-O registers CS state hooks, redraws on resume, and cleans up on close", async () => {
+  const boxes = ["1", "log n", "n", "n^2"].map((value) =>
+    makeMockElement("input", { value, checked: value !== "n^2" }),
+  );
+  const tbody = makeMockElement("tbody");
+  const benchBtn = makeMockElement("button");
+  const elements = {
+    "bigo-classes": makeMockElement("fieldset", {
+      querySelectorAll: (sel) => (sel === "input:checked" ? boxes.filter((b) => b.checked) : boxes),
+    }),
+    "bigo-n": makeMockElement("input", { value: "50" }),
+    "bigo-n-out": makeMockElement("output", { value: "50" }),
+    "bigo-log": makeMockElement("input", { checked: true }),
+    "bench-algorithm": makeMockElement("select", { value: "linear" }),
+    "bench-sizes": makeMockElement("input", { value: "1000, 2000" }),
+    "bench-form": makeMockElement("form", { querySelector: () => benchBtn }),
+    "bench-status": makeMockElement("p"),
+    "bench-table": makeMockElement("table", { tBodies: [tbody] }),
+    "bench-fit": makeMockElement("p"),
+    "bench-plot-heading": makeMockElement("h2", { hidden: true }),
+    "bench-plot": makeMockElement("div", { hidden: true, data: [{ x: [1] }] }),
+    "bigo-plot": makeMockElement("div", { data: [{ x: [1] }] }),
+  };
+  const { doc, win } = makeMockEnvironment(elements);
+
+  const prev = {
+    document: globalThis.document,
+    window: globalThis.window,
+    Plotly: globalThis.Plotly,
+    getComputedStyle: globalThis.getComputedStyle,
+  };
+  const reactCalls = [];
+  const resizeCalls = [];
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => "" });
+  globalThis.Plotly = {
+    react: (id, traces) => reactCalls.push({ id, count: traces.length }),
+    Plots: { resize: (el) => resizeCalls.push(el) },
+  };
+
+  try {
+    await import(`../js/bigo.js?test=${Date.now()}`);
+    assert.equal(typeof win.christopiaSuspend, "function");
+    assert.equal(typeof win.christopiaResume, "function");
+    assert.equal(typeof win.christopiaClose, "function");
+    assert.equal(reactCalls.at(-1).id, "bigo-plot");
+
+    await writeCS("bigo", doc, {
+      version: 1,
+      type: "experiment",
+      data: {
+        appId: "bigo",
+        state: {
+          classes: ["n", "n^2"],
+          nMax: 250,
+          logScale: false,
+          benchAlgorithm: "merge",
+          benchSizes: "1000, 10000, 100000",
+          benchmark: {
+            algorithm: "merge",
+            sizes: [1000, 10000, 100000],
+            times: [0.2, 2.5, 31],
+          },
+        },
+      },
+    });
+
+    const snapshot = readCS("bigo", doc);
+    assert.deepEqual(snapshot.data.state.classes, ["n", "n^2"]);
+    assert.equal(snapshot.data.state.nMax, 250);
+    assert.equal(snapshot.data.state.logScale, false);
+    assert.equal(snapshot.data.state.benchmark.algorithm, "merge");
+    assert.equal(tbody.children.length, 3);
+
+    const reactBefore = reactCalls.length;
+    win.christopiaSuspend();
+    win.christopiaResume();
+    assert.ok(reactCalls.length > reactBefore, "resume must redraw Plotly charts");
+    assert.ok(resizeCalls.length >= 1, "resume must resize visible Plotly charts");
+
+    win.christopiaClose();
+    assert.equal(win.listenerCount("pagehide"), 0);
+    assert.throws(() => readCS("bigo", doc), /closed/i);
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
+    globalThis.Plotly = prev.Plotly;
+    globalThis.getComputedStyle = prev.getComputedStyle;
+  }
+});
+
+test("Regex registers CS state hooks, cancels jobs, and terminates workers on close", async () => {
+  const workers = [];
+  class MockWorker {
+    constructor() {
+      this.terminated = false;
+      this.posted = [];
+      workers.push(this);
+    }
+    postMessage(msg) {
+      this.posted.push(msg);
+    }
+    terminate() {
+      this.terminated = true;
+    }
+  }
+
+  const tbody = makeMockElement("tbody");
+  const elements = {
+    "regex-pattern": makeMockElement("input", { value: "\\d+" }),
+    "regex-flags": makeMockElement("input", { value: "g" }),
+    "regex-preset": makeMockElement("select", { value: "" }),
+    "regex-text": makeMockElement("textarea", { value: "a1 b2" }),
+    "regex-replace": makeMockElement("input", { value: "[$&]" }),
+    "regex-error": makeMockElement("p"),
+    "regex-status": makeMockElement("p"),
+    "regex-match-bar": makeMockElement("div", { hidden: true }),
+    "regex-cancel": makeMockElement("button", { hidden: true }),
+    "regex-explain": makeMockElement("ol"),
+    "regex-count": makeMockElement("span"),
+    "regex-highlight": makeMockElement("div"),
+    "regex-matches": makeMockElement("table", { tBodies: [tbody] }),
+    "regex-replaced": makeMockElement("pre"),
+    "regex-copy": makeMockElement("button", { textContent: "Copy as JavaScript" }),
+  };
+  const palette = makeMockElement("div");
+  const { doc, win } = makeMockEnvironment(elements, { ".token-palette": palette });
+
+  const prev = {
+    document: globalThis.document,
+    window: globalThis.window,
+    Worker: globalThis.Worker,
+  };
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.Worker = MockWorker;
+
+  try {
+    await import(`../js/regex.js?test=${Date.now()}`);
+    assert.equal(workers.length, 1);
+    assert.equal(workers[0].posted.length, 1);
+    assert.equal(elements["regex-cancel"].hidden, false);
+
+    // Cancel via button click while worker job is in flight.
+    elements["regex-cancel"].dispatchEvent({ type: "click" });
+    assert.equal(workers[0].terminated, true, "cancelling must terminate busy worker");
+    assert.equal(workers.length, 2, "cancelling spawns a clean replacement worker");
+    assert.match(elements["regex-error"].textContent, /cancel/i);
+    assert.equal(elements["regex-cancel"].hidden, true);
+
+    await writeCS("regex", doc, {
+      version: 1,
+      type: "experiment",
+      data: {
+        appId: "regex",
+        state: {
+          pattern: "[a-z]+",
+          flags: "gi",
+          preset: "",
+          text: "Hello World",
+          replacement: "<$&>",
+        },
+      },
+    });
+    const snapshot = readCS("regex", doc);
+    assert.deepEqual(snapshot.data.state, {
+      pattern: "[a-z]+",
+      flags: "gi",
+      preset: "",
+      text: "Hello World",
+      replacement: "<$&>",
+    });
+    assert.equal(workers[1].posted.at(-1).pattern, "[a-z]+");
+
+    // Suspend stops in-flight worker; resume restarts worker and re-runs interrupted match.
+    win.christopiaSuspend();
+    assert.equal(workers[1].terminated, true);
+    win.christopiaResume();
+    assert.equal(workers.length, 3);
+    assert.equal(workers[2].posted.at(-1).pattern, "[a-z]+");
+
+    // Close terminates all workers without restarting and detaches listeners.
+    win.christopiaClose();
+    assert.equal(workers.every((w) => w.terminated), true);
+    assert.equal(workers.length, 3);
+    assert.equal(win.listenerCount("pagehide"), 0);
+    assert.throws(() => readCS("regex", doc), /closed/i);
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
+    globalThis.Worker = prev.Worker;
   }
 });

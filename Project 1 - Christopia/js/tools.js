@@ -17,7 +17,7 @@
  * @property {{launch:"page"|"window",suspend:string,resume:string,save:"none"|"export"|"local"|"vault",close:string}} lifecycle
  */
 
-function app({ id, category, fileTypes = [], size, launch = "page", save = "none", ...details }) {
+function app({ id, category, fileTypes = [], size, launch = "window", save = "none", ...details }) {
   const preview = `images/${id}.svg`;
   return {
     id,
@@ -54,7 +54,6 @@ export const TOOLS = [
     summary: "Graph y = f(x) in 2D and z = f(x, y) in 3D.",
     category: "math",
     fileTypes: ["function"],
-    launch: "window",
     size: { width: 600, height: 560, minHeight: 456 },
   },
   {
@@ -64,7 +63,6 @@ export const TOOLS = [
     summary: "RREF with row steps, determinant, inverse, eigenvalues.",
     category: "math",
     fileTypes: ["matrix"],
-    launch: "window",
     size: { width: 440, height: 480, minHeight: 420 },
   },
   {
@@ -75,6 +73,7 @@ export const TOOLS = [
     category: "math",
     fileTypes: ["text/plain", "application/x-tex"],
     save: "export",
+    size: { width: 640, height: 540, minHeight: 380 },
   },
   {
     id: "scanner",
@@ -84,6 +83,7 @@ export const TOOLS = [
     category: "math",
     fileTypes: ["image/*"],
     save: "local",
+    size: { width: 600, height: 540, minHeight: 400 },
   },
   {
     id: "sorting",
@@ -91,6 +91,7 @@ export const TOOLS = [
     href: "cs/sorting.html",
     summary: "Watch six sorting algorithms compare and swap, step by step.",
     category: "cs",
+    size: { width: 680, height: 560, minHeight: 400 },
   },
   {
     id: "structures",
@@ -98,6 +99,7 @@ export const TOOLS = [
     href: "cs/data-structures.html",
     summary: "Stacks, queues, linked lists, BSTs, heaps and hash tables, animated.",
     category: "cs",
+    size: { width: 680, height: 560, minHeight: 400 },
   },
   {
     id: "graphs",
@@ -105,6 +107,7 @@ export const TOOLS = [
     href: "cs/graphs.html",
     summary: "BFS, DFS, Dijkstra and A* on a grid you draw.",
     category: "cs",
+    size: { width: 720, height: 580, minHeight: 420 },
   },
   {
     id: "bigo",
@@ -112,6 +115,7 @@ export const TOOLS = [
     href: "cs/big-o.html",
     summary: "Compare growth rates and benchmark real algorithms.",
     category: "cs",
+    size: { width: 700, height: 560, minHeight: 420 },
   },
   {
     id: "regex",
@@ -119,6 +123,7 @@ export const TOOLS = [
     href: "cs/regex.html",
     summary: "Build a regular expression from blocks, see it explained and matched.",
     category: "cs",
+    size: { width: 680, height: 560, minHeight: 400 },
   },
   {
     id: "forum",
@@ -127,6 +132,7 @@ export const TOOLS = [
     summary: "Threads and replies for classes, projects and anything else.",
     category: "social",
     save: "local",
+    size: { width: 720, height: 560, minHeight: 400 },
   },
   {
     id: "events",
@@ -135,6 +141,7 @@ export const TOOLS = [
     summary: "Create events, RSVP, and add them to your calendar.",
     category: "social",
     save: "local",
+    size: { width: 720, height: 560, minHeight: 400 },
   },
   {
     id: "journal",
@@ -143,6 +150,7 @@ export const TOOLS = [
     summary: "Password-locked, encrypted notes with a Notion-style editor.",
     category: "social",
     save: "vault",
+    size: { width: 820, height: 580, minHeight: 420 },
   },
   {
     id: "friends",
@@ -151,6 +159,7 @@ export const TOOLS = [
     summary: "Friends' buttons, neighbor sites and a guestbook.",
     category: "social",
     save: "local",
+    size: { width: 680, height: 560, minHeight: 400 },
   },
 ].map(app);
 

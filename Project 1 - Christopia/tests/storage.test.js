@@ -132,10 +132,74 @@ test("conflict detection catches empty-start races, direct localStorage writes, 
 test("blocked storage surfaces storage errors rather than false conflicts, and saveRecord requires revision", async () => {
   blockedRead = true;
   const rec = await loadRecord("forum", []);
-  assert.deepEqual(rec, { data: [], revision: null, exists: false });
+  assert.deepEqual(rec, { data: [], revision: null, exists: false, status: "blocked" });
   assert.equal(await getRevision("forum"), null);
   await assert.rejects(() => saveRecord("forum", [], rec.revision), /SecurityError/);
 
   blockedRead = false;
   await assert.rejects(() => saveRecord("forum", []), TypeError);
+});
+
+test("loadRecord distinguishes missing, ok, corrupt JSON, invalid shapes/null, and blocked storage", async () => {
+  const missing = await loadRecord("forum", []);
+  assert.equal(missing.status, "missing");
+  assert.equal(missing.exists, false);
+  assert.deepEqual(missing.data, []);
+  assert.equal(missing.revision, "0:none");
+
+  store.set("christopia:forum", "{not json");
+  const corrupt = await loadRecord("forum", []);
+  assert.equal(corrupt.status, "corrupt");
+  assert.equal(corrupt.exists, true);
+  assert.equal(corrupt.revision, null);
+  assert.deepEqual(corrupt.data, []);
+
+  store.set("christopia:forum", "");
+  assert.equal((await loadRecord("forum", [])).status, "corrupt");
+
+  store.set("christopia:journal-vault", "null");
+  const nullRecord = await loadRecord("journal-vault", null);
+  assert.equal(nullRecord.status, "invalid");
+  assert.equal(nullRecord.exists, true);
+  assert.equal(nullRecord.revision, null);
+  assert.equal(nullRecord.data, null);
+
+  store.set("christopia:forum", JSON.stringify({ wrong: "object" }));
+  const wrongShape = await loadRecord("forum", []);
+  assert.equal(wrongShape.status, "invalid");
+  assert.equal(wrongShape.exists, true);
+  assert.equal(wrongShape.revision, null);
+
+  store.set("christopia:forum-votes", JSON.stringify([1, 2]));
+  const wrongObjShape = await loadRecord("forum-votes", {});
+  assert.equal(wrongObjShape.status, "invalid");
+  assert.equal(wrongObjShape.exists, true);
+  assert.equal(wrongObjShape.revision, null);
+
+  store.set("christopia:forum", JSON.stringify([{ bad: true }]));
+  const customInvalid = await loadRecord("forum", [], {
+    validate: (items) => Array.isArray(items) && items.every((x) => typeof x?.title === "string"),
+  });
+  assert.equal(customInvalid.status, "invalid");
+  assert.equal(customInvalid.exists, true);
+  assert.equal(customInvalid.revision, null);
+
+  // saveRecord with revision from corrupt/invalid record must reject and preserve raw value.
+  await assert.rejects(() => saveRecord("forum", [], customInvalid.revision), isConflictError);
+  assert.equal(store.get("christopia:forum"), JSON.stringify([{ bad: true }]));
+
+  store.set("christopia:forum", JSON.stringify([{ title: "Valid" }]));
+  const valid = await loadRecord("forum", [], {
+    validate: (items) => Array.isArray(items) && items.every((x) => typeof x?.title === "string"),
+  });
+  assert.equal(valid.status, "ok");
+  assert.equal(valid.exists, true);
+  assert.ok(typeof valid.revision === "string" && valid.revision.length > 0);
+  assert.deepEqual(valid.data, [{ title: "Valid" }]);
+
+  blockedRead = true;
+  const blocked = await loadRecord("forum", []);
+  assert.equal(blocked.status, "blocked");
+  assert.equal(blocked.exists, false);
+  assert.equal(blocked.revision, null);
 });

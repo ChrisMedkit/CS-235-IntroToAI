@@ -48,12 +48,88 @@ let currentId = null;
 let trashMode = false;
 const expanded = new Set(); // page ids whose children show in the sidebar
 let lastActivity = Date.now();
-let lockEpoch = 0; // incremented on lock/suspend so an in-flight unlock/setup cannot open afterward
+let lockEpoch = 0; // incremented on lock/suspend/pagehide so an in-flight unlock/setup cannot open afterward
 let autoLockTimer = null;
 let listeners = null;
+let conflictCopyId = null;
+let syncedPageSnapshots = new Map();
+let pendingPagehideLock = false;
 
 const current = () => pages.find((p) => p.id === currentId);
 const newBlock = (type = "text", text = "") => ({ id: crypto.randomUUID(), type, text });
+
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isValidBase64(text) {
+  if (typeof text !== "string" || !text.length) return false;
+  try {
+    atob(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isEncryptedBlob(blob) {
+  return isPlainObject(blob) && isValidBase64(blob.iv) && isValidBase64(blob.data);
+}
+
+function isValidVault(v) {
+  return (
+    isPlainObject(v) &&
+    isValidBase64(v.salt) &&
+    (v.iterations === undefined || (Number.isSafeInteger(v.iterations) && v.iterations >= 1)) &&
+    isEncryptedBlob(v.check) &&
+    isEncryptedBlob(v.pages)
+  );
+}
+
+function isValidConflictEntry(entry) {
+  return (
+    isPlainObject(entry) &&
+    typeof entry.id === "string" &&
+    entry.id.length > 0 &&
+    isValidBase64(entry.salt) &&
+    (entry.iterations === undefined ||
+      (Number.isSafeInteger(entry.iterations) && entry.iterations >= 1)) &&
+    isEncryptedBlob(entry.payload)
+  );
+}
+
+function isValidConflictStore(entries) {
+  return Array.isArray(entries) && entries.every(isValidConflictEntry);
+}
+
+function pageContentSignature(page) {
+  return JSON.stringify({
+    icon: page?.icon ?? "📄",
+    title: page?.title ?? "",
+    blocks: Array.isArray(page?.blocks) ? page.blocks : [],
+    favorite: Boolean(page?.favorite),
+    trashed: Boolean(page?.trashed),
+  });
+}
+
+function snapshotPageMap(list) {
+  return new Map(
+    list
+      .filter((p) => p && typeof p.id === "string")
+      .map((p) => [p.id, pageContentSignature(p)]),
+  );
+}
+
+function changedPageIds(list) {
+  const ids = [];
+  for (const p of list) {
+    if (!p || typeof p.id !== "string") continue;
+    if (syncedPageSnapshots.get(p.id) !== pageContentSignature(p)) ids.push(p.id);
+  }
+  return ids;
+}
 
 /* ---------------- Lock, unlock, save ---------------- */
 
@@ -80,20 +156,7 @@ function clearLockInputs() {
   }
 }
 
-function clearDecryptedState() {
-  stopTimers();
-  key = null;
-  vault = null;
-  vaultRevision = null;
-  pages = [];
-  currentId = null;
-  trashMode = false;
-  dirty = false;
-  lastSaveError = null;
-  expanded.clear();
-  slashRow = null;
-  saving = Promise.resolve();
-  savingInFlight = false;
+function clearDecryptedDom({ showLock = false, hadVault = !!vault } = {}) {
   for (const id of ["blocks", "page-tree", "favorite-list", "breadcrumb"]) {
     $(id)?.replaceChildren();
   }
@@ -118,18 +181,79 @@ function clearDecryptedState() {
   } catch {
     /* ignore selection clearing failures */
   }
+  if (showLock) {
+    if ($("setup-form")) $("setup-form").hidden = hadVault;
+    if ($("unlock-form")) $("unlock-form").hidden = !hadVault;
+    if ($("journal-app")) $("journal-app").hidden = true;
+    if ($("journal-lock")) $("journal-lock").hidden = false;
+  }
 }
 
-/** Show #setup-form if there is no vault yet, else #unlock-form. */
-async function showLockScreen({ focus = true } = {}) {
-  const { data: existing, revision, exists } = await loadRecord("journal-vault", null);
-  const hasVault = !!(exists && existing);
-  setupRevision = hasVault ? null : revision;
-  $("setup-form").hidden = hasVault;
-  $("unlock-form").hidden = !hasVault;
+function clearDecryptedState({ showLock = false } = {}) {
+  const hadVault = !!vault;
+  stopTimers();
+  key = null;
+  vault = null;
+  vaultRevision = null;
+  pages = [];
+  currentId = null;
+  trashMode = false;
+  dirty = false;
+  lastSaveError = null;
+  conflictCopyId = null;
+  syncedPageSnapshots.clear();
+  pendingPagehideLock = false;
+  expanded.clear();
+  slashRow = null;
+  saving = Promise.resolve();
+  pendingSaves = 0;
+  savingInFlight = false;
+  clearDecryptedDom({ showLock, hadVault });
+}
+
+/** Show #setup-form only when no vault exists; never offer setup over a damaged or blocked journal. */
+async function showLockScreen({ focus = true, preserveError = false } = {}) {
+  const [vaultRec, conflictRec] = await Promise.all([
+    loadRecord("journal-vault", null, { validate: isValidVault }),
+    loadRecord("journal-conflict", [], { validate: isValidConflictStore }),
+  ]);
+  if (key) return;
+  const status = vaultRec.status;
+  setupRevision = status === "missing" ? vaultRec.revision : null;
+  const canSetup = status === "missing";
+  const canUnlock = status === "ok";
+  $("setup-form").hidden = !canSetup;
+  $("unlock-form").hidden = !canUnlock;
   $("journal-app").hidden = true;
   $("journal-lock").hidden = false;
-  if (focus) $(hasVault ? "unlock-password" : "setup-password").focus();
+
+  if (!preserveError) {
+    if (status === "corrupt" || status === "invalid") {
+      $("lock-error").textContent =
+        "The saved journal data is damaged and can't be read. Setup is disabled so your existing data isn't overwritten.";
+    } else if (status === "blocked") {
+      $("lock-error").textContent =
+        "Browser storage is blocked (private mode?), so a journal can't be loaded or saved here.";
+    } else if (status === "ok" && conflictRec.status === "ok" && conflictRec.data.length > 0) {
+      $("lock-error").textContent =
+        "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
+    } else if (
+      status === "ok" &&
+      (conflictRec.status === "corrupt" || conflictRec.status === "invalid")
+    ) {
+      $("lock-error").textContent =
+        "A local conflict recovery copy is damaged and was preserved. Unlock to open your journal.";
+    } else if (status === "missing" && conflictRec.status === "ok" && conflictRec.data.length > 0) {
+      $("lock-error").textContent =
+        "Existing journal metadata is missing, but an encrypted recovery copy exists in this browser.";
+    } else {
+      $("lock-error").textContent = "";
+    }
+  }
+
+  if (focus && (canSetup || canUnlock)) {
+    $(canUnlock ? "unlock-password" : "setup-password").focus();
+  }
 }
 
 /** Run a slow key derivation with the form's button disabled and a message. */
@@ -151,12 +275,14 @@ async function setup(password, confirm) {
     return void ($("lock-error").textContent = "The two passwords don't match.");
   const myEpoch = lockEpoch;
   await busy($("setup-form"), "Creating your journal…", async () => {
-    const existing = await loadRecord("journal-vault", null);
-    if (existing.exists && existing.data) {
+    const existing = await loadRecord("journal-vault", null, { validate: isValidVault });
+    if (existing.status !== "missing") {
       clearLockInputs();
-      await showLockScreen();
-      $("lock-error").textContent =
-        "A journal already exists (created in another tab or window). Unlock it instead.";
+      await showLockScreen({ preserveError: existing.status === "ok" });
+      if (existing.status === "ok") {
+        $("lock-error").textContent =
+          "A journal already exists (created in another tab or window). Unlock it instead.";
+      }
       return;
     }
     const expectedRev = setupRevision ?? existing.revision;
@@ -186,7 +312,7 @@ async function setup(password, confirm) {
       pages = [];
       if (isConflictError(err)) {
         clearLockInputs();
-        await showLockScreen();
+        await showLockScreen({ preserveError: true });
         $("lock-error").textContent =
           "A journal was already created in another tab or window. Unlock it instead.";
         return;
@@ -208,13 +334,81 @@ async function setup(password, confirm) {
   });
 }
 
-/** Derive the key, decrypt `check` (catch -> "Wrong password"), decrypt pages, open the app. */
+function mergeConflictDraft(targetPages, draftPages, changedIds) {
+  if (!Array.isArray(draftPages)) return [];
+  const existingById = new Map(
+    targetPages.filter((p) => p && typeof p.id === "string").map((p) => [p.id, p]),
+  );
+  const changedSet = Array.isArray(changedIds) ? new Set(changedIds) : null;
+  const candidates = draftPages.filter(
+    (p) => isPlainObject(p) && typeof p.id === "string" && (!changedSet || changedSet.has(p.id)),
+  );
+  const added = [];
+  const idRemap = new Map();
+  let nextOrder = Math.max(0, ...targetPages.map((p) => (Number.isFinite(p?.order) ? p.order : 0)));
+
+  for (const rp of candidates) {
+    const existing = existingById.get(rp.id);
+    if (existing && pageContentSignature(existing) === pageContentSignature(rp)) continue;
+    const newId = crypto.randomUUID();
+    idRemap.set(rp.id, newId);
+    nextOrder += 1;
+    const baseTitle = typeof rp.title === "string" ? rp.title : "";
+    const title = existing
+      ? `${baseTitle || "Untitled"} (Recovered draft)`
+      : baseTitle;
+    const copy = {
+      ...structuredClone(rp),
+      id: newId,
+      parentId: existing ? existing.parentId : (rp.parentId ?? null),
+      order: nextOrder,
+      icon: typeof rp.icon === "string" ? rp.icon : "📄",
+      title,
+      blocks: Array.isArray(rp.blocks) && rp.blocks.length ? structuredClone(rp.blocks) : [newBlock()],
+      favorite: Boolean(rp.favorite),
+      trashed: existing ? Boolean(rp.trashed) : false,
+    };
+    added.push(copy);
+  }
+
+  const knownIds = new Set([...existingById.keys(), ...added.map((p) => p.id)]);
+  for (const copy of added) {
+    if (copy.parentId && idRemap.has(copy.parentId)) {
+      copy.parentId = idRemap.get(copy.parentId);
+    } else if (copy.parentId && !knownIds.has(copy.parentId)) {
+      copy.parentId = null;
+    }
+    targetPages.push(copy);
+  }
+  return added;
+}
+
+async function removeConflictEntries(consumedIds) {
+  if (!consumedIds.length) return;
+  const dropSet = new Set(consumedIds);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const rec = await loadRecord("journal-conflict", [], { validate: isValidConflictStore });
+    if (rec.status !== "ok") return;
+    const remaining = rec.data.filter((entry) => !dropSet.has(entry.id));
+    if (remaining.length === rec.data.length) return;
+    try {
+      await saveRecord("journal-conflict", remaining, rec.revision);
+      return;
+    } catch (err) {
+      if (!isConflictError(err) || attempt === 3) return;
+    }
+  }
+}
+
+/** Derive the key, decrypt `check` (catch -> "Wrong password"), decrypt pages + any encrypted conflict drafts, open the app. */
 async function unlock(password) {
   clearLockInputs(); // don't leave it in the DOM either way
   const myEpoch = lockEpoch;
   await busy($("unlock-form"), "Unlocking…", async () => {
-    const { data: stored, revision, exists } = await loadRecord("journal-vault", null);
-    if (!exists || !stored) return showLockScreen();
+    const { data: stored, revision, status } = await loadRecord("journal-vault", null, {
+      validate: isValidVault,
+    });
+    if (status !== "ok") return showLockScreen();
     let k;
     try {
       k = await deriveKey(
@@ -240,7 +434,8 @@ async function unlock(password) {
     let decryptedPages;
     try {
       const decrypted = await decryptJSON(k, stored.pages);
-      decryptedPages = Array.isArray(decrypted) ? decrypted : [];
+      if (!Array.isArray(decrypted)) throw new Error("Invalid pages");
+      decryptedPages = decrypted;
     } catch {
       $("lock-error").textContent =
         "Your password is right, but the saved pages are damaged and can't be read.";
@@ -251,8 +446,163 @@ async function unlock(password) {
       $("lock-error").textContent = "";
       return;
     }
+
+    let activeVault = stored;
+    let activeRevision = revision;
+    const conflictRec = await loadRecord("journal-conflict", [], {
+      validate: isValidConflictStore,
+    });
+    if (myEpoch !== lockEpoch) {
+      decryptedPages = null;
+      $("lock-error").textContent = "";
+      return;
+    }
+
+    const decryptedDrafts = [];
+    const redundantIds = [];
+    let undecryptableCount = 0;
+
+    if (conflictRec.status === "ok" && conflictRec.data.length > 0) {
+      for (const entry of conflictRec.data) {
+        try {
+          const sameParams =
+            entry.salt === stored.salt &&
+            (entry.iterations ?? PBKDF2_ITERATIONS) === (stored.iterations ?? PBKDF2_ITERATIONS);
+          const entryKey = sameParams
+            ? k
+            : await deriveKey(
+                password,
+                fromBase64(entry.salt),
+                entry.iterations ?? PBKDF2_ITERATIONS,
+              );
+          if (myEpoch !== lockEpoch) {
+            decryptedPages = null;
+            $("lock-error").textContent = "";
+            return;
+          }
+          const payload = await decryptJSON(entryKey, entry.payload);
+          if (isPlainObject(payload) && Array.isArray(payload.pages)) {
+            decryptedDrafts.push({ id: entry.id, payload });
+          } else {
+            undecryptableCount += 1;
+          }
+        } catch {
+          undecryptableCount += 1;
+        }
+      }
+    }
+    if (myEpoch !== lockEpoch) {
+      decryptedPages = null;
+      $("lock-error").textContent = "";
+      return;
+    }
+
+    let recoveredPages = [];
+    const consumedIds = [];
+    if (decryptedDrafts.length > 0) {
+      const merged = structuredClone(decryptedPages);
+      for (const draft of decryptedDrafts) {
+        const added = mergeConflictDraft(merged, draft.payload.pages, draft.payload.changedIds);
+        if (added.length > 0) {
+          recoveredPages.push(...added);
+          consumedIds.push(draft.id);
+        } else {
+          redundantIds.push(draft.id);
+        }
+      }
+
+      if (recoveredPages.length > 0) {
+        let savedMerged = false;
+        let workingPages = merged;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try {
+            const encrypted = { ...activeVault, pages: await encryptJSON(k, workingPages) };
+            const saved = await saveRecord("journal-vault", encrypted, activeRevision);
+            activeVault = encrypted;
+            activeRevision = saved.revision;
+            decryptedPages = workingPages;
+            savedMerged = true;
+            break;
+          } catch (err) {
+            if (!isConflictError(err) || attempt === 3) break;
+            const reloaded = await loadRecord("journal-vault", null, { validate: isValidVault });
+            if (reloaded.status !== "ok") break;
+            try {
+              const latestKey =
+                reloaded.data.salt === stored.salt &&
+                (reloaded.data.iterations ?? PBKDF2_ITERATIONS) ===
+                  (stored.iterations ?? PBKDF2_ITERATIONS)
+                  ? k
+                  : await deriveKey(
+                      password,
+                      fromBase64(reloaded.data.salt),
+                      reloaded.data.iterations ?? PBKDF2_ITERATIONS,
+                    );
+              const latestPages = await decryptJSON(latestKey, reloaded.data.pages);
+              if (!Array.isArray(latestPages)) break;
+              k = latestKey;
+              activeVault = reloaded.data;
+              activeRevision = reloaded.revision;
+              workingPages = structuredClone(latestPages);
+              recoveredPages = [];
+              for (const draft of decryptedDrafts) {
+                recoveredPages.push(
+                  ...mergeConflictDraft(
+                    workingPages,
+                    draft.payload.pages,
+                    draft.payload.changedIds,
+                  ),
+                );
+              }
+            } catch {
+              break;
+            }
+          }
+        }
+
+        if (savedMerged) {
+          await removeConflictEntries([...consumedIds, ...redundantIds]);
+        } else {
+          // Keep journal-conflict intact so nothing is discarded; keep merged edits dirty in memory.
+          decryptedPages = workingPages;
+          if (myEpoch !== lockEpoch) {
+            decryptedPages = null;
+            $("lock-error").textContent = "";
+            return;
+          }
+          pages = decryptedPages;
+          openApp(k, activeVault, activeRevision);
+          dirty = true;
+          lastSaveError = "storage";
+          if (recoveredPages[0]) openPage(recoveredPages[0].id);
+          setSaveStatus("Recovered draft locally, but not saved (storage full or blocked)");
+          return;
+        }
+      } else if (redundantIds.length > 0) {
+        await removeConflictEntries(redundantIds);
+      }
+    }
+
+    if (myEpoch !== lockEpoch) {
+      decryptedPages = null;
+      $("lock-error").textContent = "";
+      return;
+    }
+
     pages = decryptedPages;
-    openApp(k, stored, revision);
+    openApp(k, activeVault, activeRevision);
+    if (recoveredPages.length > 0) {
+      openPage(recoveredPages[0].id);
+      setSaveStatus(
+        undecryptableCount > 0
+          ? "Recovered conflicting draft (another local copy could not be unlocked)"
+          : "Recovered conflicting draft",
+      );
+    } else if (conflictRec.status === "corrupt" || conflictRec.status === "invalid") {
+      setSaveStatus("Saved (local conflict recovery copy is damaged)");
+    } else if (undecryptableCount > 0) {
+      setSaveStatus("Saved (a local conflict copy needed a different password)");
+    }
   });
 }
 
@@ -260,6 +610,9 @@ function openApp(k, v, revision) {
   key = k;
   vault = v;
   vaultRevision = revision;
+  conflictCopyId = null;
+  syncedPageSnapshots = snapshotPageMap(pages);
+  pendingPagehideLock = false;
   dirty = false;
   lastSaveError = null;
   trashMode = false;
@@ -273,15 +626,29 @@ function openApp(k, v, revision) {
   openPage(first.id);
 }
 
+function reopenAfterFailedLock() {
+  if (!key) return;
+  $("lock-error").textContent = "";
+  $("journal-lock").hidden = true;
+  $("journal-app").hidden = false;
+  const target =
+    pages.find((p) => p.id === currentId) ??
+    pages.find((p) => !p.trashed) ??
+    pages[0] ??
+    addPage(null);
+  openPage(target.id);
+}
+
 let saveTimer = null;
 let saving = Promise.resolve();
+let pendingSaves = 0;
 let savingInFlight = false;
 let locking = null;
 let dirty = false;
 let lastSaveError = null;
 
 /** Drop key + pages from memory, clear the editor DOM, show the lock screen. Returns true if locked. */
-async function lock() {
+async function lock({ focus = true } = {}) {
   if (locking) return locking;
   locking = (async () => {
     lockEpoch++;
@@ -301,12 +668,14 @@ async function lock() {
       setSaveStatus(
         lastSaveError === "conflict"
           ? "Not saved (journal updated in another tab or window), so not locked: your draft is kept open."
-          : "Not saved, so not locked: free up browser storage, then lock again",
+          : lastSaveError === "conflict-damaged"
+            ? "Not saved (local conflict recovery store is damaged), so not locked: your draft is kept open."
+            : "Not saved, so not locked: free up browser storage, then lock again",
       );
       return false;
     }
     clearDecryptedState();
-    await showLockScreen();
+    await showLockScreen({ focus });
     return true;
   })();
   try {
@@ -350,37 +719,125 @@ function flush() {
   if (!dirty || !key) return saving;
   dirty = false;
   lastSaveError = null;
-  const [k, v, snapshot] = [key, vault, structuredClone(pages)];
-  saving = saving.then(() => persist(k, v, snapshot));
+  pendingSaves += 1;
+  savingInFlight = true;
+  const [k, v, snapshot, changedIds] = [
+    key,
+    vault,
+    structuredClone(pages),
+    changedPageIds(pages),
+  ];
+  saving = saving.catch(() => {}).then(() => persist(k, v, snapshot, changedIds));
   return saving;
 }
 
-/** Encrypt and save; #save-status "Saved" / error message. */
-async function persist(k, v, snapshot) {
+async function saveConflictDraft(k, v, snapshot, changedIds) {
+  const payload = await encryptJSON(k, {
+    savedAt: Date.now(),
+    pages: snapshot,
+    changedIds,
+  });
   if (key !== k) return;
-  savingInFlight = true;
+  const entryId = conflictCopyId ?? crypto.randomUUID();
+  const entry = {
+    id: entryId,
+    salt: v.salt,
+    iterations: v.iterations ?? PBKDF2_ITERATIONS,
+    payload,
+  };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const existing = await loadRecord("journal-conflict", [], { validate: isValidConflictStore });
+    if (existing.status === "corrupt" || existing.status === "invalid") {
+      const err = new Error("Conflict recovery store is damaged.");
+      err.code = "CONFLICT_STORE_DAMAGED";
+      throw err;
+    }
+    if (existing.status === "blocked") {
+      throw new Error("Storage blocked");
+    }
+    const base = existing.status === "ok" ? existing.data : [];
+    const next = [...base.filter((item) => item.id !== entryId), entry];
+    try {
+      await saveRecord("journal-conflict", next, existing.revision);
+      if (key === k) conflictCopyId = entryId;
+      return;
+    } catch (err) {
+      if (!isConflictError(err) || attempt === 3) throw err;
+    }
+  }
+}
+
+/** Encrypt and save; #save-status "Saved" / recovery / error message. */
+async function persist(k, v, snapshot, changedIds) {
   try {
+    if (key !== k) return;
+    if (conflictCopyId) {
+      await saveConflictDraft(k, v, snapshot, changedIds);
+      if (key === k) {
+        lastSaveError = null;
+        if (!dirty) {
+          setSaveStatus(
+            "Updated in another tab; draft saved to encrypted recovery copy. Lock and unlock to recover.",
+          );
+        }
+      }
+      return;
+    }
+
     const encrypted = { ...v, pages: await encryptJSON(k, snapshot) };
     if (key !== k) return;
     const { revision } = await saveRecord("journal-vault", encrypted, vaultRevision);
     if (key === k) {
       vaultRevision = revision;
+      syncedPageSnapshots = snapshotPageMap(snapshot);
       lastSaveError = null;
       if (!dirty) setSaveStatus("Saved");
     }
   } catch (err) {
-    if (key === k) {
-      dirty = true; // try again on the next edit
-      if (isConflictError(err)) {
-        lastSaveError = "conflict";
-        setSaveStatus("Not saved (journal updated in another tab or window)");
-      } else {
-        lastSaveError = "storage";
-        setSaveStatus("Not saved (storage full or blocked)");
+    if (key !== k) return;
+    if (isConflictError(err)) {
+      try {
+        await saveConflictDraft(k, v, snapshot, changedIds);
+        if (key === k) {
+          lastSaveError = null;
+          if (!dirty) {
+            setSaveStatus(
+              "Updated in another tab; draft saved to encrypted recovery copy. Lock and unlock to recover.",
+            );
+          }
+        }
+      } catch (recoveryErr) {
+        if (key === k) {
+          dirty = true;
+          if (recoveryErr?.code === "CONFLICT_STORE_DAMAGED") {
+            lastSaveError = "conflict-damaged";
+            setSaveStatus("Not saved (updated in another tab; recovery copy is damaged)");
+          } else {
+            lastSaveError = "conflict";
+            setSaveStatus("Not saved (journal updated in another tab or window)");
+          }
+        }
       }
+    } else if (err?.code === "CONFLICT_STORE_DAMAGED") {
+      dirty = true;
+      lastSaveError = "conflict-damaged";
+      setSaveStatus("Not saved (local conflict recovery copy is damaged)");
+    } else {
+      dirty = true; // try again on the next edit
+      lastSaveError = "storage";
+      setSaveStatus("Not saved (storage full or blocked)");
     }
   } finally {
-    savingInFlight = false;
+    pendingSaves = Math.max(0, pendingSaves - 1);
+    savingInFlight = pendingSaves > 0;
+    if (pendingPagehideLock && !dirty && !savingInFlight && !locking && key === k) {
+      const hasCopy = conflictCopyId !== null;
+      clearDecryptedState({ showLock: true });
+      if (hasCopy && $("lock-error")) {
+        $("lock-error").textContent =
+          "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
+      }
+    }
   }
 }
 
@@ -1000,7 +1457,7 @@ function init() {
     },
     { signal },
   );
-  $("lock-now").addEventListener("click", lock, { signal });
+  $("lock-now").addEventListener("click", () => lock(), { signal });
 
   const blocks = $("blocks");
   blocks.addEventListener("keydown", onBlockKeydown, { signal });
@@ -1201,7 +1658,7 @@ function init() {
   win.addEventListener?.(
     "beforeunload",
     (e) => {
-      if (dirty) e.preventDefault(); // the encrypted save is async: ask before leaving mid-save
+      if (dirty || savingInFlight) e.preventDefault(); // the encrypted save is async: ask before leaving mid-save
     },
     { signal },
   );
@@ -1209,16 +1666,14 @@ function init() {
     "pagehide",
     (e) => {
       stopTimers();
+      lockEpoch++;
       if (key) {
         if ($("blocks")?.children.length) syncFromDom();
         if (!dirty && !savingInFlight) {
-          const hadVault = !!vault;
-          clearDecryptedState();
-          $("setup-form").hidden = hadVault;
-          $("unlock-form").hidden = !hadVault;
-          $("journal-app").hidden = true;
-          $("journal-lock").hidden = false;
+          clearDecryptedState({ showLock: true });
         } else {
+          pendingPagehideLock = true;
+          clearDecryptedDom({ showLock: true, hadVault: true });
           flush();
         }
       } else {
@@ -1232,8 +1687,12 @@ function init() {
     "pageshow",
     async (e) => {
       if (!e.persisted) return;
-      const locked = await lock();
-      if (locked && $("journal-lock").hidden === false) {
+      pendingPagehideLock = false;
+      if (key) {
+        const locked = await lock({ focus: false });
+        if (!locked && key) reopenAfterFailedLock();
+      } else {
+        clearLockInputs();
         await showLockScreen({ focus: false });
       }
     },

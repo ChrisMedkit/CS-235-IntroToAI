@@ -4,6 +4,9 @@ import { el, toolLink } from "./dom.js";
 import { TOOLS, PLANNED_SERVICES, toolsFor } from "./tools.js";
 import { STICKERS } from "./stickers.js";
 
+// Load optional offline support if available without letting a missing module break the site.
+import("./offline.js").catch(() => {});
+
 const root = () => document.body.dataset.root ?? ""; // "" at the site root, "../" in section folders
 
 /**

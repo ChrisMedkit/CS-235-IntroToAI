@@ -69,35 +69,74 @@ export async function getRevision(name) {
   }
 }
 
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function hasDefaultValidShape(parsed, fallback) {
+  if (parsed === null) return false;
+  if (Array.isArray(fallback)) return Array.isArray(parsed);
+  if (isPlainObject(fallback)) return isPlainObject(parsed);
+  if (typeof fallback === "string") return typeof parsed === "string";
+  if (typeof fallback === "number") return typeof parsed === "number" && Number.isFinite(parsed);
+  if (typeof fallback === "boolean") return typeof parsed === "boolean";
+  return true;
+}
+
 /**
- * Load a collection along with its current revision token for conflict detection.
+ * Load a collection along with its current revision token and storage health status.
+ * Status is "ok", "missing", "corrupt" (bad JSON), "invalid" (null or wrong shape), or "blocked".
+ * Corrupt/invalid records return revision: null with exists: true so callers cannot silently overwrite them.
  * @template T
  * @param {string} name
- * @param {T} fallback  returned when nothing is saved, storage is blocked, or JSON is corrupt
- * @returns {Promise<{data: T, revision: string|null, exists: boolean}>}
+ * @param {T} fallback  returned when nothing is saved, storage is blocked, or data is damaged
+ * @param {{validate?: (value: unknown) => boolean}} [options]
+ * @returns {Promise<{data: T, revision: string|null, exists: boolean, status: "ok"|"missing"|"corrupt"|"invalid"|"blocked"}>}
  */
-export async function loadRecord(name, fallback) {
+export async function loadRecord(name, fallback, options = {}) {
+  let state;
   try {
-    const { raw, revision, exists } = readState(name);
-    if (raw === null) return { data: fallback, revision, exists: false };
-    try {
-      return { data: JSON.parse(raw), revision, exists: true };
-    } catch {
-      return { data: fallback, revision, exists: true };
-    }
+    state = readState(name);
   } catch {
-    return { data: fallback, revision: null, exists: false };
+    return { data: fallback, revision: null, exists: false, status: "blocked" };
   }
+  const { raw, revision } = state;
+  if (raw === null) {
+    return { data: fallback, revision, exists: false, status: "missing" };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { data: fallback, revision: null, exists: true, status: "corrupt" };
+  }
+  let valid = parsed !== null;
+  if (valid && typeof options?.validate === "function") {
+    try {
+      valid = Boolean(options.validate(parsed));
+    } catch {
+      valid = false;
+    }
+  } else if (valid) {
+    valid = hasDefaultValidShape(parsed, fallback);
+  }
+  if (!valid) {
+    return { data: fallback, revision: null, exists: true, status: "invalid" };
+  }
+  return { data: parsed, revision, exists: true, status: "ok" };
 }
 
 /**
  * Load a collection (e.g. "forum", "events", "journal-vault").
  * @param {string} name
- * @param {unknown} fallback  returned when nothing is saved, storage is blocked, or JSON is corrupt
+ * @param {unknown} fallback  returned when nothing is saved, storage is blocked, or data is damaged
+ * @param {{validate?: (value: unknown) => boolean}} [options]
  * @returns {Promise<any>}
  */
-export async function load(name, fallback) {
-  const { data } = await loadRecord(name, fallback);
+export async function load(name, fallback, options = {}) {
+  const { data } = await loadRecord(name, fallback, options);
   return data;
 }
 

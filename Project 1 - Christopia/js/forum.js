@@ -5,7 +5,6 @@ import {
   StorageConflictError,
   getRevision,
   isConflictError,
-  load,
   loadRecord,
   save,
   saveRecord,
@@ -20,32 +19,60 @@ const CATEGORIES = {
   homework: "Homework help",
   offtopic: "Off-topic",
 };
+const FORUM_DAMAGED_MSG =
+  "Not saved: existing forum data in this browser is damaged and was preserved instead of being overwritten.";
+const VOTES_DAMAGED_MSG =
+  "Vote not saved: existing vote data in this browser is damaged and was preserved instead of being overwritten.";
 
 let threads = [];
 let forumRevision = null;
+let forumDamaged = false;
 let votes = {}; // threadId -> +1 / -1 (this browser's vote)
 let votesRevision = null;
+let votesDamaged = false;
 let openId = null;
 let busy = false;
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const isDamagedStatus = (status) => status === "corrupt" || status === "invalid";
+const isPlainObj = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-const sanitizeThreads = (saved) =>
-  Array.isArray(saved)
-    ? saved.filter((t) => t && typeof t.title === "string" && Array.isArray(t.replies))
-    : [];
+const isValidReply = (r) =>
+  isPlainObj(r) &&
+  typeof r.body === "string" &&
+  typeof r.author === "string" &&
+  typeof r.createdAt === "number" &&
+  Number.isFinite(r.createdAt);
 
-const sanitizeVotes = (saved) =>
-  saved && typeof saved === "object" && !Array.isArray(saved) ? { ...saved } : {};
+const isValidThread = (t) =>
+  isPlainObj(t) &&
+  typeof t.id === "string" &&
+  typeof t.title === "string" &&
+  typeof t.body === "string" &&
+  typeof t.author === "string" &&
+  (t.category === undefined || typeof t.category === "string") &&
+  typeof t.createdAt === "number" &&
+  Number.isFinite(t.createdAt) &&
+  typeof t.score === "number" &&
+  Number.isFinite(t.score) &&
+  Array.isArray(t.replies) &&
+  t.replies.every(isValidReply);
+
+const isValidThreadList = (saved) => Array.isArray(saved) && saved.every(isValidThread);
+
+const isValidVotes = (saved) =>
+  isPlainObj(saved) && Object.values(saved).every((v) => v === 1 || v === -1 || v === 0);
 
 async function reloadForumState() {
   const [savedForum, savedVotes] = await Promise.all([
-    loadRecord("forum", []),
-    loadRecord("forum-votes", {}),
+    loadRecord("forum", [], { validate: isValidThreadList }),
+    loadRecord("forum-votes", {}, { validate: isValidVotes }),
   ]);
-  threads = sanitizeThreads(savedForum.data);
+  forumDamaged = isDamagedStatus(savedForum.status);
+  votesDamaged = isDamagedStatus(savedVotes.status);
+  threads = savedForum.status === "ok" ? savedForum.data : [];
   forumRevision = savedForum.revision;
-  votes = sanitizeVotes(savedVotes.data);
+  votes = savedVotes.status === "ok" ? { ...savedVotes.data } : {};
   votesRevision = savedVotes.revision;
   renderThreads();
   if (openId && threads.some((t) => t.id === openId)) {
@@ -97,7 +124,11 @@ function renderThreads() {
     }),
   );
   if (!shown.length) {
-    const text = threads.length ? "No threads match." : "No threads yet. Start one!";
+    const text = forumDamaged
+      ? "Saved forum data in this browser is damaged and could not be loaded."
+      : threads.length
+        ? "No threads match."
+        : "No threads yet. Start one!";
     $("thread-list").append(el("li", { className: "empty-state", textContent: text }));
   }
 }
@@ -132,7 +163,7 @@ function openThread(id, { focus = true, clearError = true } = {}) {
   );
   if (!t.replies.length)
     $("reply-list").append(el("li", { className: "empty-state", textContent: "No replies yet." }));
-  if (clearError) $("reply-error").textContent = "";
+  if (clearError) $("reply-error").textContent = votesDamaged ? VOTES_DAMAGED_MSG : "";
   renderThreads(); // move the "current" marker
   if (focus) $("thread-title").focus(); // also scrolls it into view on phones, where it's below the list
 }
@@ -164,15 +195,22 @@ async function submitThread(form) {
     replies: [],
   };
   busy = true;
-  threads.unshift(thread);
   try {
-    const status = await persistForum(
-      "thread-error",
-      "Not saved: the forum was updated in another tab or window. Your draft is still here and the thread list has been refreshed—review the updates before posting again.",
-    );
+    const conflictMsg =
+      "Not saved: the forum was updated in another tab or window. Your draft is still here and the thread list has been refreshed—review the updates before posting again.";
+    if (forumDamaged) {
+      await reloadForumState();
+      $("thread-error").textContent = forumDamaged ? FORUM_DAMAGED_MSG : conflictMsg;
+      return;
+    }
+    threads.unshift(thread);
+    const status = await persistForum("thread-error", conflictMsg);
     if (status !== "ok") {
       threads.shift(); // keep what they typed so nothing is lost
-      if (status === "conflict") await reloadForumState();
+      if (status === "conflict") {
+        await reloadForumState();
+        if (forumDamaged) $("thread-error").textContent = FORUM_DAMAGED_MSG;
+      }
       return;
     }
     form.reset();
@@ -192,21 +230,28 @@ async function submitReply(form) {
   $("reply-error").textContent = errorText(errors);
   if (!t || Object.keys(errors).length) return;
   busy = true;
-  t.replies.push({ id: crypto.randomUUID(), ...post, createdAt: Date.now() });
   try {
     const conflictMsg =
       "Reply not saved: the forum was updated in another tab or window. Your reply is still in the box and the latest posts have been loaded—review them before submitting again.";
+    if (forumDamaged) {
+      const stillOpen = await reloadForumState();
+      if (stillOpen) $("reply-error").textContent = forumDamaged ? FORUM_DAMAGED_MSG : conflictMsg;
+      else $("thread-error").textContent = forumDamaged ? FORUM_DAMAGED_MSG : conflictMsg;
+      return;
+    }
+    t.replies.push({ id: crypto.randomUUID(), ...post, createdAt: Date.now() });
     const status = await persistForum("reply-error", conflictMsg);
     if (status !== "ok") {
       t.replies.pop();
       if (status === "conflict") {
         const stillOpen = await reloadForumState();
         if (stillOpen) {
-          $("reply-error").textContent = conflictMsg;
+          $("reply-error").textContent = forumDamaged ? FORUM_DAMAGED_MSG : conflictMsg;
         } else {
           $("new-thread").open = true;
-          $("thread-error").textContent =
-            "Reply not saved: that thread is no longer in the refreshed forum list (updated in another tab or window).";
+          $("thread-error").textContent = forumDamaged
+            ? FORUM_DAMAGED_MSG
+            : "Reply not saved: that thread is no longer in the refreshed forum list (updated in another tab or window).";
         }
       }
       return;
@@ -225,6 +270,22 @@ async function vote(delta) {
   if (busy) return;
   const t = threads.find((x) => x.id === openId);
   if (!t) return;
+  if (forumDamaged || votesDamaged) {
+    busy = true;
+    try {
+      const stillOpen = await reloadForumState();
+      const msg = forumDamaged
+        ? FORUM_DAMAGED_MSG
+        : votesDamaged
+          ? VOTES_DAMAGED_MSG
+          : "Vote not saved: the forum was updated in another tab or window. The latest score and replies have been loaded—try again if you still want to vote.";
+      if (stillOpen) $("reply-error").textContent = msg;
+      else $("thread-error").textContent = msg;
+    } finally {
+      busy = false;
+    }
+    return;
+  }
   const hadVote = Object.hasOwn(votes, t.id);
   const prevVote = votes[t.id];
   const prevScore = t.score;
@@ -266,9 +327,12 @@ async function vote(delta) {
   } catch (err) {
     rollbackMemory();
     if (isConflictError(err)) {
-      const msg =
-        "Vote not saved: the forum was updated in another tab or window. The latest score and replies have been loaded—try again if you still want to vote.";
       const stillOpen = await reloadForumState();
+      const msg = forumDamaged
+        ? FORUM_DAMAGED_MSG
+        : votesDamaged
+          ? VOTES_DAMAGED_MSG
+          : "Vote not saved: the forum was updated in another tab or window. The latest score and replies have been loaded—try again if you still want to vote.";
       if (stillOpen) {
         $("reply-error").textContent = msg;
       } else {
@@ -288,22 +352,27 @@ async function vote(delta) {
 /** Fill both name fields and keep the name for next time. */
 function rememberName(name) {
   $("thread-author").value = $("reply-author").value = name;
-  save("forum-name", name).catch(() => {}); // a convenience only
+  loadRecord("forum-name", "")
+    .then((saved) => {
+      if (saved.status === "ok" || saved.status === "missing") {
+        return save("forum-name", name);
+      }
+    })
+    .catch(() => {}); // a convenience only
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
   const listeners = new AbortController();
   const { signal } = listeners;
-  const [savedForum, savedVotes, name] = await Promise.all([
-    loadRecord("forum", []),
-    loadRecord("forum-votes", {}),
-    load("forum-name", ""),
-  ]);
-  threads = sanitizeThreads(savedForum.data);
-  forumRevision = savedForum.revision;
-  votes = sanitizeVotes(savedVotes.data);
-  votesRevision = savedVotes.revision;
-  if (typeof name === "string") $("thread-author").value = $("reply-author").value = name;
+  const [, savedName] = await Promise.all([reloadForumState(), loadRecord("forum-name", "")]);
+  if (savedName.status === "ok") $("thread-author").value = $("reply-author").value = savedName.data;
+  if (forumDamaged) {
+    $("thread-error").textContent =
+      "Saved forum data in this browser is damaged and could not be loaded. It was preserved so nothing is overwritten.";
+  } else if (votesDamaged) {
+    $("thread-error").textContent =
+      "Saved forum vote data in this browser is damaged and was preserved. Voting is disabled until it is repaired.";
+  }
   $("thread-title").tabIndex = -1; // focus target when a thread opens
 
   for (const id of ["forum-filter", "forum-sort", "forum-search"])

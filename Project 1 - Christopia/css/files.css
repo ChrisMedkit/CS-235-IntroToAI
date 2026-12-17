@@ -1,0 +1,251 @@
+/* Compact Windows 98 file/edit menubar, drag-drop overlay, and modal dialogs for app windows. */
+
+.app-window.has-menubar {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.desktop:not(.is-draggable) .app-window.has-menubar {
+  position: relative;
+}
+
+/* ---------- Menubar ---------- */
+.app-menubar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  background: var(--glass, rgb(236 247 253 / 0.85));
+  box-shadow:
+    inset 0 -1px var(--border, #808080),
+    inset 0 1px #ffffff;
+  font: 11px var(--font-ui, Arial, sans-serif);
+  user-select: none;
+}
+
+.app-menu-group {
+  position: relative;
+}
+
+.menubar-trigger,
+.app-menu-item,
+.menubar-drag {
+  min-width: 0;
+  min-height: 0;
+  font: 11px var(--font-ui, Arial, sans-serif);
+  color: var(--text, #000000);
+}
+
+.menubar-trigger {
+  padding: 2px 7px;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.menubar-trigger:hover,
+.menubar-trigger:focus-visible,
+.menubar-trigger[aria-expanded="true"] {
+  background: var(--select, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+  outline: none;
+}
+
+.app-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 158px;
+  max-width: min(240px, 85vw);
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--surface, #dfdfdf);
+  box-shadow: var(--bevel-out), var(--shadow);
+}
+
+.app-menu-item {
+  width: 100%;
+  padding: 4px 10px;
+  text-align: left;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.app-menu-item:hover:not(:disabled),
+.app-menu-item:focus-visible:not(:disabled) {
+  background: var(--select, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+  outline: none;
+}
+
+.app-menu-item:disabled {
+  color: var(--muted, #666666);
+  cursor: default;
+}
+
+.app-menu-sep {
+  width: 100%;
+  height: 2px;
+  margin: 2px 0;
+  border: 0;
+  box-shadow:
+    inset 0 1px var(--border, #808080),
+    inset 0 -1px #ffffff;
+}
+
+.menubar-doc {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+  padding: 1px 6px;
+  color: var(--muted, #444444);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menubar-doc.is-dirty {
+  color: var(--text, #000000);
+  font-weight: 700;
+}
+
+.menubar-drag {
+  flex: none;
+  padding: 1px 6px;
+  background: var(--gloss, #dfdfdf);
+  box-shadow: var(--bevel-out);
+  cursor: grab;
+}
+
+.menubar-drag:active {
+  box-shadow: var(--bevel-in);
+  cursor: grabbing;
+}
+
+@media (pointer: coarse) {
+  .menubar-trigger {
+    padding: 6px 9px;
+  }
+  .app-menu-item {
+    padding: 8px 12px;
+  }
+  .menubar-drag {
+    padding: 5px 8px;
+  }
+}
+
+/* ---------- Drag & Drop Overlay (covers iframe area only) ---------- */
+.files-drop-overlay {
+  grid-row: 3;
+  grid-column: 1;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font: 700 12px var(--font-ui, Arial, sans-serif);
+  color: var(--accent-text, #ffffff);
+  background: rgb(11 111 164 / 0.26);
+  border: 2px dashed var(--accent, #0b6fa4);
+}
+
+.app-window.files-drop-hover .files-drop-overlay {
+  background: rgb(11 111 164 / 0.42);
+}
+
+.app-window.files-drop-hover {
+  outline: 2px solid var(--select, #0b6fa4);
+  outline-offset: 1px;
+}
+
+/* ---------- Modal 98 Dialogs (Save As, Open With, Conflicts, Dirty Confirm) ---------- */
+.files-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgb(0 0 0 / 0.28);
+}
+
+.files-dialog {
+  width: min(390px, 100%);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+
+.files-dialog > .title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.files-dialog-close {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px;
+  line-height: 1.2;
+}
+
+.files-dialog-body {
+  display: grid;
+  gap: 10px;
+}
+
+.files-dialog-body p {
+  margin: 0;
+}
+
+.files-dialog-meta {
+  font: 11px var(--font-ui, Arial, sans-serif);
+  color: var(--muted, #444444);
+}
+
+.files-dialog-error {
+  margin: 0;
+  color: var(--error, #a00000);
+  font-weight: 700;
+}
+
+.files-dialog-error:empty {
+  display: none;
+}
+
+.files-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.files-dest-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.files-dest-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.files-dest-btn img {
+  flex: none;
+  image-rendering: pixelated;
+}
