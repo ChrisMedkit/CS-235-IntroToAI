@@ -15,6 +15,20 @@ python3 -m http.server 8124
 
 Tests (Node 18+, nothing to install): `npm test`
 
+## Try the Astra desktop
+
+On **Tools**, open **Math → Matrix Lab** twice, then **Function Plotter**. Each
+numbered window has its own inputs and results. Drag the title bars with a mouse
+or scroll through the stack on a phone. Use **Close** to remove just that window.
+The Start menu on Tools also opens these two apps in windows.
+
+**Open in new tab** starts a fresh copy of the standalone page. The original
+bookmarks and Home links still work. Edits stay in the open window until you
+close it or leave Tools. There is no desktop autosave in this version.
+
+See the [desktop checks and screenshots](tests/astra/README.md) for the optional
+Playwright journey.
+
 ## Layout
 - `index.html` (splash: big chrome title + a spinning CD-ROM "autorun" button), `home.html` (Home portal with the Services control panel), `tools.html` (the Tools desktop: Math and CS folder windows) and `me.html` (Me: the whole page is a desk with link objects and two sticky notes) at the root.
 - `math/`, `cs/`: one page per tool; the Tools desktop is their overview, and each page has a 98 address bar (`C:\Tools\Math\Plotter`).
@@ -22,12 +36,30 @@ Tests (Node 18+, nothing to install): `npm test`
 - Shared: `css/style.css`, `js/script.js`, `fonts/`, `images/`. Pages in folders link up with `../`.
 
 ## Add a tool
-1. Add an entry to `js/tools.js` (`href` is from the site root, `category` is `math`, `cs` or `social`).
-   It then shows up by itself on the Tools desktop, the Home gallery and the Start-menu sitemap. A `planned` entry shows up instead as a service on Home's control panel.
-2. Add `images/<id>.svg` (card image) and, for Math/CS tools, `images/icons/<id>.svg` (48×48 desktop icon).
-   `npm test` fails if either is missing.
-3. Copy a page in that folder (header, address bar or sub-nav, footer are already there), change its
-   address-bar name, and add `js/<tool>.js`. Social tools also need a link in the Social sub-nav.
+1. Add a unique `id`, name, summary, project-relative `href` and category (`math`, `cs` or
+   `social`) to `TOOLS` in `js/tools.js`. Home, Start and the relevant folder or section use
+   that entry. Reserve future services in `PLANNED_SERVICES` for the Home rack.
+2. Add a card image at `images/<id>.svg` and a 48×48 icon at `images/icons/<id>.svg` for
+   Math or CS. Social uses the card image. Copy a standalone page in the section, update
+   its address bar or sub-nav and add the page script.
+3. Add matching fallback anchors in Home and Tools or Social. Run `npm test` to check for
+   duplicate IDs, missing assets and broken fallback links.
+
+### Desktop contract
+
+The catalog supplies default, minimum and maximum window dimensions in CSS pixels.
+`fileTypes` describes inputs the app understands. An empty list has no file association.
+Matrix and function describe the editors' data. Drive import and export are future work.
+
+Ordinary pages use browser navigation. Set `launch` to `"window"` only for apps with a
+compact embedded view. Each launch keeps its original link and gets an instance ID from
+`createInstance`. Math and CS can have independent documents. Social reserves one ID per
+app within the desktop. This does not restrict standalone browser tabs.
+
+The lifecycle specifies whether the browser owns the page or the desktop hides and
+shows the same frame on suspend and resume. Closing a window removes only its frame.
+The save policy describes existing behavior (`none`, `export`, `local` or `vault`).
+The desktop does not save document contents.
 
 Every push to `main` updates the live site within a minute or two (GitHub Pages).
 

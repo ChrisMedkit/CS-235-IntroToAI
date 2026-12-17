@@ -1,16 +1,49 @@
-// Tool registry: the one list the home gallery, section pages and the Hub read from.
-// To add a tool: add an entry here (it appears on the Tools desktop, Home gallery, Start menu and
-// Lab automatically), its images (see README "Add a tool"), and its page in its section folder.
+// Catalog paths are relative to the project, including when hosted below a Pages subpath.
+// Only TOOLS can be launched. Planned services belong to the Home rack.
 
 /**
  * @typedef {Object} Tool
- * @property {string} id        short slug, also the image name in images/
- * @property {string} name      display name
- * @property {string} href      page path from the site root ("" for planned tools)
- * @property {string} summary   one sentence for the card
- * @property {"live"|"planned"} status
- * @property {"math"|"cs"|"social"|"home"} category  section the tool lives in
+ * @property {string} id Stable app ID, independent of any running instance.
+ * @property {string} name
+ * @property {string} href Standalone URL and native link fallback.
+ * @property {string} icon
+ * @property {string} preview
+ * @property {string} summary
+ * @property {"live"} status
+ * @property {"math"|"cs"|"social"} category
+ * @property {string[]} fileTypes Input kinds. An empty list means no file association.
+ * @property {"single"|"multiple"} instancePolicy
+ * @property {{width:number,height:number,minWidth:number,minHeight:number,maxWidth:number,maxHeight:number}} size
+ * @property {{launch:"page"|"window",suspend:string,resume:string,save:"none"|"export"|"local"|"vault",close:string}} lifecycle
  */
+
+function app({ id, category, fileTypes = [], size, launch = "page", save = "none", ...details }) {
+  const preview = `images/${id}.svg`;
+  return {
+    id,
+    ...details,
+    category,
+    status: "live",
+    icon: category === "social" ? preview : `images/icons/${id}.svg`,
+    preview,
+    fileTypes,
+    instancePolicy: category === "social" ? "single" : "multiple",
+    size: {
+      minWidth: 320,
+      minHeight: 280,
+      width: 720,
+      height: 560,
+      maxWidth: 1200,
+      maxHeight: 960,
+      ...size,
+    },
+    // Hiding a frame preserves its document. Only closing destroys that instance.
+    lifecycle:
+      launch === "window"
+        ? { launch, suspend: "hide", resume: "show", save, close: "remove" }
+        : { launch, suspend: "browser", resume: "browser", save, close: "browser" },
+  };
+}
 
 /** @type {Tool[]} */
 export const TOOLS = [
@@ -19,39 +52,44 @@ export const TOOLS = [
     name: "Function Plotter",
     href: "math/plotter.html",
     summary: "Graph y = f(x) in 2D and z = f(x, y) in 3D.",
-    status: "live",
     category: "math",
+    fileTypes: ["function"],
+    launch: "window",
+    size: { width: 600, height: 560, minHeight: 456 },
   },
   {
     id: "matrix",
     name: "Matrix Lab",
     href: "math/matrix.html",
     summary: "RREF with row steps, determinant, inverse, eigenvalues.",
-    status: "live",
     category: "math",
+    fileTypes: ["matrix"],
+    launch: "window",
+    size: { width: 440, height: 480, minHeight: 420 },
   },
   {
     id: "latex",
     name: "LaTeX Scratchpad",
     href: "math/latex.html",
     summary: "Write math, see it rendered, export .tex.",
-    status: "live",
     category: "math",
+    fileTypes: ["text/plain", "application/x-tex"],
+    save: "export",
   },
   {
     id: "scanner",
     name: "Notes Scanner",
     href: "math/scanner.html",
     summary: "Photo of your notes in, typed text out.",
-    status: "live",
     category: "math",
+    fileTypes: ["image/*"],
+    save: "local",
   },
   {
     id: "sorting",
     name: "Sorting Visualizer",
     href: "cs/sorting.html",
     summary: "Watch six sorting algorithms compare and swap, step by step.",
-    status: "live",
     category: "cs",
   },
   {
@@ -59,7 +97,6 @@ export const TOOLS = [
     name: "Data Structures",
     href: "cs/data-structures.html",
     summary: "Stacks, queues, linked lists, BSTs, heaps and hash tables, animated.",
-    status: "live",
     category: "cs",
   },
   {
@@ -67,7 +104,6 @@ export const TOOLS = [
     name: "Graphs & Pathfinding",
     href: "cs/graphs.html",
     summary: "BFS, DFS, Dijkstra and A* on a grid you draw.",
-    status: "live",
     category: "cs",
   },
   {
@@ -75,7 +111,6 @@ export const TOOLS = [
     name: "Big-O Playground",
     href: "cs/big-o.html",
     summary: "Compare growth rates and benchmark real algorithms.",
-    status: "live",
     category: "cs",
   },
   {
@@ -83,7 +118,6 @@ export const TOOLS = [
     name: "Regex Builder",
     href: "cs/regex.html",
     summary: "Build a regular expression from blocks, see it explained and matched.",
-    status: "live",
     category: "cs",
   },
   {
@@ -91,48 +125,66 @@ export const TOOLS = [
     name: "Forum",
     href: "social/forum.html",
     summary: "Threads and replies for classes, projects and anything else.",
-    status: "live",
     category: "social",
+    save: "local",
   },
   {
     id: "events",
     name: "Events",
     href: "social/events.html",
     summary: "Create events, RSVP, and add them to your calendar.",
-    status: "live",
     category: "social",
+    save: "local",
   },
   {
     id: "journal",
     name: "Private Journal",
     href: "social/journal.html",
     summary: "Password-locked, encrypted notes with a Notion-style editor.",
-    status: "live",
     category: "social",
+    save: "vault",
   },
   {
     id: "friends",
     name: "Friends",
     href: "social/friends.html",
     summary: "Friends' buttons, neighbor sites and a guestbook.",
-    status: "live",
     category: "social",
+    save: "local",
   },
+].map(app);
+
+export const PLANNED_SERVICES = [
   {
     id: "home-server",
     name: "Home Server",
-    href: "",
     summary: "Status of services on the home server.",
     status: "planned",
-    category: "home",
   },
   {
     id: "smart-home",
     name: "Smart Home",
-    href: "",
     summary: "Lights and devices.",
     status: "planned",
-    category: "home",
   },
-  // Ideas: unit converter, statistics calculator, ODE slope fields, GPA calculator.
 ];
+
+export function toolsFor(category) {
+  return TOOLS.filter((tool) => !category || tool.category === category);
+}
+
+const launches = new Map();
+
+/** Per-desktop sequence. Closing a sibling never renumbers a running window. */
+export function createInstance(appId) {
+  const tool = TOOLS.find((item) => item.id === appId);
+  if (!tool) throw new Error(`Unknown app: ${appId}`);
+  const multiple = tool.instancePolicy === "multiple";
+  const number = multiple ? (launches.get(appId) ?? 0) + 1 : 1;
+  launches.set(appId, number);
+  return {
+    tool,
+    instanceId: `app-${appId}-${number}`,
+    title: multiple ? `${tool.name} ${number}` : tool.name,
+  };
+}

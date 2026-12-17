@@ -409,6 +409,66 @@ h1.title-bar-text {
   cursor: move;
   touch-action: none;
 }
+.desktop.is-draggable .app-window {
+  width: var(--app-width);
+}
+.app-window {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: var(--app-height);
+  scroll-margin-block: calc(var(--header-h) + 12px) 44px;
+}
+.app-window:focus-visible {
+  outline: 2px dotted var(--accent-strong);
+  outline-offset: 2px;
+}
+.app-window > .title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 4px;
+  user-select: none;
+}
+.app-window .title-bar-text {
+  overflow-wrap: anywhere;
+}
+.app-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 11px var(--font-ui);
+  cursor: auto;
+}
+.app-actions a,
+.app-actions a:visited {
+  color: #fff;
+  padding: 5px 0;
+  text-shadow: 1px 1px #284c60;
+}
+.app-actions a:focus-visible {
+  outline: 1px dotted #fff;
+}
+.app-close {
+  min-width: 0;
+  padding: 0 9px;
+}
+.app-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+@media (pointer: coarse) {
+  .app-actions a {
+    padding-block: 12px;
+  }
+  .app-close {
+    min-height: 36px;
+  }
+}
 .title-bar-text img {
   vertical-align: -3px;
   margin-right: 3px;

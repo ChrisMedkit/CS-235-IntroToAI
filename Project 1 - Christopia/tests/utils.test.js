@@ -11,7 +11,7 @@ import {
   toLatexDocument,
   filterTools,
 } from "../js/utils.js";
-import { TOOLS } from "../js/tools.js";
+import { TOOLS, PLANNED_SERVICES } from "../js/tools.js";
 import { STICKERS } from "../js/stickers.js";
 
 test("sample2D: evenly spaced, endpoints included", () => {
@@ -113,27 +113,10 @@ test("toLatexDocument: compilable wrapper", () => {
 });
 
 test("filterTools: all / live / planned, order kept", () => {
-  assert.equal(filterTools(TOOLS, "all").length, TOOLS.length);
-  assert.ok(filterTools(TOOLS, "live").every((t) => t.status === "live"));
-  assert.ok(filterTools(TOOLS, "planned").every((t) => t.status === "planned"));
-});
-
-test("TOOLS registry: unique ids, live tools have a page", () => {
-  const ids = TOOLS.map((t) => t.id);
-  assert.equal(new Set(ids).size, ids.length);
-  for (const t of TOOLS) if (t.status === "live") assert.match(t.href, /\.html$/);
-});
-
-test("TOOLS registry: every live tool's page, card image and (Math/CS) desktop icon exist", async () => {
-  const { existsSync } = await import("node:fs");
-  const site = new URL("../", import.meta.url);
-  for (const t of TOOLS.filter((tool) => tool.status === "live")) {
-    assert.ok(existsSync(new URL(t.href, site)), `${t.id}: page ${t.href}`);
-    assert.ok(existsSync(new URL(`images/${t.id}.svg`, site)), `${t.id}: card image`);
-    if (t.category === "math" || t.category === "cs") {
-      assert.ok(existsSync(new URL(`images/icons/${t.id}.svg`, site)), `${t.id}: desktop icon`);
-    }
-  }
+  const entries = [...TOOLS, ...PLANNED_SERVICES];
+  assert.deepEqual(filterTools(entries, "all"), entries);
+  assert.deepEqual(filterTools(entries, "live"), TOOLS);
+  assert.deepEqual(filterTools(entries, "planned"), PLANNED_SERVICES);
 });
 
 test("STICKERS: files exist, each has a page, position and width; link stickers have alt text", async () => {
