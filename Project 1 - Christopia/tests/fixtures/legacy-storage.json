@@ -1,0 +1,57 @@
+{
+  "christopia:desktop": {
+    "math": {
+      "x": 65,
+      "y": 34
+    },
+    "cs": {
+      "x": 613,
+      "y": 85
+    }
+  },
+  "christopia:forum": [
+    {
+      "id": "example-thread",
+      "title": "Try a two-column matrix",
+      "author": "Sample A",
+      "body": "Can we plot each row?",
+      "category": "math",
+      "createdAt": 1793649600000,
+      "score": 1,
+      "replies": [
+        {
+          "id": "example-reply",
+          "body": "Use the first column for x.",
+          "author": "Sample B",
+          "createdAt": 1793649610000
+        }
+      ]
+    }
+  ],
+  "christopia:events": [
+    {
+      "id": "study-session",
+      "title": "Matrix study session",
+      "start": 1904403600000,
+      "end": 1904409000000,
+      "location": "Sample room",
+      "description": "Bring an example.",
+      "capacity": 4,
+      "rsvps": {
+        "Sample A": "going"
+      }
+    }
+  ],
+  "christopia:journal-vault": {
+    "salt": "g2A8z8UnsnjmdQzHNrdM7w==",
+    "iterations": 600000,
+    "check": {
+      "iv": "/cTgv/uQluZcVvdO",
+      "data": "JJJjo6i6qlNjt9e1AEZZzFEIX5iSC/68ITnUhg=="
+    },
+    "pages": {
+      "iv": "KHcZwcBx0QkKoR8q",
+      "data": "7XyaPhFZqRm2RYuePtjs+dck8ov8l1uStgnTZBXR/3q7by7nB0nNaxKGsdA039CPNGHR9x/7wEXLYX4gKjan39rf9E7aYe/0O4V3GSLrybbvnwj4Klo7lgGjfspm1pJR0rX8mos3DmE6TV8tClljyCsaaKFfroIJ5L9q3dVV4no3wyvLkrdQz2+OjZCrzlwStm8EpxdJ/hN0IllYhC8p4yfT6fKt18ZJmLOKTkL58Q9N6j1khk5AEgy9ZrUsm7FzsI0jMbpmHmeqToLb2ev1qZitHNnlnWYrO/QyUGQVm0iQ2G9XBFvJPsNirtToZ5IkMUnxZOakupCyz01JnPciFDEunpknSQlfT2d+c1lNSY3JiUA0W2/8p/cj3A=="
+    }
+  }
+}
