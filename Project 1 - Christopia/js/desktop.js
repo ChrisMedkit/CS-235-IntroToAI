@@ -33,12 +33,18 @@ let showDesktopSavedActive = null;
 let openWindowMenu = null;
 let keyboardMode = null;
 let snapPreviewEl = null;
+let titleBarsInitialized = false;
+let lastMinHeight = null;
 
+const toolsById = new Map(TOOLS.map((item) => [item.id, item]));
 const customRects = new WeakMap();
 const savedNormalRects = new WeakMap();
 const launchers = new WeakMap();
 const winControllers = new WeakMap();
 const closingLocks = new WeakMap();
+const titleBars = new WeakMap();
+const titleLabels = new WeakMap();
+const taskButtonState = new WeakMap();
 const showDesktopSaved = new Set();
 const taskButtons = new Map();
 
@@ -52,11 +58,27 @@ function parsePx(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+function getTitleBar(win) {
+  if (!win) return null;
+  let bar = titleBars.get(win);
+  if (!bar) {
+    bar = win.querySelector?.(".title-bar") ?? null;
+    if (bar) titleBars.set(win, bar);
+  }
+  return bar;
+}
+
 function getTitle(win) {
+  if (!win) return "Application";
+  let label = titleLabels.get(win);
+  if (label === undefined) {
+    label = win.querySelector?.(".app-title-label") ?? null;
+    titleLabels.set(win, label);
+  }
   return (
-    win?.querySelector?.(".app-title-label")?.textContent ||
-    win?.querySelector?.(".title-bar-text")?.textContent?.trim() ||
-    win?.id ||
+    label?.textContent ||
+    getTitleBar(win)?.querySelector?.(".title-bar-text")?.textContent?.trim() ||
+    win.id ||
     "Application"
   );
 }
@@ -190,21 +212,28 @@ function updateWindowChrome(win) {
 function syncTaskbar() {
   if (!taskbarEl || !taskbarWindowsEl) return;
   const currentApps = apps();
-  taskbarEl.classList.toggle("has-apps", currentApps.length > 0);
+  const hasApps = currentApps.length > 0;
+  if (taskbarEl.classList.contains("has-apps") !== hasApps) {
+    taskbarEl.classList.toggle("has-apps", hasApps);
+  }
+  desktop?.classList.toggle("has-many-apps", currentApps.length >= 4);
 
-  const liveSet = new Set(currentApps);
-  for (const [win, btn] of taskButtons) {
-    if (!liveSet.has(win)) {
-      btn.remove();
-      taskButtons.delete(win);
+  if (taskButtons.size > currentApps.length || currentApps.length === 0) {
+    const liveSet = new Set(currentApps);
+    for (const [win, btn] of taskButtons) {
+      if (!liveSet.has(win)) {
+        btn.remove();
+        taskButtons.delete(win);
+        taskButtonState.delete(win);
+      }
     }
   }
 
   for (const win of currentApps) {
     let btn = taskButtons.get(win);
     const title = getTitle(win);
-    const tool = TOOLS.find((item) => item.id === win.dataset.appId);
     if (!btn) {
+      const tool = toolsById.get(win.dataset.appId);
       btn = el(
         "button",
         { type: "button", className: "app-task-button" },
@@ -225,35 +254,78 @@ function syncTaskbar() {
       taskbarWindowsEl.append(btn);
     }
 
-    const isPressed = win === activeDesktopWindow && !win.hidden;
-    btn.setAttribute("aria-pressed", String(isPressed));
-    btn.dataset.minimized = win.hidden ? "true" : "false";
-    const isDirty = win.dataset.dirty === "true" && win.dataset.appId !== "journal";
-    if (isDirty) btn.dataset.dirty = "true";
-    else delete btn.dataset.dirty;
-    btn.title = isDirty ? `${title} (unsaved changes)` : title;
+    const pressed = win === activeDesktopWindow && !win.hidden;
+    const minimized = win.hidden;
+    const dirty = win.dataset.dirty === "true" && win.dataset.appId !== "journal";
+    const prev = taskButtonState.get(win);
+    if (!prev || prev.pressed !== pressed) {
+      btn.setAttribute("aria-pressed", String(pressed));
+    }
+    if (!prev || prev.minimized !== minimized) {
+      btn.dataset.minimized = minimized ? "true" : "false";
+    }
+    if (!prev || prev.dirty !== dirty) {
+      if (dirty) btn.dataset.dirty = "true";
+      else delete btn.dataset.dirty;
+    }
+    if (!prev || prev.dirty !== dirty || prev.title !== title) {
+      btn.title = dirty ? `${title} (unsaved changes)` : title;
+    }
+    if (
+      !prev ||
+      prev.pressed !== pressed ||
+      prev.minimized !== minimized ||
+      prev.dirty !== dirty ||
+      prev.title !== title
+    ) {
+      taskButtonState.set(win, { pressed, minimized, dirty, title });
+    }
   }
 
   if (showDesktopBtn) {
-    showDesktopBtn.setAttribute("aria-pressed", String(showDesktopActive));
+    const showStr = String(showDesktopActive);
+    if (showDesktopBtn.getAttribute("aria-pressed") !== showStr) {
+      showDesktopBtn.setAttribute("aria-pressed", showStr);
+    }
   }
 }
 
 /** Bring a window to the front; the others get 98's grey "inactive" title bar. */
 function activate(win, { focusElement = false } = {}) {
   if (win && !win.isConnected) return;
-  if (win) win.style.zIndex = ++zTop;
+  const prev = activeDesktopWindow;
+  if (win && (win !== prev || !win.style.zIndex)) {
+    win.style.zIndex = ++zTop;
+  }
   activeDesktopWindow = win ?? null;
 
-  for (const w of windows()) {
-    w.querySelector(".title-bar")?.classList.toggle("inactive", w !== win);
-    if (w.classList.contains("app-window")) {
-      w.classList.toggle("is-focused", w === win);
+  if (!titleBarsInitialized) {
+    for (const w of windows()) {
+      getTitleBar(w)?.classList.toggle("inactive", w !== win);
+      if (w.classList.contains("app-window")) {
+        w.classList.toggle("is-focused", w === win);
+      }
+    }
+    titleBarsInitialized = true;
+  } else {
+    if (prev && prev !== win && prev.isConnected) {
+      getTitleBar(prev)?.classList.add("inactive");
+      if (prev.classList.contains("app-window")) {
+        prev.classList.remove("is-focused");
+      }
+    }
+    if (win) {
+      getTitleBar(win)?.classList.remove("inactive");
+      if (win.classList.contains("app-window")) {
+        win.classList.add("is-focused");
+      }
     }
   }
 
   if (win?.classList.contains("app-window")) {
-    focusOrder = [...focusOrder.filter((w) => w !== win && w.isConnected), win];
+    if (focusOrder[focusOrder.length - 1] !== win) {
+      focusOrder = [...focusOrder.filter((w) => w !== win && w.isConnected), win];
+    }
     if (!win.hidden) {
       showDesktopActive = false;
       showDesktopSaved.clear();
@@ -861,9 +933,23 @@ function openApp(appId, { launcher } = {}) {
 
   layoutApps();
   activate(win, { focusElement: true });
-  win.scrollIntoView({ block: draggable.matches ? "nearest" : "start" });
+  scrollWindowIntoView(win);
   emitChange();
   return win;
+}
+
+function scrollWindowIntoView(win) {
+  if (!win?.isConnected || win.hidden) return;
+  requestAnimationFrame(() => {
+    if (!win.isConnected || win.hidden) return;
+    if (draggable.matches) {
+      const rect = win.getBoundingClientRect();
+      if (rect.top >= 52 && rect.bottom <= window.innerHeight - 40) return;
+      win.scrollIntoView({ block: "nearest" });
+    } else {
+      win.scrollIntoView({ block: "start" });
+    }
+  });
 }
 
 function focusWindow(win, { focusElement = true } = {}) {
@@ -872,11 +958,11 @@ function focusWindow(win, { focusElement = true } = {}) {
   if (win.hidden) {
     win.hidden = false;
     void Promise.resolve(getFrameWindow(win)?.christopiaResume?.()).catch(() => {});
-    layoutApps();
+    fitHeight();
     changed = true;
   }
   activate(win, { focusElement });
-  if (focusElement) win.scrollIntoView({ block: draggable.matches ? "nearest" : "start" });
+  if (focusElement) scrollWindowIntoView(win);
   if (changed) emitChange();
   return win;
 }
@@ -895,8 +981,7 @@ async function minimizeWindow(win, { moveFocusToTaskbar = true } = {}) {
   win.hidden = true;
   const fallback = nextVisibleApp(win);
   activate(fallback, { focusElement: false });
-  layoutApps();
-  syncTaskbar();
+  fitHeight();
 
   if (moveFocusToTaskbar && hadFocus) {
     const taskBtn = taskButtons.get(win);
@@ -909,6 +994,7 @@ async function minimizeWindow(win, { moveFocusToTaskbar = true } = {}) {
 function restoreWindow(win) {
   if (!win?.isConnected || !win.classList.contains("app-window")) return null;
   let changed = false;
+  let modeChanged = false;
 
   if (win.hidden) {
     win.hidden = false;
@@ -919,11 +1005,13 @@ function restoreWindow(win) {
     restoreNormalRect(win);
     updateWindowChrome(win);
     changed = true;
+    modeChanged = true;
   }
 
-  layoutApps();
+  if (modeChanged) layoutApps();
+  else fitHeight();
   activate(win, { focusElement: true });
-  win.scrollIntoView({ block: draggable.matches ? "nearest" : "start" });
+  scrollWindowIntoView(win);
   if (changed || activeDesktopWindow !== win) emitChange();
   return win;
 }
@@ -941,7 +1029,7 @@ function setWindowMode(win, mode) {
   updateWindowChrome(win);
   layoutApps();
   activate(win, { focusElement: true });
-  win.scrollIntoView({ block: draggable.matches ? "nearest" : "start" });
+  scrollWindowIntoView(win);
   emitChange();
   return win;
 }
@@ -1137,14 +1225,21 @@ function savePositions() {
 function fitHeight() {
   if (!desktop) return;
   if (!draggable.matches) {
-    desktop.style.minHeight = "";
+    if (lastMinHeight !== "") {
+      lastMinHeight = "";
+      desktop.style.minHeight = "";
+    }
     return;
   }
   const bottoms = windows()
     .filter((w) => !w.hidden)
     .map((w) => w.offsetTop + w.offsetHeight);
   const bottom = bottoms.length ? Math.max(...bottoms) : 0;
-  desktop.style.minHeight = `${Math.max(280, bottom + 24)}px`;
+  const nextMinHeight = `${Math.max(280, bottom + 24)}px`;
+  if (lastMinHeight !== nextMinHeight) {
+    lastMinHeight = nextMinHeight;
+    desktop.style.minHeight = nextMinHeight;
+  }
 }
 
 function layoutApps() {

@@ -9,7 +9,18 @@
   height: var(--app-height);
   min-width: 0;
   max-width: 100%;
-  transition: box-shadow 0.12s ease;
+  background: rgb(236 247 253 / 0.9);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  contain: layout style;
+}
+
+.desktop.has-many-apps > .desktop-window:not(.app-window),
+body:has(.desktop.has-many-apps) .site-header,
+body:has(.desktop.has-many-apps) .taskbar {
+  background: rgb(236 247 253 / 0.94);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .app-window:has(> .app-menubar) {
@@ -133,6 +144,7 @@
   color: #000000;
   font: 700 11px/1 var(--font-ui);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .app-control-btn:active {
@@ -393,6 +405,7 @@ dialog.desktop-dialog .button-row {
   font: 11px var(--font-ui);
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .app-task-button[aria-pressed="true"] {
@@ -451,6 +464,7 @@ dialog.desktop-dialog .button-row {
   color: #000000;
   font: 11px var(--font-ui);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .show-desktop-btn[aria-pressed="true"] {
@@ -473,6 +487,10 @@ dialog.desktop-dialog .button-row {
   max-width: 100%;
 }
 
+.desktop:not(.is-draggable) .desktop-window > .title-bar {
+  touch-action: pan-y;
+}
+
 @media (max-width: 640px) {
   .taskbar.has-apps > span.task-button {
     display: none;
@@ -492,13 +510,13 @@ dialog.desktop-dialog .button-row {
   .app-control-btn,
   .app-close {
     width: auto;
-    min-width: 32px;
+    min-width: 36px;
     min-height: 36px;
     padding: 0 8px;
   }
   .app-task-button {
-    height: 26px;
-    min-height: 26px;
+    height: 28px;
+    min-height: 28px;
   }
   .show-desktop-btn {
     min-height: 24px;
