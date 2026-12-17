@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Christopia: CS Lab</title>
+    <script src="../js/embedded.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="https://unpkg.com/98.css@0.1.21/dist/98.css" />
+    <link rel="stylesheet" href="../css/style.css" />
+    <link rel="stylesheet" href="../css/embedded.css" />
+    <link rel="stylesheet" href="../css/labs.css" />
+  </head>
+  <body data-root="../" data-lab-category="cs">
+    <!-- Shared header: identical on every page except aria-current. -->
+    <header class="site-header">
+      <a class="brand" href="../home.html">Christopia</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+        Menu
+      </button>
+      <nav id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="../home.html">Home</a></li>
+          <li><a href="../tools.html" aria-current="page">Tools</a></li>
+          <li><a href="../social/index.html">Social</a></li>
+          <li><a href="../me.html">Me</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <!-- News ticker: edit the text here (same on every page). Pauses on hover. -->
+    <div class="ticker" role="marquee" aria-label="Site news">
+      <p class="ticker-track">
+        Welcome to Christopia &#9733; Now in 98: windows, a Start menu and a Tools desktop &#9733;
+        Every Math, CS and Social tool is live &#9733; New: a private journal, a forum and events
+        &#9733;
+      </p>
+    </div>
+
+    <nav class="address-bar" aria-label="Breadcrumb">
+      <span class="address-label" aria-hidden="true">Address</span>
+      <ol class="address">
+        <li><a href="../tools.html">Tools</a></li>
+        <li><a href="../tools.html#cs">CS</a></li>
+        <li aria-current="page">CS Lab</li>
+      </ol>
+    </nav>
+
+    <main class="tool-layout lab-layout">
+      <section class="window" id="lab-controls" aria-labelledby="lab-heading">
+        <div class="title-bar">
+          <h1 class="title-bar-text" id="lab-heading">
+            <img src="../images/icons/structures.svg" alt="" width="16" height="16" /> CS Lab<span
+              class="title-bar-program"
+              aria-hidden="true"
+            >
+              - cslab.exe</span
+            >
+          </h1>
+        </div>
+        <div class="window-body">
+          <form id="lab-form" class="lab-form">
+            <div class="lab-picker-row">
+              <div class="lab-field">
+                <label for="lab-picker">Simulation</label>
+                <select id="lab-picker"></select>
+              </div>
+              <div class="lab-field">
+                <label for="lab-seed">Seed</label>
+                <input id="lab-seed" type="number" min="0" step="1" value="0" />
+              </div>
+            </div>
+
+            <p id="lab-description" class="lab-description"></p>
+
+            <div class="lab-seed-row">
+              <div class="lab-field">
+                <label for="lab-input">Parameters / Input</label>
+              </div>
+              <button type="button" id="lab-example-btn">Load Example</button>
+            </div>
+            <textarea id="lab-input" rows="7" spellcheck="false"></textarea>
+
+            <div class="lab-transport" role="group" aria-label="Simulation controls">
+              <button type="submit" id="lab-run">Run</button>
+              <button type="button" id="lab-play">Play</button>
+              <button type="button" id="lab-pause">Pause</button>
+              <button type="button" id="lab-step">Step</button>
+              <button type="button" id="lab-rewind">Rewind</button>
+              <button type="button" id="lab-stop">Stop</button>
+            </div>
+
+            <div class="lab-playback-meta">
+              <div class="lab-speed-row">
+                <label for="lab-speed">Speed</label>
+                <select id="lab-speed">
+                  <option value="0.25">0.25x</option>
+                  <option value="0.5">0.5x</option>
+                  <option value="1" selected>1x</option>
+                  <option value="2">2x</option>
+                  <option value="4">4x</option>
+                  <option value="8">8x</option>
+                </select>
+              </div>
+              <div class="lab-progress-row">
+                <label for="lab-progress">Progress</label>
+                <progress id="lab-progress" max="1" value="0"></progress>
+                <span id="lab-progress-text" class="lab-progress-text">0 / 0</span>
+              </div>
+            </div>
+
+            <div class="lab-status-bar">
+              <p id="lab-status" role="status" aria-live="polite">Status: stopped</p>
+            </div>
+            <p id="lab-error" class="error" role="alert"></p>
+
+            <div class="lab-json-bar" role="group" aria-label="JSON state">
+              <button type="button" id="lab-save-json">Save JSON</button>
+              <button type="button" id="lab-load-json">Load JSON</button>
+              <input id="lab-load-file" type="file" accept=".json,application/json" hidden />
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="window" id="lab-stage" aria-labelledby="lab-stage-heading">
+        <div class="title-bar">
+          <h2 class="title-bar-text" id="lab-stage-heading">Viewport &amp; Telemetry</h2>
+        </div>
+        <div class="window-body lab-stage-body">
+          <div class="lab-frame-header">
+            <h3 id="lab-frame-title">Ready</h3>
+            <p id="lab-frame-detail">Select a simulation and click Run.</p>
+          </div>
+
+          <div class="lab-canvas-wrap">
+            <div class="lab-canvas-toolbar">
+              <span id="lab-view-mode" class="lab-view-badge">2D View</span>
+              <div class="lab-canvas-actions" role="group" aria-label="Viewport controls">
+                <button type="button" id="lab-zoom-in" title="Zoom in" aria-label="Zoom in">
+                  +
+                </button>
+                <button type="button" id="lab-zoom-out" title="Zoom out" aria-label="Zoom out">
+                  &minus;
+                </button>
+                <button type="button" id="lab-reset-view">Reset View</button>
+              </div>
+            </div>
+            <canvas
+              id="lab-canvas"
+              role="img"
+              aria-label="Interactive 2D and 3D simulation canvas"
+            ></canvas>
+          </div>
+
+          <div id="lab-audio-bar" class="lab-audio-bar" hidden>
+            <button type="button" id="lab-audio-btn">Play Audio (8000 Hz)</button>
+            <p id="lab-audio-status" role="status" aria-live="polite">Audio ready</p>
+          </div>
+
+          <div id="lab-table-wrap" class="lab-table-wrap" aria-label="Frame data table"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
+      <ul class="badges" aria-label="Site badges">
+        <li>
+          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" />
+        </li>
+        <li>
+          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+        </li>
+        <li>
+          <img
+            src="../images/badges/any-browser.svg"
+            alt="Best viewed in any browser"
+            width="88"
+            height="31"
+          />
+        </li>
+      </ul>
+      <p>
+        &copy; 2026 Christopia.
+        <a
+          href="https://github.com/ChrisMedkit/CS-235-IntroToAI/tree/main/Project%201%20-%20Christopia"
+          target="_blank"
+          rel="noopener noreferrer"
+          >GitHub</a
+        >
+      </p>
+    </footer>
+
+    <script type="module" src="../js/script.js"></script>
+    <script type="module" src="../js/labs/ui.js"></script>
+  </body>
+</html>
