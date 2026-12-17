@@ -15,6 +15,20 @@ python3 -m http.server 8124
 
 Tests (Node 18+, nothing to install): `npm test`
 
+## Try the Astra desktop
+
+On **Tools**, open **Math → Matrix Lab** twice, then **Function Plotter**. Each
+numbered window has its own inputs and results. Drag the title bars with a mouse
+or scroll through the stack on a phone. Use **Close** to remove just that window.
+The Start menu on Tools also opens these two apps in windows.
+
+**Open in new tab** starts a fresh copy of the standalone page. The original
+bookmarks and Home links still work. Edits stay in the open window until you
+close it or leave Tools. There is no desktop autosave in this version.
+
+See the [desktop checks and screenshots](tests/astra/README.md) for the optional
+Playwright journey.
+
 ## Layout
 - `index.html` (splash: big chrome title + a spinning CD-ROM "autorun" button), `home.html` (Home portal with the Services control panel), `tools.html` (the Tools desktop: Math and CS folder windows) and `me.html` (Me: the whole page is a desk with link objects and two sticky notes) at the root.
 - `math/`, `cs/`: one page per tool; the Tools desktop is their overview, and each page has a 98 address bar (`C:\Tools\Math\Plotter`).

@@ -96,7 +96,8 @@ function compute(A, op) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  $("matrix-form").addEventListener("submit", (e) => {
+  const form = $("matrix-form");
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
     $("matrix-error").textContent = "";
     try {
@@ -108,4 +109,5 @@ document.addEventListener("DOMContentLoaded", () => {
       $("matrix-error").textContent = err.message;
     }
   });
+  form.querySelector('[type="submit"]').disabled = false;
 });

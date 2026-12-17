@@ -71,13 +71,18 @@ function compileExpression(expr, mode) {
 }
 
 function layout(mode, win) {
+  const embedded = document.documentElement.classList.contains("embedded");
   const base = {
     paper_bgcolor: "#ffffff",
     plot_bgcolor: "#ffffff",
-    font: { family: "M PLUS Rounded 1c, system-ui, sans-serif", color: "#000000" },
+    // Plotly measures labels before web fonts finish loading in a new frame.
+    font: {
+      family: embedded ? "system-ui, sans-serif" : "M PLUS Rounded 1c, system-ui, sans-serif",
+      color: "#000000",
+    },
     margin: { l: 50, r: 20, t: 20, b: 40 },
     showlegend: true,
-    legend: { orientation: "h", y: -0.12 },
+    legend: { orientation: "h", y: embedded ? -0.36 : -0.12 },
     // The classic 16-color VGA palette, as on the Big-O page.
     colorway: [
       "#000080",
