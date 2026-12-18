@@ -98,14 +98,20 @@ test("explainExperiment sends selected transform snapshot data, uses grounded ci
     aiTransport: async (payload) => {
       capturedPayloads.push(payload);
       const userPayload = parseTransportUserPayload(payload);
-      const firstExcerptId = userPayload?.excerpts?.[0]?.id;
+      const firstExcerpt = userPayload?.excerpts?.[0];
+      const quotes = firstExcerpt
+        ? firstExcerpt.text
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => /^(Title:|Matrix dimensions:|Determinant:|Trace:)/.test(line))
+        : [];
       return {
         message: {
           role: "assistant",
           content: JSON.stringify({
-            answer:
-              "The 3D linear transformation scales the x, y, and z axes by 2, 3, and 4 (det = 24, trace = 9).",
-            citations: firstExcerptId ? [firstExcerptId] : [],
+            supported: quotes.length > 0,
+            citations: firstExcerpt?.id && quotes.length > 0 ? [firstExcerpt.id] : [],
+            quotes,
           }),
         },
       };
@@ -140,7 +146,10 @@ test("explainExperiment sends selected transform snapshot data, uses grounded ci
 
   assert.equal(typeof explanation, "string");
   assert.ok(explanation.trim().length > 0);
-  assert.match(explanation, /det = 24/);
+  assert.match(explanation, /\[Source-backed\]/);
+  assert.match(explanation, /Determinant:\s*24/);
+  assert.match(explanation, /Trace:\s*9/);
+  assert.match(explanation, /Revision:\s*3/);
 
   assert.equal(capturedPayloads.length, 1);
   const sent = capturedPayloads[0];

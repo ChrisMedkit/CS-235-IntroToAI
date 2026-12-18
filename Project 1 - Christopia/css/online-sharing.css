@@ -123,6 +123,7 @@
 .os-btn:focus-visible,
 .os-subtab:focus-visible,
 .os-friend-btn:focus-visible,
+.os-cal-day:focus-visible,
 .os-input:focus-visible,
 .os-textarea:focus-visible,
 .os-select:focus-visible,
@@ -133,7 +134,8 @@
 
 .os-btn-primary:focus-visible,
 .os-subtab.is-active:focus-visible,
-.os-friend-btn.is-active:focus-visible {
+.os-friend-btn.is-active:focus-visible,
+.os-cal-day.is-selected:focus-visible {
   box-shadow: inset 0 0 0 2px #ffffff;
 }
 
@@ -586,6 +588,218 @@
   cursor: pointer;
 }
 
+/* ---------- Shared Monthly Calendar & RSVP ---------- */
+.os-cal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.os-cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.os-cal-nav-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.os-cal-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.os-cal-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: rgb(255 255 255 / 0.72);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.os-cal-weekdays,
+.os-cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.os-cal-weekday {
+  padding: 3px 2px;
+  text-align: center;
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+  background: rgb(215 238 252 / 0.85);
+}
+
+.os-cal-cell {
+  min-width: 0;
+}
+
+.os-cal-day {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #000000);
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+}
+
+.os-cal-day:hover {
+  background: #eaf6fd;
+}
+
+.os-cal-day.is-outside-month {
+  background: rgb(236 247 253 / 0.55);
+  color: var(--muted, #555555);
+}
+
+.os-cal-day.is-today {
+  background: #dff1fc;
+  box-shadow:
+    inset 0 0 0 2px #0b6fa4,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff;
+}
+
+.os-cal-day.is-selected {
+  background: var(--select, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+  font-weight: 700;
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.os-cal-day-num {
+  line-height: 1.1;
+}
+
+.os-cal-day-count {
+  align-self: flex-end;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--pressed, #cfe8f7);
+  color: var(--accent-strong, #0b5f8f);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.os-cal-day.is-selected .os-cal-day-count {
+  background: rgb(255 255 255 / 0.25);
+  color: #ffffff;
+}
+
+.os-cal-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.os-cal-agenda-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.os-cal-agenda-title {
+  margin: 0;
+}
+
+.os-cal-agenda-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.os-cal-mode-btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.os-event-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.os-rsvp-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.os-rsvp-btn {
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+.os-rsvp-btn.is-active {
+  background: var(--select, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+  font-weight: 700;
+}
+
+.os-rsvp-status.is-going {
+  background: #d8f3dc;
+  color: #14532d;
+}
+
+.os-rsvp-status.is-maybe {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.os-rsvp-status.is-declined {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
 /* ---------- Stacked Phones Responsive Layout ---------- */
 @media (max-width: 720px) {
   .os-split {
@@ -626,12 +840,41 @@
   .os-photo-grid {
     grid-template-columns: 1fr;
   }
+
+  .os-btn {
+    min-width: 0;
+  }
+
+  .os-cal-toolbar,
+  .os-cal-agenda-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .os-cal-nav-group,
+  .os-cal-agenda-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .os-cal-day {
+    min-height: 40px;
+    padding: 3px;
+  }
+
+  .os-rsvp-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 720px), (pointer: coarse) {
   .os-btn,
   .os-subtab,
   .os-friend-btn,
+  .os-cal-day,
+  .os-rsvp-btn,
+  .os-cal-mode-btn,
   .os-input,
   .os-select {
     min-height: 38px;
@@ -671,5 +914,20 @@
 
   .os-friend-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .os-cal-nav-group .os-btn,
+  .os-cal-agenda-filters .os-btn,
+  .os-rsvp-group .os-btn {
+    padding: 4px 6px;
+  }
+
+  .os-cal-weekday {
+    padding: 3px 1px;
+    font-size: 10px;
+  }
+
+  .os-cal-day {
+    padding: 2px;
   }
 }

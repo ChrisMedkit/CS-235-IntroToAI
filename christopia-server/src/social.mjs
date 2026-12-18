@@ -6,6 +6,10 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 const NAMED_COLOR_RE = /^[a-zA-Z]{1,20}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const ISO_DATE_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](\d{2}):(\d{2}))?)?$/;
+
+const VALID_RSVP_RESPONSES = new Set(["going", "maybe", "declined"]);
 
 const VALID_KINDS = new Set([
   "message",
@@ -114,6 +118,44 @@ function validateBoundedString(value, field, maxLen, { allowNewlines = true } = 
 
 function validateDateString(value) {
   const str = validateBoundedString(value, "date", LIMITS.date, { allowNewlines: false });
+  const match = ISO_DATE_RE.exec(str);
+  if (!match) {
+    throw new SocialError(400, "invalid_date", "date must be a valid ISO date or datetime string.");
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    throw new SocialError(400, "invalid_date", "date has an out-of-range month or day.");
+  }
+
+  const calendarCheck = new Date(0);
+  calendarCheck.setUTCFullYear(year, month - 1, day);
+  if (
+    calendarCheck.getUTCFullYear() !== year ||
+    calendarCheck.getUTCMonth() !== month - 1 ||
+    calendarCheck.getUTCDate() !== day
+  ) {
+    throw new SocialError(400, "invalid_date", "date is not a valid calendar date.");
+  }
+
+  if (match[4] !== undefined) {
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = match[6] !== undefined ? Number(match[6]) : 0;
+    if (hour > 23 || minute > 59 || second > 59) {
+      throw new SocialError(400, "invalid_date", "date has an out-of-range time component.");
+    }
+    if (match[7] !== undefined) {
+      const tzHour = Number(match[7]);
+      const tzMin = Number(match[8]);
+      if (tzHour > 23 || tzMin > 59) {
+        throw new SocialError(400, "invalid_date", "date has an out-of-range timezone offset.");
+      }
+    }
+  }
+
   const parsed = Date.parse(str);
   if (!Number.isFinite(parsed)) {
     throw new SocialError(400, "invalid_date", "date must be a valid ISO date or datetime string.");
@@ -451,6 +493,35 @@ function handleRemove(ctx, body) {
   return { removed: true, id };
 }
 
+function handleRsvp(ctx, body) {
+  assertAllowedKeys(body, new Set(["op", "id", "response"]), "rsvp payload");
+  const id = validateBoundedString(body.id, "id", LIMITS.id, { allowNewlines: false });
+  if (typeof body.response !== "string" || !VALID_RSVP_RESPONSES.has(body.response)) {
+    throw new SocialError(400, "invalid_rsvp", 'response must be "going", "maybe", or "declined".');
+  }
+
+  const social = ensureSocialStore(ctx.db);
+  const item = social.items.find((it) => it.id === id);
+  if (!item) {
+    throw new SocialError(404, "not_found", "Social item not found.");
+  }
+  if (item.kind !== "event") {
+    throw new SocialError(400, "invalid_rsvp_target", "RSVP is only supported for event items.");
+  }
+  if (item.to !== ctx.username) {
+    throw new SocialError(403, "rsvp_forbidden", "Only the event recipient may RSVP to this event.");
+  }
+  if (!ctx.canShare(item.from)) {
+    throw new SocialError(403, "rsvp_forbidden", `RSVP with "${item.from}" is not permitted.`);
+  }
+
+  if (item.rsvp !== body.response) {
+    item.rsvp = body.response;
+  }
+
+  return { item: structuredClone(item) };
+}
+
 function handleJournalGet(ctx, body) {
   assertAllowedKeys(body, new Set(["op"]), "journalGet payload");
   const social = ensureSocialStore(ctx.db);
@@ -518,6 +589,8 @@ export function applySocial(ctx, body) {
       return handleCreate(validCtx, body);
     case "remove":
       return handleRemove(validCtx, body);
+    case "rsvp":
+      return handleRsvp(validCtx, body);
     case "journalGet":
       return handleJournalGet(validCtx, body);
     case "journalPut":

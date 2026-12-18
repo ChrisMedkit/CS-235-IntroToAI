@@ -151,11 +151,17 @@
           <section class="assistant-panel" aria-labelledby="voice-heading">
             <div class="assistant-panel-head">
               <h2 id="voice-heading">Local Voice</h2>
-              <span id="voice-status" class="meta" aria-live="polite">Checking local voice...</span>
+              <span
+                id="voice-status"
+                class="assistant-badge voice-status-badge"
+                data-state="checking"
+                aria-live="polite"
+                >Checking local voice...</span
+              >
             </div>
             <p class="assistant-hint">
-              Explicit activation only. Uses local-only browser speech when supported; normal chat
-              controls always work offline.
+              Explicit activation only. Uses local-only browser speech with no remote fallback;
+              stops automatically on minimize or close.
             </p>
             <div class="button-row">
               <button type="button" id="voice-speak-btn" disabled>Speak Answer</button>
@@ -182,6 +188,64 @@
         <div class="window-body assistant-chat-body">
           <div id="assistant-notify" class="notice assistant-notify" role="status" aria-live="polite" hidden></div>
           <p id="assistant-error" class="error" role="alert"></p>
+
+          <!-- Interactive Guided Practice Tutor (100% local by default) -->
+          <section class="assistant-panel tutor-panel" id="tutor-panel" aria-labelledby="tutor-heading">
+            <div class="assistant-panel-head">
+              <h3 id="tutor-heading">Interactive Tutor &amp; Guided Practice</h3>
+              <span id="tutor-progress" class="assistant-badge" aria-live="polite"
+                >Solved: 0 · Streak: 0</span
+              >
+            </div>
+            <div class="tutor-toolbar">
+              <div class="field-row-stacked tutor-topic-field">
+                <label for="tutor-topic-select">Practice Topic</label>
+                <select id="tutor-topic-select" aria-label="Practice Topic">
+                  <option value="all">All Topics (Algorithms &amp; Math)</option>
+                </select>
+              </div>
+              <span id="tutor-problem-counter" class="meta">Problem 1 of 1</span>
+            </div>
+            <div class="tutor-card">
+              <div class="tutor-card-head">
+                <strong id="tutor-problem-title">Loading practice problem...</strong>
+                <span id="tutor-problem-category" class="source-type-tag">algorithms</span>
+              </div>
+              <p id="tutor-problem-prompt" class="tutor-problem-prompt"></p>
+              <ol id="tutor-hints-list" class="tutor-hints-list" aria-live="polite" hidden></ol>
+              <form id="tutor-form" class="tutor-form">
+                <label for="tutor-answer-input">Your Answer</label>
+                <div class="tutor-answer-row">
+                  <input
+                    id="tutor-answer-input"
+                    type="text"
+                    placeholder="Enter your answer..."
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button type="submit" id="tutor-check-btn">Check Answer</button>
+                </div>
+              </form>
+              <div class="button-row tutor-actions">
+                <button type="button" id="tutor-hint-btn">Hint</button>
+                <button type="button" id="tutor-next-btn">Next Problem</button>
+                <button
+                  type="button"
+                  id="tutor-explain-ai-btn"
+                  title="Requires explicit Local Home AI opt-in"
+                >
+                  Explain with Local AI
+                </button>
+              </div>
+              <div
+                id="tutor-feedback"
+                class="tutor-feedback"
+                role="status"
+                aria-live="polite"
+                hidden
+              ></div>
+            </div>
+          </section>
 
           <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Assistant messages">
             <article class="chat-msg chat-msg-assistant">

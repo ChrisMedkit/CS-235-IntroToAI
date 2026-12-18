@@ -363,6 +363,170 @@ test("POST /ai distinguishes source-backed vs general tutoring, rejects invalid 
   assert.deepEqual(refusalBody.citations, []);
 });
 
+test("POST /ai grounded mode enforces structured verbatim extraction and query relevance gating", async (t) => {
+  const dataDir = await makeTempDir("christopia-ai-grounded-");
+  const capturedPayloads = [];
+  let nextResponse = null;
+
+  const srv = await startCustomServer(dataDir, {
+    aiModel: "qwen2.5:1.5b",
+    aiTransport: async (payload) => {
+      capturedPayloads.push(payload);
+      return {
+        message: {
+          role: "assistant",
+          content: JSON.stringify(nextResponse),
+        },
+      };
+    },
+  });
+
+  t.after(async () => {
+    await srv.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  });
+
+  const authHeaders = {
+    Authorization: `Bearer ${TEST_TOKEN}`,
+    Origin: ALLOWED_ORIGIN,
+    "Content-Type": "application/json",
+  };
+
+  // 1. Mismatch: model hallucinates outside knowledge ("Paris") citing a valid excerpt ID
+  nextResponse = {
+    supported: true,
+    citations: ["note-321"],
+    quotes: ["Paris"],
+  };
+  const mismatchRes = await fetch(`${srv.url}/ai`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: "What is the capital of France?",
+      excerpts: [{ id: "note-321", text: "The study room number is 8642." }],
+    }),
+  });
+  assert.equal(mismatchRes.status, 200);
+  const mismatchBody = await mismatchRes.json();
+  assert.match(mismatchBody.answer, /^Refusal \(source-backed\):/);
+  assert.deepEqual(mismatchBody.citations, []);
+
+  // Verify grounded request uses structured JSON schema with citation enum and temperature 0
+  const groundedPayload = capturedPayloads.at(-1);
+  assert.equal(typeof groundedPayload.format, "object");
+  assert.equal(groundedPayload.format.type, "object");
+  assert.deepEqual(groundedPayload.format.required, ["supported", "citations", "quotes"]);
+  assert.deepEqual(groundedPayload.format.properties?.citations?.items?.enum, ["note-321"]);
+  assert.equal(groundedPayload.options?.temperature, 0);
+
+  // 2. No matching words: model quotes verbatim text from cited ID, but zero query relevance
+  nextResponse = {
+    supported: true,
+    citations: ["note-321"],
+    quotes: ["The study room number is 8642."],
+  };
+  const noMatchRes = await fetch(`${srv.url}/ai`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: "What is the capital of France?",
+      excerpts: [{ id: "note-321", text: "The study room number is 8642." }],
+    }),
+  });
+  assert.equal(noMatchRes.status, 200);
+  const noMatchBody = await noMatchRes.json();
+  assert.match(noMatchBody.answer, /^Refusal \(source-backed\):/);
+  assert.deepEqual(noMatchBody.citations, []);
+
+  // 3. Unsupported answer with valid ID (supported: false or empty quotes)
+  nextResponse = {
+    supported: false,
+    citations: ["note-321"],
+    quotes: ["The study room number is 8642."],
+  };
+  const unsupportedValidIdRes = await fetch(`${srv.url}/ai`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: "What is the study room number?",
+      excerpts: [{ id: "note-321", text: "The study room number is 8642." }],
+    }),
+  });
+  assert.equal(unsupportedValidIdRes.status, 200);
+  const unsupportedValidIdBody = await unsupportedValidIdRes.json();
+  assert.match(unsupportedValidIdBody.answer, /^Refusal \(source-backed\):/);
+  assert.deepEqual(unsupportedValidIdBody.citations, []);
+
+  // 4. Genuine support: structured verbatim quote from relevant cited excerpt
+  nextResponse = {
+    supported: true,
+    citations: ["note-321"],
+    quotes: ["The study room number is 8642."],
+  };
+  const genuineRes = await fetch(`${srv.url}/ai`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: "What is the study room number?",
+      excerpts: [
+        { id: "note-321", text: "The study room number is 8642." },
+        { id: "note-999", text: "Unrelated cafeteria menu." },
+      ],
+    }),
+  });
+  assert.equal(genuineRes.status, 200);
+  const genuineBody = await genuineRes.json();
+  assert.equal(genuineBody.answer, "[Source-backed] The study room number is 8642.");
+  assert.deepEqual(genuineBody.citations, ["note-321"]);
+
+  // 5. Missing quotes when supported: true (and no answer field) refuses cleanly without TypeError
+  nextResponse = {
+    supported: true,
+    citations: ["note-321"],
+  };
+  const missingQuotesRes = await fetch(`${srv.url}/ai`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: "What is the study room number?",
+      excerpts: [{ id: "note-321", text: "The study room number is 8642." }],
+    }),
+  });
+  assert.equal(missingQuotesRes.status, 200);
+  const missingQuotesBody = await missingQuotesRes.json();
+  assert.match(missingQuotesBody.answer, /^Refusal \(source-backed\):/);
+  assert.deepEqual(missingQuotesBody.citations, []);
+
+  // 6. Framing/title words in question with UUID excerpt ID still accept verbatim sentence answer
+  const uuidId = "550e8400-e29b-41d4-a716-446655440000";
+  nextResponse = {
+    supported: true,
+    citations: [uuidId],
+    quotes: ["The primary telescope mirror diameter is 427 centimeters and its backup coolant is Neon-Q4."],
+  };
+  const framedRes = await fetch(`${srv.url}/ai`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: "According to the Meridian-7 Observatory Record note, what is the primary telescope mirror diameter?",
+      excerpts: [
+        {
+          id: uuidId,
+          text: "Meridian-7 Observatory Record: The primary telescope mirror diameter is 427 centimeters and its backup coolant is Neon-Q4.",
+        },
+      ],
+    }),
+  });
+  assert.equal(framedRes.status, 200);
+  const framedBody = await framedRes.json();
+  assert.equal(
+    framedBody.answer,
+    "[Source-backed] The primary telescope mirror diameter is 427 centimeters and its backup coolant is Neon-Q4."
+  );
+  assert.deepEqual(framedBody.citations, [uuidId]);
+  assert.deepEqual(capturedPayloads.at(-1).format.properties?.citations?.items?.enum, [uuidId]);
+});
+
 test("POST /online/<action> enforces exact-origin CORS before Home bearer gate and isolates failures", async (t) => {
   const dataDir = await makeTempDir("christopia-online-");
   const srv = await startCustomServer(dataDir);

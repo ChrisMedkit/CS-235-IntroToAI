@@ -94,14 +94,20 @@ async function startLocalAppServer({ dataDir, token, allowedOrigins }) {
     aiTransport: async (payload) => {
       capturedAiPayloads.push(payload);
       const userPayload = parseTransportUserPayload(payload);
-      const firstExcerptId = userPayload?.excerpts?.[0]?.id;
+      const firstExcerpt = userPayload?.excerpts?.[0];
+      const quotes = firstExcerpt
+        ? firstExcerpt.text
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => /^(Title:|Matrix dimensions:|Determinant:|Trace:)/.test(line))
+        : [];
       return {
         message: {
           role: "assistant",
           content: JSON.stringify({
-            answer:
-              "Deterministic AI summary: the 3D linear transformation scales the coordinate axes cleanly with grounded record citations.",
-            citations: firstExcerptId ? [firstExcerptId] : [],
+            supported: quotes.length > 0,
+            citations: firstExcerpt?.id && quotes.length > 0 ? [firstExcerpt.id] : [],
+            quotes,
           }),
         },
       };
@@ -451,7 +457,10 @@ async function main() {
       },
       { label: "#exp-ai-answer populated" },
     );
-    assert.match(aiAnswerText, /Deterministic AI summary/i);
+    assert.match(aiAnswerText, /\[Source-backed\]/);
+    assert.match(aiAnswerText, /Determinant:\s*120/);
+    assert.match(aiAnswerText, /Trace:\s*15/);
+    assert.match(aiAnswerText, /Revision:\s*4/);
     assert.ok(appServer.capturedAiPayloads.length >= 1, "Expected deterministic aiTransport to be called");
 
     // 11. Download #exp-export and assert valid LaTeX containing final matrix & AI answer.
@@ -468,10 +477,10 @@ async function main() {
       tex,
       /\\begin\{bmatrix\}[\s\S]*4\s*&\s*0\s*&\s*0[\s\S]*0\s*&\s*5\s*&\s*0[\s\S]*0\s*&\s*0\s*&\s*6[\s\S]*\\end\{bmatrix\}/,
     );
-    assert.match(
-      tex,
-      /Deterministic AI summary:\s*the 3D linear transformation scales the coordinate axes cleanly with grounded record citations\./,
-    );
+    assert.match(tex, /\\det\(A\)\s*=\s*120/);
+    assert.match(tex, /Revision\s*4/);
+    assert.match(tex, /Determinant:\s*120/);
+    assert.match(tex, /Trace:\s*15/);
     assert.match(tex, /\\end\{document\}/);
 
     // 12. Owner revokes access via #exp-revoke and verify Bob's access is removed.

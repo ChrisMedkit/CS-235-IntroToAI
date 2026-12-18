@@ -15,10 +15,12 @@
   src: url("../fonts/rocketpopital.woff") format("woff");
   font-display: swap;
 }
-@font-face {
-  font-family: "Digit LoFi";
-  src: url("../fonts/digit-lo-fi.woff") format("woff");
-  font-display: swap;
+@supports not (-moz-orient: inline) {
+  @font-face {
+    font-family: "Digit LoFi";
+    src: url("../fonts/digit-lo-fi.woff") format("woff");
+    font-display: swap;
+  }
 }
 @font-face {
   font-family: "Minecraft";
@@ -72,6 +74,13 @@
   /* Home/tool background. Export your Photoshop collage to images/bg-collage.jpg
      (see README "Background"), then replace `none` with: url("../images/bg-collage.jpg") */
   --bg-collage: none;
+}
+
+/* Firefox's font sanitizer rejects Digit LoFi's hdmx table; use monospace fallback in Gecko. */
+@supports (-moz-orient: inline) {
+  :root {
+    --font-digital: var(--mono);
+  }
 }
 
 *,

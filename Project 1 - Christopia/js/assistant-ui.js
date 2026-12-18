@@ -5,6 +5,13 @@
 
 import { listSources, searchSources, offlineTutor, askModel } from "./assistant-core.js";
 import { initAssistantActions } from "./assistant-actions.js";
+import {
+  listTutorTopics,
+  createTutorSession,
+  buildTutorExplanationPrompt,
+  buildTutorDriveQuery,
+  getCanonicalTutorSolution,
+} from "./assistant-tutor.js";
 
 function isLoopbackHostname(hostname) {
   if (typeof hostname !== "string") return false;
@@ -80,6 +87,21 @@ export function initAssistantUI() {
   const statusSourcesEl = document.getElementById("status-sources");
   const statusVoiceEl = document.getElementById("status-voice");
 
+  const tutorTopicSelect = document.getElementById("tutor-topic-select");
+  const tutorProgressEl = document.getElementById("tutor-progress");
+  const tutorCounterEl = document.getElementById("tutor-problem-counter");
+  const tutorTitleEl = document.getElementById("tutor-problem-title");
+  const tutorCategoryEl = document.getElementById("tutor-problem-category");
+  const tutorPromptEl = document.getElementById("tutor-problem-prompt");
+  const tutorHintsList = document.getElementById("tutor-hints-list");
+  const tutorForm = document.getElementById("tutor-form");
+  const tutorAnswerInput = document.getElementById("tutor-answer-input");
+  const tutorCheckBtn = document.getElementById("tutor-check-btn");
+  const tutorHintBtn = document.getElementById("tutor-hint-btn");
+  const tutorNextBtn = document.getElementById("tutor-next-btn");
+  const tutorExplainAiBtn = document.getElementById("tutor-explain-ai-btn");
+  const tutorFeedbackEl = document.getElementById("tutor-feedback");
+
   if (!chatForm || !chatLog || !sourcesList) return null;
 
   const lifecycleAc = new AbortController();
@@ -101,11 +123,14 @@ export function initAssistantUI() {
   const selectedIds = new Set();
   let lastAnswer = "";
 
-  // Voice state (local-only, explicit activation).
+  // Voice state (local-only, explicit activation, no remote fallback).
   let localVoices = [];
   let activeRecognition = null;
   let isListening = false;
+  let isSpeaking = false;
+  let voiceStopReason = "";
   let actionsHandle = null;
+  const tutorSession = tutorForm ? createTutorSession({ topic: "all" }) : null;
 
   function notify(message) {
     if (!notifyEl) return;
@@ -149,6 +174,7 @@ export function initAssistantUI() {
     isBusy = busy;
     if (chatSendBtn) chatSendBtn.disabled = busy;
     if (chatCancelBtn) chatCancelBtn.disabled = !busy;
+    if (tutorExplainAiBtn) tutorExplainAiBtn.disabled = busy;
   }
 
   function updateModeUI() {
@@ -514,7 +540,197 @@ export function initAssistantUI() {
     }
   }
 
-  // ---------- Local-only voice controls (explicit activation only) ----------
+  // ---------- Interactive Tutor (100% local practice, guarded AI explanation) ----------
+  function renderTutorState() {
+    if (!tutorSession) return;
+    const state = tutorSession.getState();
+
+    if (tutorProgressEl) {
+      tutorProgressEl.textContent = `Solved: ${state.solvedCount} · Streak: ${state.streak}`;
+    }
+    if (tutorCounterEl) {
+      tutorCounterEl.textContent = `Problem ${state.problemIndex + 1} of ${state.problemCount}`;
+    }
+    if (tutorTitleEl) tutorTitleEl.textContent = state.problem.title;
+    if (tutorCategoryEl) tutorCategoryEl.textContent = state.problem.category;
+    if (tutorPromptEl) tutorPromptEl.textContent = state.problem.prompt;
+    if (tutorAnswerInput) {
+      tutorAnswerInput.placeholder = state.problem.placeholder || "Enter your answer...";
+    }
+
+    if (tutorHintsList) {
+      tutorHintsList.replaceChildren();
+      if (state.hints.length > 0) {
+        for (const hintText of state.hints) {
+          const li = document.createElement("li");
+          li.textContent = hintText;
+          tutorHintsList.append(li);
+        }
+        tutorHintsList.hidden = false;
+      } else {
+        tutorHintsList.hidden = true;
+      }
+    }
+
+    if (tutorHintBtn) {
+      tutorHintBtn.disabled = !state.hasMoreHints;
+      tutorHintBtn.textContent = state.hasMoreHints
+        ? `Hint (${state.hintsRevealed}/${state.problem.totalHints})`
+        : "No More Hints";
+    }
+
+    if (tutorFeedbackEl) {
+      if (state.lastFeedback) {
+        tutorFeedbackEl.textContent = state.lastFeedback;
+        tutorFeedbackEl.dataset.result = state.lastResult || "";
+        tutorFeedbackEl.hidden = false;
+      } else {
+        tutorFeedbackEl.textContent = "";
+        delete tutorFeedbackEl.dataset.result;
+        tutorFeedbackEl.hidden = true;
+      }
+    }
+  }
+
+  function populateTutorTopics() {
+    if (!tutorTopicSelect) return;
+    tutorTopicSelect.replaceChildren();
+    for (const topic of listTutorTopics()) {
+      const opt = document.createElement("option");
+      opt.value = topic.id;
+      opt.textContent = topic.label;
+      tutorTopicSelect.append(opt);
+    }
+  }
+
+  async function explainTutorWithAI() {
+    if (!tutorSession) return;
+    setError("");
+    notify("");
+
+    if (!homeConnected || !aiOptInCheckbox?.checked) {
+      setError(
+        "Connect Local Home AI with explicit opt-in first to request an AI explanation.",
+      );
+      return;
+    }
+
+    const state = tutorSession.getState();
+
+    invalidateInFlight();
+    const controller = new AbortController();
+    activeRequestAc = controller;
+    const gen = ++requestGen;
+    const submittedIds = getSelectedIds();
+
+    appendChatMessage({
+      role: "user",
+      badge: `Tutor Explain${submittedIds.length > 0 ? ` · ${submittedIds.length} source(s)` : ""}`,
+      text: `Explain: ${state.problem.title} — ${state.problem.prompt}`,
+    });
+    renderCitedExcerpts([]);
+    setBusy(true);
+
+    try {
+      let excerpts = [];
+      let modelQuestion = "";
+      if (submittedIds.length > 0) {
+        modelQuestion = buildTutorDriveQuery(state.problem);
+        try {
+          excerpts = await searchSources(modelQuestion, submittedIds);
+        } catch (err) {
+          if (cleanedUp || gen !== requestGen || controller.signal.aborted) return;
+          lastAnswer = "";
+          renderCitedExcerpts([]);
+          updateVoiceControls();
+          setError(err?.message || "Selected Drive source check failed.");
+          await refreshSources();
+          return;
+        }
+
+        if (cleanedUp || gen !== requestGen || controller.signal.aborted) return;
+
+        if (excerpts.length === 0) {
+          lastAnswer = "";
+          renderCitedExcerpts([]);
+          updateVoiceControls();
+          appendChatMessage({
+            role: "assistant",
+            badge: "No Source Match",
+            text: "No matching excerpts were found in the selected Drive sources for this tutor explanation. No answer was generated.",
+            isRefusal: true,
+          });
+          return;
+        }
+      } else {
+        modelQuestion = buildTutorExplanationPrompt(state.problem, {
+          userAnswer: tutorAnswerInput?.value ?? "",
+          hintsRevealed: state.hintsRevealed,
+          solved: state.solved,
+        });
+      }
+
+      const result = await askModel({
+        baseUrl: homeBaseUrl,
+        token: homeToken,
+        question: modelQuestion,
+        excerpts,
+        signal: controller.signal,
+      });
+
+      if (cleanedUp || gen !== requestGen || controller.signal.aborted) return;
+
+      const isGroundedRefusal = submittedIds.length > 0 && result.citations.length === 0;
+      if (isGroundedRefusal) {
+        lastAnswer = "";
+        renderCitedExcerpts([]);
+        appendChatMessage({
+          role: "assistant",
+          badge: "Local Home AI (Refusal)",
+          text: result.answer,
+          isRefusal: true,
+        });
+      } else {
+        lastAnswer = result.answer;
+        const citedSet = new Set(result.citations);
+        const citedExcerpts =
+          citedSet.size > 0 ? excerpts.filter((ex) => citedSet.has(ex.id)) : [];
+        renderCitedExcerpts(citedExcerpts);
+        appendChatMessage({
+          role: "assistant",
+          badge: "Local Home AI · Tutor Explanation",
+          text: result.answer,
+          citations: result.citations,
+        });
+        if (submittedIds.length === 0) {
+          const authoritative = getCanonicalTutorSolution(state.problem.id);
+          if (authoritative) {
+            appendChatMessage({
+              role: "assistant",
+              badge: "Authoritative Local Solution",
+              text: `Answer: ${authoritative.answer}\n${authoritative.explanation}`,
+            });
+          }
+        }
+      }
+      updateVoiceControls();
+    } catch (err) {
+      if (cleanedUp || gen !== requestGen || controller.signal.aborted || err?.name === "AbortError") {
+        return;
+      }
+      lastAnswer = "";
+      renderCitedExcerpts([]);
+      updateVoiceControls();
+      setError(err?.message || "Tutor AI explanation request failed.");
+    } finally {
+      if (gen === requestGen) {
+        activeRequestAc = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  // ---------- Local-only voice controls (explicit activation, no remote fallback) ----------
   function refreshLocalVoices() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       localVoices = [];
@@ -530,7 +746,12 @@ export function initAssistantUI() {
 
   function hasLocalRecognition() {
     if (typeof window === "undefined") return false;
-    return typeof (window.SpeechRecognition || window.webkitSpeechRecognition) === "function";
+    const RecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (typeof RecognitionCtor !== "function") return false;
+    // Refuse remote-only speech recognition fallback: require local processing support.
+    return Boolean(
+      RecognitionCtor.prototype && "processLocally" in RecognitionCtor.prototype,
+    );
   }
 
   function updateVoiceControls() {
@@ -538,44 +759,91 @@ export function initAssistantUI() {
     const ttsReady = localVoices.length > 0 && typeof window.SpeechSynthesisUtterance === "function";
     const sttReady = hasLocalRecognition();
 
-    if (voiceSpeakBtn) voiceSpeakBtn.disabled = !ttsReady || !lastAnswer;
+    if (voiceSpeakBtn) {
+      voiceSpeakBtn.disabled = !ttsReady || !lastAnswer || isSpeaking || isListening;
+    }
     if (voiceStopSpeakBtn) {
-      voiceStopSpeakBtn.disabled =
-        typeof window === "undefined" || !("speechSynthesis" in window);
+      voiceStopSpeakBtn.disabled = !isSpeaking;
     }
     if (voiceDictateBtn) {
-      voiceDictateBtn.disabled = !sttReady;
+      voiceDictateBtn.disabled = !sttReady || isSpeaking;
       voiceDictateBtn.textContent = isListening ? "Stop Dictation" : "Dictate";
     }
 
-    let summary = "Unavailable";
-    if (ttsReady && sttReady) summary = "Local TTS + Dictation";
-    else if (ttsReady) summary = "Local TTS ready";
-    else if (sttReady) summary = "Dictation ready (explicit)";
+    let state = "unavailable";
+    let summary = "Local-only voice unavailable";
+    if (isSpeaking) {
+      state = "speaking";
+      summary = "Speaking (local)";
+    } else if (isListening) {
+      state = "listening";
+      summary = "Listening (local)";
+    } else if (voiceStopReason) {
+      state = "stopped";
+      summary = voiceStopReason;
+    } else if (ttsReady && sttReady) {
+      state = "ready";
+      summary = "Local TTS + Dictation";
+    } else if (ttsReady) {
+      state = "ready";
+      summary = "Local TTS ready";
+    } else if (sttReady) {
+      state = "ready";
+      summary = "Local Dictation ready";
+    }
 
-    if (voiceStatusEl) voiceStatusEl.textContent = summary;
+    if (voiceStatusEl) {
+      voiceStatusEl.textContent = summary;
+      voiceStatusEl.dataset.state = state;
+    }
     if (statusVoiceEl) statusVoiceEl.textContent = `Voice: ${summary}`;
   }
 
   function speakLastAnswer() {
     if (!lastAnswer) return;
     refreshLocalVoices();
-    if (localVoices.length === 0 || typeof window.SpeechSynthesisUtterance !== "function") {
+    if (
+      localVoices.length === 0 ||
+      localVoices[0]?.localService !== true ||
+      typeof window.SpeechSynthesisUtterance !== "function"
+    ) {
       setError("No local-only speech synthesis voice is available on this device.");
       updateVoiceControls();
       return;
+    }
+    if (isListening) {
+      stopDictation({ silent: true });
     }
     try {
       window.speechSynthesis.cancel();
       const utterance = new window.SpeechSynthesisUtterance(lastAnswer);
       utterance.voice = localVoices[0];
+      utterance.onstart = () => {
+        isSpeaking = true;
+        voiceStopReason = "";
+        updateVoiceControls();
+      };
+      utterance.onend = () => {
+        isSpeaking = false;
+        updateVoiceControls();
+      };
+      utterance.onerror = () => {
+        isSpeaking = false;
+        updateVoiceControls();
+      };
+      isSpeaking = true;
+      voiceStopReason = "";
+      updateVoiceControls();
       window.speechSynthesis.speak(utterance);
     } catch (err) {
+      isSpeaking = false;
+      updateVoiceControls();
       setError(err?.message || "Local speech synthesis failed.");
     }
   }
 
-  function stopSpeaking() {
+  function stopSpeaking({ reason = "Stopped", silent = false } = {}) {
+    const wasSpeaking = isSpeaking;
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
@@ -583,9 +851,15 @@ export function initAssistantUI() {
         // Ignore synthesis cancel errors.
       }
     }
+    isSpeaking = false;
+    if (!silent && wasSpeaking && reason) {
+      voiceStopReason = reason;
+    }
+    updateVoiceControls();
   }
 
-  function stopDictation() {
+  function stopDictation({ reason = "Stopped", silent = false } = {}) {
+    const wasListening = isListening || Boolean(activeRecognition);
     if (activeRecognition) {
       try {
         activeRecognition.abort();
@@ -595,26 +869,39 @@ export function initAssistantUI() {
       activeRecognition = null;
     }
     isListening = false;
+    if (!silent && wasListening && reason) {
+      voiceStopReason = reason;
+    }
     updateVoiceControls();
+  }
+
+  function stopAllVoice(reason = "Stopped") {
+    stopSpeaking({ reason, silent: !isSpeaking });
+    stopDictation({ reason, silent: !isListening });
   }
 
   function toggleDictation() {
     if (isListening) {
-      stopDictation();
+      stopDictation({ reason: "Stopped" });
       return;
     }
-    const RecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (typeof RecognitionCtor !== "function") {
-      setError("Speech recognition is not supported in this browser. Type your question normally.");
+    if (!hasLocalRecognition()) {
+      setError(
+        "Local-only speech recognition is not supported in this browser (no remote fallback). Type your question normally.",
+      );
       updateVoiceControls();
       return;
     }
+    const RecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     try {
       const recognition = new RecognitionCtor();
-      if ("processLocally" in recognition) {
-        recognition.processLocally = true;
+      if (!("processLocally" in recognition)) {
+        setError("Local-only speech recognition is unavailable; remote fallback is disabled.");
+        updateVoiceControls();
+        return;
       }
+      recognition.processLocally = true;
       recognition.continuous = false;
       recognition.interimResults = false;
       recognition.lang = document.documentElement.lang || "en-US";
@@ -641,6 +928,7 @@ export function initAssistantUI() {
 
       activeRecognition = recognition;
       isListening = true;
+      voiceStopReason = "";
       updateVoiceControls();
       recognition.start();
     } catch (err) {
@@ -729,11 +1017,80 @@ export function initAssistantUI() {
   );
 
   voiceSpeakBtn?.addEventListener("click", speakLastAnswer, listenerOpts);
-  voiceStopSpeakBtn?.addEventListener("click", stopSpeaking, listenerOpts);
+  voiceStopSpeakBtn?.addEventListener("click", () => stopSpeaking({ reason: "Stopped" }), listenerOpts);
   voiceDictateBtn?.addEventListener("click", toggleDictation, listenerOpts);
+
+  if (tutorSession) {
+    populateTutorTopics();
+    renderTutorState();
+
+    tutorTopicSelect?.addEventListener(
+      "change",
+      () => {
+        tutorSession.setTopic(tutorTopicSelect.value);
+        if (tutorAnswerInput) tutorAnswerInput.value = "";
+        renderTutorState();
+      },
+      listenerOpts,
+    );
+
+    tutorHintBtn?.addEventListener(
+      "click",
+      () => {
+        tutorSession.nextHint();
+        renderTutorState();
+      },
+      listenerOpts,
+    );
+
+    tutorForm?.addEventListener(
+      "submit",
+      (ev) => {
+        ev.preventDefault();
+        const result = tutorSession.submitAnswer(tutorAnswerInput?.value ?? "");
+        renderTutorState();
+        if (!result.valid && tutorFeedbackEl) {
+          tutorFeedbackEl.textContent = result.feedback;
+          tutorFeedbackEl.dataset.result = "incorrect";
+          tutorFeedbackEl.hidden = false;
+          tutorAnswerInput?.focus();
+        }
+      },
+      listenerOpts,
+    );
+
+    tutorNextBtn?.addEventListener(
+      "click",
+      () => {
+        tutorSession.nextProblem();
+        if (tutorAnswerInput) tutorAnswerInput.value = "";
+        renderTutorState();
+        tutorAnswerInput?.focus();
+      },
+      listenerOpts,
+    );
+
+    tutorExplainAiBtn?.addEventListener(
+      "click",
+      () => void explainTutorWithAI(),
+      listenerOpts,
+    );
+  }
 
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.addEventListener("voiceschanged", updateVoiceControls, listenerOpts);
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) {
+          stopAllVoice("Stopped on minimize");
+        }
+      },
+      listenerOpts,
+    );
   }
 
   // Initialize action preview section.
@@ -746,6 +1103,12 @@ export function initAssistantUI() {
     });
   }
 
+  function suspend() {
+    invalidateInFlight();
+    stopAllVoice("Stopped on minimize");
+    return true;
+  }
+
   function cleanup() {
     if (cleanedUp) return true;
     cleanedUp = true;
@@ -754,8 +1117,7 @@ export function initAssistantUI() {
     homeBaseUrl = "";
     homeToken = "";
     if (aiTokenInput) aiTokenInput.value = "";
-    stopSpeaking();
-    stopDictation();
+    stopAllVoice("Stopped on close");
     try {
       actionsHandle?.destroy?.();
     } catch {
@@ -767,6 +1129,7 @@ export function initAssistantUI() {
   }
 
   if (typeof window !== "undefined") {
+    window.christopiaSuspend = suspend;
     window.christopiaClose = cleanup;
     window.addEventListener("pagehide", cleanup, { once: true });
     window.addEventListener("unload", cleanup, { once: true });
