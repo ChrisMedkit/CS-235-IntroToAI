@@ -421,26 +421,41 @@ test("draw-view co-op: login, friend select, paint/reset, polling, retry lost ac
   const cells = dom.findAll(dom.root, (n) => n.classList.contains("ad-cell"));
   const grid = dom.findAll(dom.root, (n) => n.classList.contains("ad-grid"))[0];
 
-  const flushAsync = () => new Promise((r) => setTimeout(r, 25));
+  async function waitFor(predicate, label, { timeoutMs = 3000, intervalMs = 10 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+    if (!predicate()) {
+      throw new Error(`Timed out after ${timeoutMs}ms waiting for: ${label}`);
+    }
+  }
 
   // 1. Paint cell 0 normally
   await grid.dispatchEvent({ type: "pointerdown", button: 0, target: cells[0] });
   await grid.dispatchEvent({ type: "pointerup", target: cells[0] });
-  await flushAsync();
+  await waitFor(() => cells[0].dataset.color === "1", "cell 0 to be painted color 1");
   assert.equal(cells[0].dataset.color, "1");
 
   // 2. Lost ack -> retry with EXACT SAME mutationId via Reconnect
   dropNextPaintAck = true;
   await grid.dispatchEvent({ type: "pointerdown", button: 0, target: cells[1] });
   await grid.dispatchEvent({ type: "pointerup", target: cells[1] });
-  await flushAsync();
+  await waitFor(
+    () => seenMutationIds.length >= 2 && Boolean(dom.findButton(dom.root, "Retry Move")),
+    "lost ack paint to record mutationId and show Retry Move",
+  );
   assert.equal(seenMutationIds.length, 2);
   const lostMutationId = seenMutationIds[1];
 
   const retryBtn = dom.findButton(dom.root, "Retry Move");
   assert.ok(retryBtn);
   await dom.findButton(dom.root, "Reconnect").click();
-  await flushAsync();
+  await waitFor(
+    () => seenMutationIds.length >= 3 && cells[1].dataset.color === "1",
+    "reconnect to retry mutation and paint cell 1",
+  );
   assert.equal(seenMutationIds.length, 3);
   assert.equal(seenMutationIds[2], lostMutationId, "Retry must reuse exact same mutationId");
   assert.equal(cells[1].dataset.color, "1");
@@ -453,7 +468,7 @@ test("draw-view co-op: login, friend select, paint/reset, polling, retry lost ac
   });
   await grid.dispatchEvent({ type: "pointerdown", button: 0, target: cells[3] });
   await grid.dispatchEvent({ type: "pointerup", target: cells[3] });
-  await flushAsync();
+  await waitFor(() => cells[2].dataset.color === "4", "409 refresh to pull bob's cell 2");
   // Alice's stale mutation triggers 409 -> automatic refresh pulls bob's cell 2
   assert.equal(cells[2].dataset.color, "4");
 
@@ -463,24 +478,33 @@ test("draw-view co-op: login, friend select, paint/reset, polling, retry lost ac
     token: bobToken,
     body: { op: "paint", to: "alice", index: 4, color: 5, mutationId: "bob-2", expectedRevision: 3 },
   });
-  await new Promise((r) => setTimeout(r, 220));
+  await waitFor(() => cells[4].dataset.color === "5", "polling to pick up bob's cell 4 paint");
   assert.equal(cells[4].dataset.color, "5");
 
   // 5. Reset co-op board
   await dom.findButton(dom.root, "Reset").click();
-  await flushAsync();
+  await waitFor(
+    () => cells[0].dataset.color === "0" && cells[4].dataset.color === "0",
+    "reset to clear co-op board",
+  );
   assert.equal(cells[0].dataset.color, "0");
   assert.equal(cells[4].dataset.color, "0");
 
   // 6. Revoke clears selected friend & board
   await dom.findButton(dom.root, "Revoke Friend").click();
-  await flushAsync();
+  await waitFor(
+    () => dom.findAll(dom.root, (n) => n.textContent === "No friend selected").length > 0,
+    "revoke to clear selected friend",
+  );
   const revText = dom.findAll(dom.root, (n) => n.textContent === "No friend selected")[0];
   assert.ok(revText);
 
   // 7. Logout clears auth & co-op state
   await dom.findButton(dom.root, "Logout").click();
-  await flushAsync();
+  await waitFor(
+    () => dom.findAll(dom.root, (n) => n.textContent === "Signed out").length > 0,
+    "logout to show Signed out badge",
+  );
   const badge = dom.findAll(dom.root, (n) => n.textContent === "Signed out")[0];
   assert.ok(badge);
   assert.equal(dom.storageWrites.length, 0);
