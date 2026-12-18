@@ -1,0 +1,144 @@
+/* Glass-blue Windows 98 styles for the Experiment Report panel. */
+
+.exp-report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--glass);
+  box-shadow: var(--bevel-out);
+  color: var(--text);
+}
+
+.exp-report-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 4px 8px;
+  background: var(--title-bar);
+  color: var(--accent-text);
+}
+
+.exp-report-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+.exp-report-meta {
+  font-size: 0.8rem;
+  font-family: var(--font-ui);
+  opacity: 0.95;
+}
+
+.exp-report-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: rgb(255 255 255 / 0.65);
+  box-shadow: var(--bevel-in);
+}
+
+.exp-report-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  font-family: var(--font-ui);
+}
+
+.exp-report-summary,
+.exp-report-answer {
+  margin: 0;
+  padding: 6px 8px;
+  min-height: 2.4rem;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.exp-report-controls {
+  gap: 8px;
+}
+
+.exp-report-token-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.exp-report-token {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-family: var(--font-ui);
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+}
+
+.exp-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.exp-report-btn {
+  min-height: 26px;
+  padding: 4px 12px;
+  font-family: var(--font-ui);
+  background: var(--gloss);
+  box-shadow: var(--bevel-out);
+  cursor: pointer;
+}
+
+.exp-report-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.exp-report-status {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.exp-report-error {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--error);
+}
+
+.exp-report-error[hidden] {
+  display: none;
+}
+
+/* Inline stack on phones */
+@media (max-width: 640px) {
+  .exp-report-header,
+  .exp-report-token-row,
+  .exp-report-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exp-report-token,
+  .exp-report-btn {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+}
