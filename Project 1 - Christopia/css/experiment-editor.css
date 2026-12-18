@@ -123,8 +123,8 @@
 .exp-editor select:focus-visible,
 .exp-editor input:focus-visible,
 .exp-editor textarea:focus-visible {
-  outline: 2px dotted var(--accent-strong, #0b5f8f);
-  outline-offset: -3px;
+  outline: 2px solid #062538;
+  outline-offset: 1px;
 }
 
 .exp-editor button:disabled {
@@ -135,11 +135,11 @@
 .exp-editor .exp-transport {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 .exp-editor .exp-transport button {
-  flex: 1 1 60px;
+  flex: 1 1 72px;
 }
 
 .exp-editor .exp-meta {
@@ -346,10 +346,16 @@
   }
 }
 
-@media (pointer: coarse) {
+@media (max-width: 400px) {
+  .exp-editor .exp-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) {
   .exp-editor button,
   .exp-editor select,
   .exp-editor input {
-    min-height: 36px;
+    min-height: 38px;
   }
 }

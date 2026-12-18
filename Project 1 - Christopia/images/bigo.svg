@@ -1,1 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">bigo (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Big-O Playground Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b5f8f"/>
+      <stop offset="100%" stop-color="#3a92c2"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#e2e8f0" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M40 46 Q48 45 54 33" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Big-O Playground - bigo.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken Chart Area -->
+  <rect x="34" y="64" width="572" height="268" fill="#ffffff"/>
+  <rect x="34" y="64" width="572" height="268" fill="url(#grid)"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Chart Axes -->
+  <line x1="68" y1="304" x2="584" y2="304" stroke="#0f172a" stroke-width="3"/>
+  <line x1="68" y1="304" x2="68" y2="82" stroke="#0f172a" stroke-width="3"/>
+
+  <!-- Complexity Curves -->
+  <!-- O(1) / O(log n) -->
+  <path d="M 68 296 Q 220 278 574 274" fill="none" stroke="#16a34a" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- O(n) -->
+  <line x1="68" y1="296" x2="574" y2="176" stroke="#0284c7" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- O(n log n) -->
+  <path d="M 68 296 Q 320 220 574 102" fill="none" stroke="#d97706" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- O(n^2) / O(2^n) -->
+  <path d="M 68 296 Q 210 276 296 86" fill="none" stroke="#dc2626" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Bold Pill Labels -->
+  <g font-family="ui-monospace, Consolas, monospace" font-size="16" font-weight="bold">
+    <rect x="314" y="78" width="76" height="30" rx="6" fill="#dc2626"/>
+    <text x="352" y="99" text-anchor="middle" fill="#ffffff">O(n²)</text>
+
+    <rect x="476" y="78" width="112" height="30" rx="6" fill="#d97706"/>
+    <text x="532" y="99" text-anchor="middle" fill="#ffffff">O(n log n)</text>
+
+    <rect x="506" y="146" width="72" height="30" rx="6" fill="#0284c7"/>
+    <text x="542" y="167" text-anchor="middle" fill="#ffffff">O(n)</text>
+
+    <rect x="476" y="236" width="102" height="30" rx="6" fill="#16a34a"/>
+    <text x="527" y="257" text-anchor="middle" fill="#ffffff">O(log n)</text>
+  </g>
+</svg>

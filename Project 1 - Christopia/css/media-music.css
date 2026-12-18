@@ -8,7 +8,7 @@
   --deck-muted: #4a4a4a;
   --deck-vfd-bg: #08120e;
   --deck-vfd-fg: #6eff9f;
-  --deck-vfd-dim: #2b7a4b;
+  --deck-vfd-dim: #68c28a;
   --deck-vfd-amber: #ffcf5c;
   --deck-vfd-peak: #ff5e5e;
   --deck-accent: #000080;
@@ -48,7 +48,7 @@
   --deck-muted: #355a73;
   --deck-vfd-bg: #041926;
   --deck-vfd-fg: #64f0ff;
-  --deck-vfd-dim: #1e738a;
+  --deck-vfd-dim: #62c2d9;
   --deck-vfd-amber: #ffe26a;
   --deck-vfd-peak: #ff6b9d;
   --deck-accent: #0b6fa4;
@@ -62,7 +62,7 @@
   --deck-muted: #b3bac7;
   --deck-vfd-bg: #0c0d10;
   --deck-vfd-fg: #ffb84d;
-  --deck-vfd-dim: #7d561c;
+  --deck-vfd-dim: #c9984a;
   --deck-vfd-amber: #ffe08a;
   --deck-vfd-peak: #ff5252;
   --deck-accent: #d98218;
@@ -80,7 +80,7 @@
   --deck-muted: #9dd4cc;
   --deck-vfd-bg: #051615;
   --deck-vfd-fg: #7efce0;
-  --deck-vfd-dim: #267565;
+  --deck-vfd-dim: #5dc7b2;
   --deck-vfd-amber: #f9ff78;
   --deck-vfd-peak: #ff77aa;
   --deck-accent: #18a894;
@@ -634,6 +634,33 @@
 
   .music-deck__source-grid {
     grid-template-columns: 1fr;
+  }
+
+  .music-deck__select,
+  .music-deck__btn,
+  .music-deck__tab,
+  .music-deck__queue-btn {
+    min-height: 36px;
+  }
+
+  .music-deck__queue-remove {
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .music-deck__range {
+    height: 28px;
+  }
+
+  .music-deck__range::-webkit-slider-thumb {
+    width: 18px;
+    height: 22px;
+    margin-top: -8px;
+  }
+
+  .music-deck__range::-moz-range-thumb {
+    width: 18px;
+    height: 22px;
   }
 }
 

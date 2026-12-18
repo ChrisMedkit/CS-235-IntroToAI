@@ -1,1 +1,111 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">matrix (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Matrix Lab Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a4f7a"/>
+      <stop offset="100%" stop-color="#2b87b8"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#008080" stroke="#ffffff" stroke-width="1.5"/>
+  <path d="M43 34 H40 V46 H43 M51 34 H54 V46 H51" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Matrix Lab - matrix.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken workspace -->
+  <rect x="34" y="64" width="572" height="268" fill="#f5f8fc"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M36 330 V66 H604" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Left Matrix A -->
+  <path d="M72 92 H56 V262 H72" fill="none" stroke="#0a0a0a" stroke-width="4.5"/>
+  <path d="M254 92 H270 V262 H254" fill="none" stroke="#0a0a0a" stroke-width="4.5"/>
+
+  <g font-family="ui-monospace, Consolas, monospace" font-size="24" font-weight="bold" text-anchor="middle">
+    <!-- Row 1 -->
+    <rect x="74" y="106" width="44" height="40" rx="4" fill="#ffe082" stroke="#d97706" stroke-width="2"/>
+    <text x="96" y="134" fill="#0a0a0a">2</text>
+    <text x="158" y="134" fill="#1f2937">4</text>
+    <text x="220" y="134" fill="#1f2937">-2</text>
+    <!-- Row 2 -->
+    <text x="96" y="186" fill="#1f2937">4</text>
+    <rect x="136" y="158" width="44" height="40" rx="4" fill="#ffe082" stroke="#d97706" stroke-width="2"/>
+    <text x="158" y="186" fill="#0a0a0a">9</text>
+    <text x="220" y="186" fill="#1f2937">-3</text>
+    <!-- Row 3 -->
+    <text x="96" y="238" fill="#1f2937">-2</text>
+    <text x="158" y="238" fill="#1f2937">-3</text>
+    <rect x="198" y="210" width="44" height="40" rx="4" fill="#ffe082" stroke="#d97706" stroke-width="2"/>
+    <text x="220" y="238" fill="#0a0a0a">7</text>
+  </g>
+
+  <!-- RREF Transform Arrow -->
+  <g transform="translate(284,152)">
+    <rect x="0" y="14" width="42" height="16" fill="#0b6fa4"/>
+    <polygon points="40,4 66,22 40,40" fill="#0b6fa4"/>
+    <text x="30" y="-4" font-family="Tahoma, Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#0b5f8f">RREF</text>
+  </g>
+
+  <!-- Right Matrix I (RREF result) -->
+  <path d="M384 92 H368 V262 H384" fill="none" stroke="#0a0a0a" stroke-width="4.5"/>
+  <path d="M566 92 H582 V262 H566" fill="none" stroke="#0a0a0a" stroke-width="4.5"/>
+
+  <g font-family="ui-monospace, Consolas, monospace" font-size="24" font-weight="bold" text-anchor="middle">
+    <!-- Row 1 -->
+    <rect x="386" y="106" width="44" height="40" rx="4" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/>
+    <text x="408" y="134" fill="#0a0a0a">1</text>
+    <text x="470" y="134" fill="#6b7280">0</text>
+    <text x="532" y="134" fill="#6b7280">0</text>
+    <!-- Row 2 -->
+    <text x="408" y="186" fill="#6b7280">0</text>
+    <rect x="448" y="158" width="44" height="40" rx="4" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/>
+    <text x="470" y="186" fill="#0a0a0a">1</text>
+    <text x="532" y="186" fill="#6b7280">0</text>
+    <!-- Row 3 -->
+    <text x="408" y="238" fill="#6b7280">0</text>
+    <text x="470" y="238" fill="#6b7280">0</text>
+    <rect x="510" y="210" width="44" height="40" rx="4" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/>
+    <text x="532" y="238" fill="#0a0a0a">1</text>
+  </g>
+
+  <!-- Bottom Win98 status chips -->
+  <rect x="56" y="280" width="160" height="36" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M57 315 V281 H215" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="136" y="304" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#0a0a0a">det(A) = 8</text>
+
+  <rect x="234" y="280" width="170" height="36" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M235 315 V281 H403" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="319" y="304" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#0a0a0a">rank = 3</text>
+
+  <rect x="422" y="280" width="160" height="36" fill="#0b6fa4" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M423 315 V281 H581" fill="none" stroke="#6ec1ee" stroke-width="1.5"/>
+  <text x="502" y="304" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#ffffff">A⁻¹ Exists ✓</text>
+</svg>

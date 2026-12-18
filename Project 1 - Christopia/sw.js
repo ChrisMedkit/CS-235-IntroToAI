@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-40f7a1482198";
+const CACHE_VERSION = "christopia-offline-5369550baed4";
 const PRECACHE_ASSETS = [
   "arcade.html",
   "assistant.html",

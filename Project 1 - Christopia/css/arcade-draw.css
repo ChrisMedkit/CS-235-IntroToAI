@@ -93,7 +93,7 @@
   font-size: 11px;
   font-weight: 700;
   border: 1px solid var(--ad-accent-strong);
-  background: var(--ad-accent);
+  background: var(--ad-accent-strong);
   color: var(--ad-accent-text);
   box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.35);
 }
@@ -130,7 +130,7 @@
 
 .ad-btn:active:not(:disabled),
 .ad-btn.is-active {
-  background: var(--ad-accent);
+  background: var(--ad-accent-strong);
   color: var(--ad-accent-text);
   border-color: var(--ad-accent-strong);
   box-shadow: var(--ad-bevel-in);
@@ -280,6 +280,7 @@
   justify-content: center;
   gap: 2px;
   padding: 4px 2px;
+  min-width: 0;
   min-height: 36px;
   font-family: var(--ad-font);
   font-size: 10px;
@@ -486,5 +487,16 @@
 
   .ad-grid-wrap {
     max-width: 100%;
+  }
+
+  .ad-btn,
+  .ad-input {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 375px) {
+  .ad-palette {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

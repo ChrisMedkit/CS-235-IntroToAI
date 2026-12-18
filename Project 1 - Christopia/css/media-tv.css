@@ -549,13 +549,23 @@
   }
 
   .tv-btn {
-    min-height: 34px;
+    min-height: 36px;
     padding: 5px 8px;
     font-size: 11px;
   }
 
+  .tv-range {
+    min-height: 28px;
+  }
+
   .tv-vents {
     width: 40px;
+  }
+}
+
+@media (max-width: 360px) {
+  .tv-channel-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -1,1 +1,92 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">events (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Events Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b5f8f"/>
+      <stop offset="100%" stop-color="#48a3cf"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"/>
+  <rect x="37" y="30" width="20" height="6" fill="#dc2626"/>
+  <text x="47" y="46" font-family="Tahoma, Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#0a0a0a">18</text>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Events - events.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken Workspace -->
+  <rect x="34" y="64" width="572" height="268" fill="#f1f5f9"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Left: Calendar Widget -->
+  <rect x="54" y="82" width="290" height="232" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+  <rect x="54" y="82" width="290" height="44" fill="#dc2626"/>
+  <text x="199" y="112" font-family="Tahoma, Arial, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ffffff">DECEMBER</text>
+
+  <!-- Calendar Grid (5x3 chunky blocks) -->
+  <g stroke="#cbd5e1" stroke-width="1.5" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle">
+    <!-- Row 1 -->
+    <rect x="66" y="138" width="50" height="46" fill="#f8fafc"/><text x="91" y="167" fill="#475569">10</text>
+    <rect x="120" y="138" width="50" height="46" fill="#f8fafc"/><text x="145" y="167" fill="#475569">11</text>
+    <rect x="174" y="138" width="50" height="46" fill="#f8fafc"/><text x="199" y="167" fill="#475569">12</text>
+    <rect x="228" y="138" width="50" height="46" fill="#f8fafc"/><text x="253" y="167" fill="#475569">13</text>
+    <rect x="282" y="138" width="50" height="46" fill="#f8fafc"/><text x="307" y="167" fill="#475569">14</text>
+    <!-- Row 2 -->
+    <rect x="66" y="190" width="50" height="46" fill="#f8fafc"/><text x="91" y="219" fill="#475569">17</text>
+    <!-- Highlighted Event Day 18 -->
+    <rect x="120" y="190" width="50" height="46" fill="#fde047" stroke="#ca8a04" stroke-width="2.5"/><text x="145" y="219" fill="#0a0a0a">18</text>
+    <rect x="174" y="190" width="50" height="46" fill="#f8fafc"/><text x="199" y="219" fill="#475569">19</text>
+    <rect x="228" y="190" width="50" height="46" fill="#dbeafe"/><text x="253" y="219" fill="#0b5f8f">20</text>
+    <rect x="282" y="190" width="50" height="46" fill="#f8fafc"/><text x="307" y="219" fill="#475569">21</text>
+    <!-- Row 3 -->
+    <rect x="66" y="242" width="50" height="46" fill="#f8fafc"/><text x="91" y="271" fill="#475569">24</text>
+    <rect x="120" y="242" width="50" height="46" fill="#f8fafc"/><text x="145" y="271" fill="#475569">25</text>
+    <rect x="174" y="242" width="50" height="46" fill="#f8fafc"/><text x="199" y="271" fill="#475569">26</text>
+    <rect x="228" y="242" width="50" height="46" fill="#f8fafc"/><text x="253" y="271" fill="#475569">27</text>
+    <rect x="282" y="242" width="50" height="46" fill="#f8fafc"/><text x="307" y="271" fill="#475569">28</text>
+  </g>
+
+  <!-- Right: Event RSVP Card -->
+  <rect x="366" y="82" width="220" height="232" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+  <rect x="366" y="82" width="220" height="44" fill="#0b6fa4"/>
+  <text x="476" y="110" font-family="Tahoma, Arial, sans-serif" font-size="18" font-weight="bold" text-anchor="middle" fill="#ffffff">Hack Night</text>
+
+  <!-- Clock Icon -->
+  <circle cx="404" cy="166" r="18" fill="#fef08a" stroke="#0a0a0a" stroke-width="2"/>
+  <polyline points="404,155 404,167 413,172" fill="none" stroke="#0a0a0a" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="434" y="172" font-family="Tahoma, Arial, sans-serif" font-size="18" font-weight="bold" fill="#0a0a0a">6:00 PM</text>
+
+  <rect x="386" y="202" width="180" height="10" rx="3" fill="#cbd5e1"/>
+  <rect x="386" y="222" width="140" height="10" rx="3" fill="#cbd5e1"/>
+
+  <!-- RSVP Going Button -->
+  <rect x="386" y="252" width="180" height="44" rx="4" fill="#16a34a" stroke="#0a0a0a" stroke-width="2"/>
+  <text x="476" y="281" font-family="Tahoma, Arial, sans-serif" font-size="18" font-weight="bold" text-anchor="middle" fill="#ffffff">RSVP: GOING ✓</text>
+</svg>

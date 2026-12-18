@@ -1,1 +1,89 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">plotter (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Function Plotter Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b5f8f"/>
+      <stop offset="100%" stop-color="#48a3cf"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+    <pattern id="grid" x="320" y="198" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#dbe8f4" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+
+  <!-- Desktop backdrop -->
+  <rect width="640" height="360" fill="url(#bg)"/>
+
+  <!-- Hard Win98 window drop shadow -->
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window frame -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M39 44 Q45 32 55 38" fill="none" stroke="#0055cc" stroke-width="2.5"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Function Plotter - plotter.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken plot viewport -->
+  <rect x="34" y="64" width="572" height="268" fill="#ffffff"/>
+  <rect x="34" y="64" width="572" height="268" fill="url(#grid)"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M36 330 V66 H604" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Axes -->
+  <line x1="48" y1="198" x2="592" y2="198" stroke="#1f2937" stroke-width="2.5"/>
+  <polygon points="594,198 584,193 584,203" fill="#1f2937"/>
+  <line x1="320" y1="320" x2="320" y2="76" stroke="#1f2937" stroke-width="2.5"/>
+  <polygon points="320,74 315,84 325,84" fill="#1f2937"/>
+
+  <!-- Plotted curves (origin: 320,198; scale: 1 unit = 36px) -->
+  <!-- y = sin(x) -->
+  <path d="M57.2 228.6 L60.8 226.6 L64.4 224.2 L68.0 221.7 L71.6 218.8 L75.2 215.8 L78.8 212.6 L82.4 209.2 L86.0 205.7 L89.6 202.2 L93.2 198.6 L96.8 195.0 L100.4 191.4 L104.0 187.9 L107.6 184.5 L111.2 181.3 L114.8 178.2 L118.4 175.3 L122.0 172.6 L125.6 170.2 L129.2 168.0 L132.8 166.2 L136.4 164.7 L140.0 163.5 L143.6 162.6 L147.2 162.1 L150.8 162.0 L154.4 162.2 L158.0 162.8 L161.6 163.7 L165.2 165.0 L168.8 166.6 L172.4 168.5 L176.0 170.8 L179.6 173.2 L183.2 176.0 L186.8 178.9 L190.4 182.1 L194.0 185.4 L197.6 188.8 L201.2 192.3 L204.8 195.9 L208.4 199.5 L212.0 203.1 L215.6 206.6 L219.2 210.1 L222.8 213.4 L226.4 216.6 L230.0 219.5 L233.6 222.3 L237.2 224.8 L240.8 227.1 L244.4 229.1 L248.0 230.7 L251.6 232.1 L255.2 233.1 L258.8 233.7 L262.4 234.0 L266.0 233.9 L269.6 233.5 L273.2 232.7 L276.8 231.6 L280.4 230.1 L284.0 228.3 L287.6 226.2 L291.2 223.8 L294.8 221.2 L298.4 218.3 L302.0 215.3 L305.6 212.0 L309.2 208.6 L312.8 205.2 L316.4 201.6 L320.0 198.0 L323.6 194.4 L327.2 190.8 L330.8 187.4 L334.4 184.0 L338.0 180.7 L341.6 177.7 L345.2 174.8 L348.8 172.2 L352.4 169.8 L356.0 167.7 L359.6 165.9 L363.2 164.4 L366.8 163.3 L370.4 162.5 L374.0 162.1 L377.6 162.0 L381.2 162.3 L384.8 162.9 L388.4 163.9 L392.0 165.3 L395.6 166.9 L399.2 168.9 L402.8 171.2 L406.4 173.7 L410.0 176.5 L413.6 179.4 L417.2 182.6 L420.8 185.9 L424.4 189.4 L428.0 192.9 L431.6 196.5 L435.2 200.1 L438.8 203.7 L442.4 207.2 L446.0 210.6 L449.6 213.9 L453.2 217.1 L456.8 220.0 L460.4 222.8 L464.0 225.2 L467.6 227.5 L471.2 229.4 L474.8 231.0 L478.4 232.3 L482.0 233.2 L485.6 233.8 L489.2 234.0 L492.8 233.9 L496.4 233.4 L500.0 232.5 L503.6 231.3 L507.2 229.8 L510.8 228.0 L514.4 225.8 L518.0 223.4 L521.6 220.7 L525.2 217.8 L528.8 214.7 L532.4 211.5 L536.0 208.1 L539.6 204.6 L543.2 201.0 L546.8 197.4 L550.4 193.8 L554.0 190.3 L557.6 186.8 L561.2 183.4 L564.8 180.2 L568.4 177.2 L572.0 174.3 L575.6 171.8 L579.2 169.4 L582.8 167.4"
+        fill="none" stroke="#0b6fa4" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- y = x^2 - 2 (exact quadratic Bezier for x in [-2.3, 2.3]) -->
+  <path d="M 237.2 79.56 Q 320 460.44 402.8 79.56"
+        fill="none" stroke="#d92b2b" stroke-width="4.5" stroke-linecap="round"/>
+
+  <!-- y = 0.5 cos(x) -->
+  <path d="M57.2 188.5 L60.8 187.0 L64.4 185.7 L68.0 184.4 L71.6 183.3 L75.2 182.4 L78.8 181.5 L82.4 180.9 L86.0 180.4 L89.6 180.1 L93.2 180.0 L96.8 180.1 L100.4 180.3 L104.0 180.7 L107.6 181.3 L111.2 182.1 L114.8 183.0 L118.4 184.0 L122.0 185.2 L125.6 186.6 L129.2 188.0 L132.8 189.6 L136.4 191.2 L140.0 192.9 L143.6 194.6 L147.2 196.4 L150.8 198.2 L154.4 200.0 L158.0 201.8 L161.6 203.5 L165.2 205.2 L168.8 206.8 L172.4 208.3 L176.0 209.8 L179.6 211.1 L183.2 212.2 L186.8 213.3 L190.4 214.1 L194.0 214.9 L197.6 215.4 L201.2 215.8 L204.8 216.0 L208.4 216.0 L212.0 215.8 L215.6 215.5 L219.2 215.0 L222.8 214.3 L226.4 213.4 L230.0 212.4 L233.6 211.3 L237.2 210.0 L240.8 208.6 L244.4 207.1 L248.0 205.5 L251.6 203.8 L255.2 202.1 L258.8 200.3 L262.4 198.5 L266.0 196.7 L269.6 194.9 L273.2 193.2 L276.8 191.5 L280.4 189.8 L284.0 188.3 L287.6 186.8 L291.2 185.5 L294.8 184.2 L298.4 183.1 L302.0 182.2 L305.6 181.4 L309.2 180.8 L312.8 180.4 L316.4 180.1 L320.0 180.0 L323.6 180.1 L327.2 180.4 L330.8 180.8 L334.4 181.4 L338.0 182.2 L341.6 183.1 L345.2 184.2 L348.8 185.5 L352.4 186.8 L356.0 188.3 L359.6 189.8 L363.2 191.5 L366.8 193.2 L370.4 194.9 L374.0 196.7 L377.6 198.5 L381.2 200.3 L384.8 202.1 L388.4 203.8 L392.0 205.5 L395.6 207.1 L399.2 208.6 L402.8 210.0 L406.4 211.3 L410.0 212.4 L413.6 213.4 L417.2 214.3 L420.8 215.0 L424.4 215.5 L428.0 215.8 L431.6 216.0 L435.2 216.0 L438.8 215.8 L442.4 215.4 L446.0 214.9 L449.6 214.1 L453.2 213.3 L456.8 212.2 L460.4 211.1 L464.0 209.8 L467.6 208.3 L471.2 206.8 L474.8 205.2 L478.4 203.5 L482.0 201.8 L485.6 200.0 L489.2 198.2 L492.8 196.4 L496.4 194.6 L500.0 192.9 L503.6 191.2 L507.2 189.6 L510.8 188.0 L514.4 186.6 L518.0 185.2 L521.6 184.0 L525.2 183.0 L528.8 182.1 L532.4 181.3 L536.0 180.7 L539.6 180.3 L543.2 180.1 L546.8 180.0 L550.4 180.1 L554.0 180.4 L557.6 180.9 L561.2 181.5 L564.8 182.4 L568.4 183.3 L572.0 184.4 L575.6 185.7 L579.2 187.0 L582.8 188.5"
+        fill="none" stroke="#169c4b" stroke-width="4" stroke-dasharray="10 6" stroke-linecap="round"/>
+
+  <!-- Highlighted intersection points of y = sin(x) and y = x^2 - 2 -->
+  <circle cx="281.8" cy="229.4" r="6.5" fill="#ffcc00" stroke="#0a0a0a" stroke-width="2"/>
+  <circle cx="382.2" cy="162.4" r="6.5" fill="#ffcc00" stroke="#0a0a0a" stroke-width="2"/>
+
+  <!-- Floating Win98 legend box -->
+  <rect x="426" y="70" width="172" height="86" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M427 155 V71 H597" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <line x1="436" y1="90" x2="466" y2="90" stroke="#0b6fa4" stroke-width="4.5"/>
+  <text x="474" y="95" font-family="Georgia, serif" font-size="15" font-weight="bold" font-style="italic" fill="#0a0a0a">y = sin(x)</text>
+  <line x1="436" y1="115" x2="466" y2="115" stroke="#169c4b" stroke-width="4" stroke-dasharray="8 4"/>
+  <text x="474" y="120" font-family="Georgia, serif" font-size="15" font-weight="bold" font-style="italic" fill="#0a0a0a">y = 0.5 cos(x)</text>
+  <line x1="436" y1="140" x2="466" y2="140" stroke="#d92b2b" stroke-width="4.5"/>
+  <text x="474" y="145" font-family="Georgia, serif" font-size="15" font-weight="bold" font-style="italic" fill="#0a0a0a">y = x² - 2</text>
+</svg>

@@ -679,9 +679,13 @@ html.embedded .arcade-shell-window > .title-bar {
     padding: 4px 10px;
   }
 
+  #arcade-player-name,
+  #arcade-secret-code {
+    min-height: 36px;
+  }
+
   #arcade-player-name {
     width: 100%;
-    min-height: 32px;
   }
 
   .arcade-player-group {

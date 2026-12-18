@@ -27,8 +27,19 @@ html.embedded .window {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+html.embedded .window > .title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 5px;
+}
 html.embedded .window > .title-bar + .window-body {
   padding-top: 4px;
+}
+html.embedded :is(button, .button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent-strong, #0b5f8f);
+  outline-offset: 2px;
 }
 html.embedded #journal-app > .window-body {
   padding-top: 0;
@@ -52,6 +63,9 @@ html.embedded #bigo-classes {
   gap: 2px 14px;
 }
 html.embedded .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   margin-top: 6px;
 }
@@ -108,6 +122,8 @@ html.embedded .expression-row:last-child {
   margin-bottom: 0;
 }
 html.embedded .remove-expr {
+  display: inline-grid;
+  place-items: center;
   min-width: 24px;
   min-height: 23px;
 }
@@ -312,18 +328,33 @@ html.embedded .slash-menu {
 }
 
 @media (max-width: 420px) {
+  html.embedded .tool-layout,
+  html.embedded .journal-main {
+    padding: 6px;
+  }
   html.embedded .ranges {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html.embedded .ranges input {
+    width: 100%;
   }
   html.embedded #plot-controls .window-body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (pointer: coarse) {
-  html.embedded .token-palette button,
-  html.embedded .remove-expr,
-  html.embedded .vote button {
-    min-height: 28px;
+@media (max-width: 640px), (pointer: coarse) {
+  html.embedded :is(
+    .button-row button,
+    .button-row .button,
+    .toolbar button,
+    .token-palette button,
+    .remove-expr,
+    .vote button
+  ) {
+    min-height: 36px;
+  }
+  html.embedded .remove-expr {
+    min-width: 36px;
   }
 }

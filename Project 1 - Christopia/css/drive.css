@@ -10,7 +10,7 @@
   max-height: min(640px, calc(100dvh - 16px));
   color: var(--text, #000000);
   background: rgb(232 246 254 / 0.92);
-  background: color-mix(in srgb, var(--glass, rgb(236 247 253 / 0.72)) 45%, #eaf6fd 55%);
+  background: color-mix(in srgb, var(--glass, rgb(236 247 253 / 0.72)) 65%, var(--surface, #eaf6fd) 35%);
   -webkit-backdrop-filter: blur(12px) saturate(1.35);
   backdrop-filter: blur(12px) saturate(1.35);
   box-shadow:
@@ -117,6 +117,10 @@
 }
 
 .drive-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
   min-height: 26px;
   padding: 3px 10px;
@@ -134,6 +138,7 @@
   );
   font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
   font-size: 11px;
+  line-height: 1.2;
   cursor: pointer;
 }
 
@@ -155,9 +160,9 @@
 }
 
 .drive-dialog button:disabled {
-  color: #666666;
+  color: var(--muted, #4a4a4a);
   cursor: not-allowed;
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .drive-dialog button:focus-visible,
@@ -169,8 +174,11 @@
 }
 
 .drive-dialog .drive-close {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
   min-height: 22px;
-  padding: 1px 9px;
+  padding: 0 7px;
   font-weight: 700;
 }
 
@@ -179,7 +187,7 @@
 }
 
 .drive-dialog .drive-btn-danger {
-  color: #7c0000;
+  color: var(--error, #8f0000);
 }
 
 /* ---------- Toolbar, breadcrumbs & search ---------- */
@@ -276,13 +284,13 @@
 /* ---------- Alert banner ---------- */
 .drive-alert {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 6px 8px;
   background: #fff4f4;
-  border: 1px solid var(--error, #a00000);
-  color: var(--error, #a00000);
+  border: 1px solid #8f0000;
+  color: #8f0000;
   font-size: 12.5px;
 }
 
@@ -364,7 +372,7 @@
 }
 
 .drive-dialog .drive-row-btn:hover:not(:disabled) {
-  background: #e6f4fc;
+  background: var(--pressed, #cfe8f7);
   filter: none;
 }
 
@@ -432,6 +440,7 @@
 /* ---------- Right pane: Inspector & forms ---------- */
 .drive-inspector-panel {
   background: rgb(255 255 255 / 0.65);
+  background: color-mix(in srgb, var(--surface, #ffffff) 72%, transparent);
   box-shadow: var(
     --bevel-in,
     inset -1px -1px #ffffff,
@@ -502,7 +511,8 @@
   gap: 5px;
   padding: 6px;
   background: rgb(207 232 247 / 0.55);
-  border: 1px solid #9dc2d8;
+  background: color-mix(in srgb, var(--pressed, #cfe8f7) 60%, transparent);
+  border: 1px solid var(--border, #9dc2d8);
 }
 
 .drive-open-with-label {
@@ -596,6 +606,10 @@
   gap: 6px;
 }
 
+.drive-ranges > * {
+  min-width: 0;
+}
+
 .drive-form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -615,6 +629,7 @@
   gap: 7px;
   padding: 8px;
   background: #ffffe1;
+  color: #000000;
   border: 1px solid #000000;
   font-size: 12.5px;
 }
@@ -707,12 +722,18 @@
   }
 
   .drive-dialog .drive-close {
-    min-height: 32px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .drive-dialog .drive-alert-dismiss {
+    min-height: 36px;
+    padding: 4px 10px;
   }
 
   .drive-dialog .drive-crumb-btn {
-    min-height: 30px;
-    padding: 3px 7px;
+    min-height: 34px;
+    padding: 4px 8px;
   }
 
   .drive-dialog .drive-row-btn {

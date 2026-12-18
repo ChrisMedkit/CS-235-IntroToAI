@@ -122,3 +122,11 @@ Chromium automation verified two friends transforming a cube, saving a Drive cop
 The [roadmap audit](docs/roadmap-audit.md) maps the merged baseline at `5578b57` to its tests. All 24 pages now load bundled styles and scripts on first visit. Session and offline upgrade checks cover recovery of saved work.
 
 The remaining checks are Firefox for A11, shared calendar coverage and physical device isolation for D, and a configured local model for E. The full Release A demonstration still needs a continuous walkthrough.
+
+### J • December 18, 2026
+
+The visual pass starts from Phase I at `31c7d30`. Home keeps its existing gallery and now has 15 original SVG illustrations. The desktop, service windows, Labs, Arcade and Media Center have updated spacing, keyboard focus and touch controls. At widths up to 520 px the Universe toolbar sits below the 3D viewport.
+
+Run `node tests/polish.browser.mjs` using the [Playwright setup](docs/release-a.md). Chromium passed 16 checks at 320 and 390 px, including visible focus, page overflow, selected control sizes and planet clearance. The first pass caught a 32 px Arcade name field. It now measures at least 36 px. The 15-tool mobile catalog test and all four WebGL checks also passed. WebKit passed the desktop, Universe navigation and Experiments phone checks. These are emulated phone sizes.
+
+To roll back, revert Phase J including the matching generated service worker. Existing sessions and documents need no migration.

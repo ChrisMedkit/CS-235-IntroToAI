@@ -1,1 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">structures (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Data Structures Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b4f75"/>
+      <stop offset="100%" stop-color="#3587b3"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"/>
+  <circle cx="47" cy="36" r="3" fill="#0b6fa4"/>
+  <circle cx="42" cy="44" r="3" fill="#16a34a"/>
+  <circle cx="52" cy="44" r="3" fill="#f59e0b"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Data Structures - structures.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken workspace -->
+  <rect x="34" y="64" width="572" height="268" fill="#ffffff"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Left Stack Structure -->
+  <rect x="52" y="82" width="128" height="232" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2"/>
+  <text x="116" y="106" font-family="Tahoma, Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" fill="#0b5f8f">STACK</text>
+  <rect x="68" y="132" width="96" height="40" fill="#fde047" stroke="#0a0a0a" stroke-width="2.5"/>
+  <text x="116" y="159" font-family="ui-monospace, Consolas, monospace" font-size="18" font-weight="bold" text-anchor="middle" fill="#0a0a0a">42 (TOP)</text>
+  <rect x="68" y="182" width="96" height="40" fill="#93c5fd" stroke="#0a0a0a" stroke-width="2.5"/>
+  <text x="116" y="209" font-family="ui-monospace, Consolas, monospace" font-size="18" font-weight="bold" text-anchor="middle" fill="#0a0a0a">18</text>
+  <rect x="68" y="232" width="96" height="40" fill="#93c5fd" stroke="#0a0a0a" stroke-width="2.5"/>
+  <text x="116" y="259" font-family="ui-monospace, Consolas, monospace" font-size="18" font-weight="bold" text-anchor="middle" fill="#0a0a0a">07</text>
+
+  <!-- Right Binary Search Tree -->
+  <!-- Edges -->
+  <line x1="392" y1="114" x2="296" y2="188" stroke="#f59e0b" stroke-width="5"/>
+  <line x1="392" y1="114" x2="488" y2="188" stroke="#334155" stroke-width="4"/>
+  <line x1="296" y1="188" x2="240" y2="274" stroke="#334155" stroke-width="4"/>
+  <line x1="296" y1="188" x2="352" y2="274" stroke="#f59e0b" stroke-width="5"/>
+  <line x1="488" y1="188" x2="544" y2="274" stroke="#334155" stroke-width="4"/>
+
+  <!-- Nodes -->
+  <g font-family="ui-monospace, Consolas, monospace" font-size="20" font-weight="bold" text-anchor="middle">
+    <!-- Root 50 -->
+    <circle cx="392" cy="114" r="28" fill="#fde047" stroke="#0a0a0a" stroke-width="3"/>
+    <text x="392" y="121" fill="#0a0a0a">50</text>
+    <!-- 25 -->
+    <circle cx="296" cy="188" r="26" fill="#fde047" stroke="#0a0a0a" stroke-width="3"/>
+    <text x="296" y="195" fill="#0a0a0a">25</text>
+    <!-- 75 -->
+    <circle cx="488" cy="188" r="26" fill="#60a5fa" stroke="#0a0a0a" stroke-width="3"/>
+    <text x="488" y="195" fill="#0a0a0a">75</text>
+    <!-- 12 -->
+    <circle cx="240" cy="274" r="25" fill="#60a5fa" stroke="#0a0a0a" stroke-width="3"/>
+    <text x="240" y="281" fill="#0a0a0a">12</text>
+    <!-- 37 (Active Target) -->
+    <circle cx="352" cy="274" r="25" fill="#4ade80" stroke="#0a0a0a" stroke-width="3"/>
+    <text x="352" y="281" fill="#0a0a0a">37</text>
+    <!-- 88 -->
+    <circle cx="544" cy="274" r="25" fill="#60a5fa" stroke="#0a0a0a" stroke-width="3"/>
+    <text x="544" y="281" fill="#0a0a0a">88</text>
+  </g>
+</svg>

@@ -1,1 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">journal (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Private Journal Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#145374"/>
+      <stop offset="100%" stop-color="#4ba5d1"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#fde047" stroke="#0a0a0a" stroke-width="1.5"/>
+  <rect x="42" y="39" width="10" height="8" fill="#ca8a04" stroke="#0a0a0a" stroke-width="1"/>
+  <path d="M44 39 V36 A3 3 0 0 1 50 36 V39" fill="none" stroke="#0a0a0a" stroke-width="1.5"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Private Journal - journal.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken Warm Journal Paper -->
+  <rect x="34" y="64" width="572" height="268" fill="#fffdf5"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Notebook margin & lines -->
+  <line x1="94" y1="66" x2="94" y2="330" stroke="#fca5a5" stroke-width="2.5"/>
+  <line x1="36" y1="126" x2="604" y2="126" stroke="#e2e8f0" stroke-width="2"/>
+  <line x1="36" y1="176" x2="604" y2="176" stroke="#e2e8f0" stroke-width="2"/>
+  <line x1="36" y1="226" x2="604" y2="226" stroke="#e2e8f0" stroke-width="2"/>
+  <line x1="36" y1="276" x2="604" y2="276" stroke="#e2e8f0" stroke-width="2"/>
+
+  <!-- Journal Heading & Block Elements -->
+  <text x="114" y="112" font-family="Georgia, serif" font-size="26" font-weight="bold" fill="#1e293b">My Encrypted Notes</text>
+  <rect x="114" y="144" width="220" height="14" rx="4" fill="#93c5fd"/>
+  <rect x="114" y="194" width="186" height="14" rx="4" fill="#cbd5e1"/>
+  <rect x="114" y="244" width="240" height="14" rx="4" fill="#cbd5e1"/>
+
+  <!-- Password Masked Bar -->
+  <rect x="114" y="284" width="220" height="32" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="130" y="308" font-family="ui-monospace, Consolas, monospace" font-size="22" font-weight="bold" fill="#0f172a">••••••••••</text>
+
+  <!-- Large Golden Win98 Padlock -->
+  <g transform="translate(410, 108)">
+    <!-- Shackle -->
+    <path d="M 32 76 V 42 A 38 38 0 0 1 108 42 V 76" fill="none" stroke="#94a3b8" stroke-width="18" stroke-linecap="round"/>
+    <path d="M 32 76 V 42 A 38 38 0 0 1 108 42 V 76" fill="none" stroke="#e2e8f0" stroke-width="6" stroke-linecap="round"/>
+    <!-- Lock Body -->
+    <rect x="10" y="72" width="120" height="106" rx="10" fill="url(#gold)" stroke="#0a0a0a" stroke-width="3.5"/>
+    <rect x="18" y="80" width="104" height="12" rx="4" fill="#fef9c3" opacity="0.7"/>
+    <!-- Keyhole -->
+    <circle cx="70" cy="118" r="14" fill="#1e293b"/>
+    <polygon points="62,126 78,126 82,156 58,156" fill="#1e293b"/>
+  </g>
+</svg>
