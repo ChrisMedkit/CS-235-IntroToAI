@@ -546,3 +546,238 @@ test("delete/revoke control sends op:remove for own items", async () => {
 
   ctrl.destroy();
 });
+
+function currentMonthDay(day) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+test("shared monthly calendar supports prev/next/today, date pick, agenda modes, and zero innerHTML", () => {
+  const dom = makeDom();
+  const messages = dom.makeEl("div");
+  const sharing = dom.makeEl("div");
+  const day20 = currentMonthDay(20);
+  const day25 = currentMonthDay(25);
+
+  const ctrl = createSharing({
+    client: { async request() { return {}; } },
+    messages,
+    sharing,
+  });
+
+  ctrl.render(
+    baseState([
+      {
+        id: "ev-1",
+        kind: "event",
+        from: "bob",
+        to: "alice",
+        title: "Winter Meetup",
+        date: `${day20}T12:00:00`,
+        text: "Bring snacks",
+      },
+      {
+        id: "ev-2",
+        kind: "event",
+        from: "alice",
+        to: "carol",
+        title: "Holiday Jam",
+        date: `${day25}T12:00:00`,
+      },
+    ]),
+  );
+
+  sharing.querySelector("#os-tab-events").click();
+  assert.equal(dom.getInnerHtmlWrites(), 0);
+
+  const dayButtons = sharing.querySelectorAll(".os-cal-day");
+  assert.equal(dayButtons.length, 42);
+
+  const initialMonth = sharing.querySelector("#os-cal-month-label").textContent;
+  sharing.querySelector("#os-cal-prev").click();
+  const prevMonth = sharing.querySelector("#os-cal-month-label").textContent;
+  assert.notEqual(prevMonth, initialMonth);
+
+  sharing.querySelector("#os-cal-next").click();
+  assert.equal(sharing.querySelector("#os-cal-month-label").textContent, initialMonth);
+
+  // Pick day20 -> filters agenda to that day
+  const dec20Btn = sharing.querySelector(`[data-draft-key="cal-day-${day20}"]`);
+  assert.ok(dec20Btn);
+  dec20Btn.click();
+
+  const dayCards = sharing.querySelectorAll(".os-event-card");
+  assert.equal(dayCards.length, 1);
+  assert.ok(dayCards[0].textContent.includes("Winter Meetup"));
+
+  // Switch back to All mode -> shows both events
+  sharing.querySelector("#os-cal-mode-all").click();
+  assert.equal(sharing.querySelectorAll(".os-event-card").length, 2);
+
+  // Today button resets to today and day mode
+  sharing.querySelector("#os-cal-today").click();
+  assert.equal(sharing.querySelector("#os-cal-mode-day").getAttribute("aria-pressed"), "true");
+
+  ctrl.destroy();
+});
+
+test("calendar grid supports accessible keyboard navigation", () => {
+  const dom = makeDom();
+  const messages = dom.makeEl("div");
+  const sharing = dom.makeEl("div");
+  const day20 = currentMonthDay(20);
+  const day21 = currentMonthDay(21);
+  const day28 = currentMonthDay(28);
+
+  const ctrl = createSharing({
+    client: { async request() { return {}; } },
+    messages,
+    sharing,
+  });
+
+  ctrl.render(baseState());
+  sharing.querySelector("#os-tab-events").click();
+
+  const btn20 = sharing.querySelector(`[data-draft-key="cal-day-${day20}"]`);
+  btn20.focus();
+
+  btn20.dispatchEvent({ type: "keydown", key: "ArrowRight" });
+  assert.equal(globalThis.document.activeElement.dataset.date, day21);
+
+  globalThis.document.activeElement.dispatchEvent({ type: "keydown", key: "ArrowDown" });
+  assert.equal(globalThis.document.activeElement.dataset.date, day28);
+
+  globalThis.document.activeElement.dispatchEvent({ type: "keydown", key: "Enter" });
+  const btn28 = sharing.querySelector(`[data-draft-key="cal-day-${day28}"]`);
+  assert.equal(btn28.getAttribute("aria-pressed"), "true");
+
+  ctrl.destroy();
+});
+
+test("friend RSVP UI sends op:rsvp and retains authorized removal", async () => {
+  const dom = makeDom();
+  const messages = dom.makeEl("div");
+  const sharing = dom.makeEl("div");
+  const calls = [];
+  let refreshes = 0;
+  const day20 = currentMonthDay(20);
+  const day21 = currentMonthDay(21);
+
+  const ctrl = createSharing({
+    client: {
+      async request(action, body) {
+        calls.push({ action, body });
+        return { ok: true };
+      },
+    },
+    messages,
+    sharing,
+    refresh: async () => {
+      refreshes += 1;
+    },
+    notify: () => {},
+  });
+
+  ctrl.render(
+    baseState([
+      {
+        id: "ev-in",
+        kind: "event",
+        from: "bob",
+        to: "alice",
+        title: "Game Night",
+        date: `${day20}T12:00:00`,
+        rsvp: "maybe",
+      },
+      {
+        id: "ev-out",
+        kind: "event",
+        from: "alice",
+        to: "bob",
+        title: "Study Jam",
+        date: `${day21}T12:00:00`,
+        rsvp: "going",
+      },
+    ]),
+  );
+
+  sharing.querySelector("#os-tab-events").click();
+
+  const maybeBtn = sharing.querySelector('[data-draft-key="rsvp-ev-in-maybe"]');
+  assert.equal(maybeBtn.getAttribute("aria-pressed"), "true");
+
+  const goingBtn = sharing.querySelector('[data-draft-key="rsvp-ev-in-going"]');
+  goingBtn.click();
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, "social");
+  assert.deepEqual(calls[0].body, { op: "rsvp", id: "ev-in", response: "going" });
+  assert.equal(refreshes, 1);
+
+  // Authorized removal only on own event
+  const revokeBtns = sharing.querySelectorAll("button").filter((b) => b.textContent === "Revoke Invite");
+  assert.equal(revokeBtns.length, 1);
+  revokeBtns[0].click();
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].body, { op: "remove", id: "ev-out" });
+
+  ctrl.destroy();
+});
+
+test("calendar preserves event draft, selected date, and focus on refresh and scrubs on clear", () => {
+  const dom = makeDom();
+  const messages = dom.makeEl("div");
+  const sharing = dom.makeEl("div");
+  const day22 = currentMonthDay(22);
+
+  const ctrl = createSharing({
+    client: { async request() { return {}; } },
+    messages,
+    sharing,
+  });
+
+  ctrl.render(baseState());
+  sharing.querySelector("#os-tab-events").click();
+
+  sharing.querySelector(`[data-draft-key="cal-day-${day22}"]`).click();
+  const titleInput = sharing.querySelector("#os-event-title");
+  titleInput.value = "Draft Picnic";
+  titleInput.dispatchEvent({ type: "input" });
+  titleInput.focus();
+
+  // Refresh state
+  ctrl.render(
+    baseState([
+      {
+        id: "ev-new",
+        kind: "event",
+        from: "bob",
+        to: "alice",
+        title: "New Invite",
+        date: `${day22}T12:00:00`,
+      },
+    ]),
+  );
+
+  assert.equal(sharing.querySelector("#os-event-title").value, "Draft Picnic");
+  assert.equal(globalThis.document.activeElement, sharing.querySelector("#os-event-title"));
+  assert.equal(
+    sharing.querySelector(`[data-draft-key="cal-day-${day22}"]`).getAttribute("aria-pressed"),
+    "true",
+  );
+
+  // Scrub on clear
+  ctrl.clear();
+  ctrl.render(baseState());
+  sharing.querySelector("#os-tab-events").click();
+  assert.equal(sharing.querySelector("#os-event-title").value, "");
+  assert.equal(sharing.querySelector("#os-cal-mode-all").getAttribute("aria-pressed"), "true");
+
+  ctrl.destroy();
+});

@@ -41,7 +41,7 @@ Supported `kind` values and bounds:
 | `post` | `text` | `title` | `text` 1–5000 chars, `title` 1–200 chars |
 | `reply` | `parentId`, `text` | — | `parentId` 1–128 chars, `text` 1–2000 chars |
 | `guestbook` | `text` | — | `text` 1–1000 chars |
-| `event` | `title`, `date` | `text` | `title` 1–200 chars, `date` parseable ISO string (1–64 chars), `text` 1–2000 chars |
+| `event` | `title`, `date` | `text` | `title` 1–200 chars, `date` strict ISO 8601 date/datetime string with valid calendar date (1–64 chars), `text` 1–2000 chars |
 | `photo` | `image` | `album`, `text`, `title` | `image` base64 data image URL or `http(s)` URL (1–200,000 chars), `album` 1–100 chars, `text` 1–1000 chars |
 | `stroke` | `points` | `color` | `points` 1–1000 `{x, y}` or `[x, y]` with finite coords in `[-100000, 100000]`, `color` hex or named CSS color (1–32 chars) |
 
@@ -52,6 +52,15 @@ Revokes/removes an item by `{ op: "remove", id }`.
 - Only the item's author (`item.from === ctx.username`) may remove it (`403` otherwise; `404` if unknown).
 - Idempotent on retry by the same author (`{ removed: true, id }`).
 - Removing a parent item hides all descendant `reply` items from `readSocial` and blocks new replies to it (`404`).
+
+### `op: "rsvp"`
+
+Records or updates an RSVP on a live `event` item via `{ op: "rsvp", id, response }`.
+
+- `response` must be `"going"`, `"maybe"`, or `"declined"` (`400` otherwise).
+- Only the authenticated recipient (`item.to === ctx.username`) who is an active non-blocked reciprocal friend of the sender (`ctx.canShare(item.from) === true`) may RSVP (`403` otherwise).
+- Target `id` must exist as a live `event` (`404` if missing or removed, `400` if the item is not an `event`).
+- Idempotent on repeat with the same `response`; sets `event.rsvp` (string) on the event item, returned in `{ item }` and visible on `readSocial(ctx)` for both `item.from` and `item.to`.
 
 ## Privacy & Blocking
 
