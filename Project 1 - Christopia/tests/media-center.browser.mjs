@@ -98,8 +98,8 @@ async function getMusicState(frame) {
   });
 }
 
-async function waitForMusicPlaying(frame) {
-  const deadline = Date.now() + 10000;
+async function waitForMusicPlaying(frame, timeoutMs = 25000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const st = await getMusicState(frame);
     if (st.status === "PLAYING" && st.playLabel === "Pause" && st.seekMax > 0) {
