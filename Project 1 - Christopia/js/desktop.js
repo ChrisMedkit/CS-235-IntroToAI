@@ -655,6 +655,7 @@ function confirmUnsavedClose(win) {
 
 function handleKeyboardShortcut(e, fallbackWin = null) {
   if (e.defaultPrevented) return;
+  if (document.getElementById("universe-dialog")?.open) return;
 
   if (keyboardMode) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1499,4 +1500,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   installControls(shell);
   installFiles(shell);
   await installSession(shell);
+
+  void import("./universe.js")
+    .then(({ installUniverse }) => installUniverse?.(shell))
+    .catch(() => {
+      /* Universe view is optional; keep desktop functional if unavailable. */
+    });
 });

@@ -111,19 +111,24 @@ function getPlanetWorldBase(planet, index) {
  */
 export function resolveFocusAnchorPositions(satellites, centerPlanet, width, height) {
   const narrow = width < 520;
-  const padX = narrow ? 72 : 92;
+  const padX = narrow ? 72 : 96;
   const padTop = 30;
-  const padBottom = narrow ? 78 : 70;
+  const padBottom = narrow ? 78 : 74;
   const minX = Math.min(width * 0.5, padX);
   const maxX = Math.max(width * 0.5, width - padX);
   const minY = Math.min(height * 0.5, padTop);
   const maxY = Math.max(height * 0.5, height - padBottom);
 
-  const boxW = narrow ? 124 : 156;
+  const boxW = narrow ? 124 : 162;
   const boxH = narrow ? 34 : 38;
-  const minDistX = boxW + 8;
-  const minDistY = boxH + 8;
-  const planetClearance = (centerPlanet ? centerPlanet.r : 48) + 34;
+  const minDistX = boxW + 10;
+  const minDistY = boxH + 10;
+
+  const planetR = centerPlanet ? centerPlanet.r : 48;
+  const gap = narrow ? 10 : 14;
+  const clearRx = planetR + boxW * 0.5 + gap;
+  const clearRyTop = planetR + boxH * 0.5 + gap;
+  const clearRyBottom = planetR + 28 + boxH * 0.5 + gap;
 
   const items = satellites.map((sat) => ({
     id: sat.id,
@@ -131,22 +136,7 @@ export function resolveFocusAnchorPositions(satellites, centerPlanet, width, hei
     y: clamp(sat.y, minY, maxY),
   }));
 
-  for (let iter = 0; iter < 5; iter += 1) {
-    // Push away from central planet body
-    if (centerPlanet) {
-      for (const item of items) {
-        const dx = item.x - centerPlanet.x;
-        const dy = item.y - centerPlanet.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < planetClearance) {
-          const nx = dist > 0.01 ? dx / dist : 0;
-          const ny = dist > 0.01 ? dy / dist : -1;
-          item.x = clamp(centerPlanet.x + nx * planetClearance, minX, maxX);
-          item.y = clamp(centerPlanet.y + ny * planetClearance, minY, maxY);
-        }
-      }
-    }
-
+  for (let iter = 0; iter < 8; iter += 1) {
     // Repel overlapping satellite anchors
     for (let i = 0; i < items.length; i += 1) {
       for (let j = i + 1; j < items.length; j += 1) {
@@ -165,6 +155,27 @@ export function resolveFocusAnchorPositions(satellites, centerPlanet, width, hei
             const push = overlapX * 0.52 * (dx >= 0 ? 1 : -1);
             a.x = clamp(a.x - push, minX, maxX);
             b.x = clamp(b.x + push, minX, maxX);
+          }
+        }
+      }
+    }
+
+    // Push away from central planet body and its anchored badge
+    if (centerPlanet) {
+      for (const item of items) {
+        const dx = item.x - centerPlanet.x;
+        const dy = item.y - centerPlanet.y;
+        const ry = dy >= 0 ? clearRyBottom : clearRyTop;
+        const nx = dx / clearRx;
+        const ny = dy / ry;
+        const norm = Math.hypot(nx, ny);
+        if (norm < 1) {
+          if (norm > 0.001) {
+            item.x = clamp(centerPlanet.x + (nx / norm) * clearRx, minX, maxX);
+            item.y = clamp(centerPlanet.y + (ny / norm) * ry, minY, maxY);
+          } else {
+            item.x = clamp(centerPlanet.x, minX, maxX);
+            item.y = clamp(centerPlanet.y - clearRyTop, minY, maxY);
           }
         }
       }
@@ -219,9 +230,12 @@ export function computeUniverseFrame({
 
     const sx = centerX + camP.x * pScale;
     const sy = centerY + camP.y * pScale;
-    const sr = clamp(base.r * minDim * 0.88 * perspP * lerp(1, 0.9, focusBlend), 22, 74);
-
     const isSelected = planet.id === selectedId;
+    const focusScale = isSelected
+      ? lerp(1, narrow ? 1.38 : 1.72, focusBlend)
+      : lerp(1, 0.82, focusBlend);
+    const maxRadius = Math.max(narrow ? 92 : 148, minDim * (narrow ? 0.22 : 0.27));
+    const sr = clamp(base.r * minDim * 0.88 * zoom * perspP * focusScale, 18, maxRadius);
     projectedPlanets.push({
       id: planet.id,
       x: sx,
@@ -236,19 +250,23 @@ export function computeUniverseFrame({
 
     // Group satellites into 1 or 2 clean orbital rings
     const ringCount = satCount > 4 ? 2 : 1;
-    const focusOrbitFit = clamp(
-      (Math.min(safeW - (narrow ? 120 : 190), safeH - 150) * 0.43) / Math.max(1, pScale),
-      0.24,
-      0.62,
+    const minFocusOrbit = (sr * (narrow ? 1.55 : 1.78)) / Math.max(1, pScale);
+    const maxFocusFit = Math.max(
+      minFocusOrbit,
+      (Math.min(safeW - (narrow ? 96 : 168), safeH - 136) * 0.47) / Math.max(1, pScale),
     );
+    const focusOrbitFit = clamp(maxFocusFit, 0.28, 0.86);
 
     const ringRadii = [];
     for (let rIdx = 0; rIdx < ringCount; rIdx += 1) {
       const overviewR = base.r * (1.85 + rIdx * 0.65);
-      const focusR = focusOrbitFit * (ringCount === 1 ? 1 : rIdx === 0 ? 0.72 : 1.04);
+      const focusR =
+        ringCount === 1
+          ? focusOrbitFit
+          : Math.max(minFocusOrbit * (1 + rIdx * 0.24), focusOrbitFit * (rIdx === 0 ? 0.8 : 1.08));
       const orbitR = isSelected ? lerp(overviewR, focusR, focusBlend) : overviewR;
       const inclination = isSelected
-        ? lerp(0.32 + rIdx * 0.16, 0.18 + rIdx * 0.1, focusBlend)
+        ? lerp(0.32 + rIdx * 0.16, 0.4 + rIdx * 0.14, focusBlend)
         : 0.34 + pIdx * 0.14 + rIdx * 0.18;
       const nodeAngle = pIdx * 0.9 + rIdx * 1.1;
       const basis = buildOrbitBasis(orbitR, inclination, nodeAngle);
@@ -635,6 +653,22 @@ export function createUniverseScene({
       const btn = planetButtons.get(p.id);
       if (!btn) continue;
       const hitSize = Math.max(44, Math.round(p.r * 2));
+      const halfHit = hitSize * 0.5;
+      const offscreen =
+        !Number.isFinite(p.x) ||
+        !Number.isFinite(p.y) ||
+        p.x + halfHit < 0 ||
+        p.x - halfHit > frame.width ||
+        p.y + halfHit < 0 ||
+        p.y - halfHit > frame.height;
+
+      btn.hidden = offscreen;
+      if (offscreen) {
+        hoveredTargets.delete(btn);
+        if (focusedTarget === btn) focusedTarget = null;
+        continue;
+      }
+
       btn.style.left = `${p.x.toFixed(1)}px`;
       btn.style.top = `${p.y.toFixed(1)}px`;
       btn.style.width = `${hitSize}px`;
