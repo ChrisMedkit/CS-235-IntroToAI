@@ -189,22 +189,17 @@ async function main() {
     });
     assert.equal(bobAccepted, true);
 
-    // 2. Save a valid math-lab transform experiment to Drive (IndexedDB), with no UI dependency.
+    // 2. Save a valid math-lab transform experiment to Drive (IndexedDB) via saveDriveCopy/readDriveExperiment.
     const initialRecord = makeTransformRecord("[[1,0,0],[0,1,0],[0,0,1]]", 0, 42);
     const savedDriveItem = await alice.page.evaluate(async (rawRecord) => {
-      const { validateRecord } = await import("/js/records.js");
-      const driveStore = await import("/js/drive-store.js");
-      const validated = validateRecord(rawRecord);
-      const created = await driveStore.create({
-        name: "Transform Lab Baseline",
-        record: validated,
-      });
-      const fetched = await driveStore.get(created.id);
+      const { saveDriveCopy, readDriveExperiment } = await import("/js/experiment-records.js");
+      const created = await saveDriveCopy("Transform Lab Baseline", rawRecord);
+      const record = await readDriveExperiment(created.id);
       return {
-        id: fetched.id,
-        name: fetched.name,
-        revision: fetched.revision,
-        record: fetched.record,
+        id: created.id,
+        name: created.name,
+        revision: created.revision,
+        record,
       };
     }, initialRecord);
 
@@ -228,15 +223,17 @@ async function main() {
       });
     }
 
-    // 4. Alice creates the experiment from the Drive record.
+    // 4. Alice creates the experiment from the Drive record read via readDriveExperiment.
     const createdExp = await alice.page.evaluate(
-      async ({ title, record }) => {
+      async ({ title, driveId }) => {
+        const { readDriveExperiment } = await import("/js/experiment-records.js");
+        const record = await readDriveExperiment(driveId);
         await window.__expSync.create(title, record);
         const state = window.__expSync.getState();
         const listed = await window.__expSync.list();
         return { state, listed };
       },
-      { title: "Transform Lab Baseline", record: savedDriveItem.record },
+      { title: savedDriveItem.name, driveId: savedDriveItem.id },
     );
 
     const expId = createdExp.state.snapshot?.id;
@@ -332,35 +329,44 @@ async function main() {
     assert.equal(bobViewerCheck.syncSaveDenied, true);
     assert.equal(bobViewerCheck.rawSaveDenied, true);
 
-    // 6. Alice grants Bob "editor", sends a real social message referencing expId, and Bob opens it.
+    // 6. Alice grants Bob "editor", sends a real social message using experimentMessage(id), and Bob parses & opens it.
     await alice.page.evaluate(async ({ id }) => {
+      const { experimentMessage } = await import("/js/experiment-records.js");
       await window.__expSync.grant("bob_synth", "editor");
       await window.__onlineClient.request("social", {
         op: "create",
         kind: "message",
         to: "bob_synth",
-        text: `Experiment ready: ${id}`,
+        text: experimentMessage(id),
         mutationId: `m-alice-share-exp-${id}`,
       });
     }, { id: expId });
 
-    const bobOpenedFromMsg = await bob.page.evaluate(async ({ expectedId }) => {
+    const bobOpenedFromMsg = await bob.page.evaluate(async () => {
+      const { parseExperimentMessage } = await import("/js/experiment-records.js");
       const socialState = await window.__onlineClient.request("state");
-      const msg = (socialState.content?.items ?? []).find(
-        (it) => it.from === "alice_synth" && typeof it.text === "string" && it.text.includes(expectedId),
-      );
-      if (!msg) return { foundMessage: false };
-      await window.__expSync.open(expectedId);
+      let parsedId = null;
+      const msg = (socialState.content?.items ?? []).find((it) => {
+        if (it.from !== "alice_synth") return false;
+        const candidate = parseExperimentMessage(it.text);
+        if (!candidate) return false;
+        parsedId = candidate;
+        return true;
+      });
+      if (!msg || !parsedId) return { foundMessage: false };
+      await window.__expSync.open(parsedId);
       await window.__expSync.refresh();
       const state = window.__expSync.getState();
       return {
         foundMessage: true,
+        parsedId,
         role: state.snapshot?.role,
         id: state.snapshot?.id,
       };
-    }, { expectedId: expId });
+    });
 
     assert.equal(bobOpenedFromMsg.foundMessage, true);
+    assert.equal(bobOpenedFromMsg.parsedId, expId);
     assert.equal(bobOpenedFromMsg.id, expId);
     assert.equal(bobOpenedFromMsg.role, "editor");
 

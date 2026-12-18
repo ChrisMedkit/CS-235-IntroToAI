@@ -283,7 +283,9 @@ export function createExperimentSync({ client, onChange } = {}) {
 
   let snapshot = null;
   let pending = null;
+  let pendingExpectedRevision = null;
   let pendingMutationId = null;
+  let hasConflict = false;
   let status = "idle";
   let error = "";
 
@@ -291,8 +293,10 @@ export function createExperimentSync({ client, onChange } = {}) {
   let suspended = false;
   let pollTimer = null;
   let inFlightCount = 0;
+  let saveInFlight = false;
   let sessionGen = 0;
   let pollGen = 0;
+  let writeGen = 0;
 
   function getState() {
     return {
@@ -354,10 +358,13 @@ export function createExperimentSync({ client, onChange } = {}) {
   function applyRevoked(err) {
     sessionGen += 1;
     pollGen += 1;
+    writeGen += 1;
     clearPollTimer();
     snapshot = null;
     pending = null;
+    pendingExpectedRevision = null;
     pendingMutationId = null;
+    hasConflict = false;
     status = "revoked";
     error = err?.message || "Access revoked or experiment not found.";
     emit();
@@ -373,6 +380,7 @@ export function createExperimentSync({ client, onChange } = {}) {
       if (remoteSnap) {
         snapshot = remoteSnap;
       }
+      hasConflict = true;
       status = "conflict";
       error = err?.message || "Revision conflict.";
       emit();
@@ -384,7 +392,14 @@ export function createExperimentSync({ client, onChange } = {}) {
       emit();
       return;
     }
-    status = snapshot ? "live" : "idle";
+    if (isSave) {
+      // Non-retryable save failure (e.g., 400/422/VALIDATION_ERROR): drop pending so polls don't retry forever.
+      pending = null;
+      pendingExpectedRevision = null;
+      pendingMutationId = null;
+      hasConflict = false;
+    }
+    status = hasConflict ? "conflict" : snapshot ? "live" : "idle";
     error = err?.message || "Request failed.";
     emit();
   }
@@ -405,10 +420,14 @@ export function createExperimentSync({ client, onChange } = {}) {
       }
       const validated = validateSnapshot(raw);
       snapshot = validated;
-      pending = null;
-      pendingMutationId = null;
-      status = "live";
-      error = "";
+      if (mutationId === pendingMutationId) {
+        pending = null;
+        pendingExpectedRevision = null;
+        pendingMutationId = null;
+        hasConflict = false;
+        status = "live";
+        error = "";
+      }
       emit();
       return validated;
     } catch (err) {
@@ -424,24 +443,34 @@ export function createExperimentSync({ client, onChange } = {}) {
 
   async function executeRefresh({ fromPoll = false } = {}) {
     if (!snapshot) return null;
+    if (saveInFlight) {
+      if (fromPoll) return null;
+      throw createCodedError("A save operation is already in progress.", "SAVE_IN_PROGRESS");
+    }
     const mySessionGen = sessionGen;
     const myPollGen = pollGen;
     const targetId = snapshot.id;
 
-    if (pending !== null && status !== "conflict") {
+    if (pending !== null && !hasConflict && status !== "conflict") {
+      const pinnedRevision =
+        pendingExpectedRevision !== null ? pendingExpectedRevision : snapshot.revision;
+      saveInFlight = true;
       try {
         return await executeSaveMutation(
           targetId,
           pending,
-          snapshot.revision,
+          pinnedRevision,
           pendingMutationId,
         );
       } catch (err) {
         if (fromPoll) return null;
         throw err;
+      } finally {
+        saveInFlight = false;
       }
     }
 
+    const myWriteGen = writeGen;
     inFlightCount += 1;
     try {
       const raw = await client.request("experiments", {
@@ -451,14 +480,22 @@ export function createExperimentSync({ client, onChange } = {}) {
       if (
         destroyed ||
         mySessionGen !== sessionGen ||
+        myWriteGen !== writeGen ||
         (fromPoll && (suspended || myPollGen !== pollGen))
       ) {
         if (fromPoll) return null;
         throw createCodedError("Stale response ignored.", "STALE_RESPONSE");
       }
       const validated = validateSnapshot(raw);
+      if (snapshot && validated.revision < snapshot.revision) {
+        if (fromPoll) return null;
+        throw createCodedError("Stale response ignored.", "STALE_RESPONSE");
+      }
       snapshot = validated;
-      if (status !== "conflict") {
+      if (hasConflict) {
+        status = "conflict";
+        if (!error) error = "Revision conflict.";
+      } else if (pending === null) {
         status = "live";
         error = "";
       }
@@ -468,6 +505,7 @@ export function createExperimentSync({ client, onChange } = {}) {
       if (
         destroyed ||
         mySessionGen !== sessionGen ||
+        myWriteGen !== writeGen ||
         (fromPoll && (suspended || myPollGen !== pollGen)) ||
         err?.code === "STALE_RESPONSE"
       ) {
@@ -513,7 +551,10 @@ export function createExperimentSync({ client, onChange } = {}) {
       const validated = validateSnapshot(raw);
       snapshot = validated;
       pending = null;
+      pendingExpectedRevision = null;
       pendingMutationId = null;
+      hasConflict = false;
+      writeGen += 1;
       status = "live";
       error = "";
       emit();
@@ -528,7 +569,9 @@ export function createExperimentSync({ client, onChange } = {}) {
       } else if (isOfflineError(err)) {
         snapshot = null;
         pending = null;
+        pendingExpectedRevision = null;
         pendingMutationId = null;
+        hasConflict = false;
         status = "offline";
         error = err?.message || "Offline or unable to reach server.";
         emit();
@@ -569,7 +612,10 @@ export function createExperimentSync({ client, onChange } = {}) {
       const validated = validateSnapshot(raw);
       snapshot = validated;
       pending = null;
+      pendingExpectedRevision = null;
       pendingMutationId = null;
+      hasConflict = false;
+      writeGen += 1;
       status = "live";
       error = "";
       emit();
@@ -603,12 +649,12 @@ export function createExperimentSync({ client, onChange } = {}) {
     }
   }
 
-  async function save(record) {
+  async function save(record, baseRevision = snapshot?.revision) {
     assertAlive();
     if (!snapshot) {
       throw createCodedError("No experiment is currently open.", "NO_EXPERIMENT");
     }
-    if (status === "conflict") {
+    if (hasConflict || status === "conflict") {
       throw createCodedError(
         "Resolve the current conflict before saving.",
         "CONFLICT_PENDING",
@@ -617,19 +663,31 @@ export function createExperimentSync({ client, onChange } = {}) {
     if (status === "revoked") {
       throw createCodedError("Experiment access has been revoked.", "REVOKED");
     }
+    if (saveInFlight) {
+      throw createCodedError("A save operation is already in progress.", "SAVE_IN_PROGRESS");
+    }
     const validRecord = validateRecord(record);
+    const expectedRevision = validateRevision(baseRevision, "baseRevision");
+
+    writeGen += 1;
     pending = validRecord;
+    pendingExpectedRevision = expectedRevision;
     pendingMutationId = generateMutationId();
     status = "saving";
     error = "";
     emit();
 
-    return executeSaveMutation(
-      snapshot.id,
-      pending,
-      snapshot.revision,
-      pendingMutationId,
-    );
+    saveInFlight = true;
+    try {
+      return await executeSaveMutation(
+        snapshot.id,
+        pending,
+        pendingExpectedRevision,
+        pendingMutationId,
+      );
+    } finally {
+      saveInFlight = false;
+    }
   }
 
   async function history() {
@@ -665,6 +723,7 @@ export function createExperimentSync({ client, onChange } = {}) {
       throw createCodedError("role must be 'viewer' or 'editor'.", "VALIDATION_ERROR");
     }
     const mySessionGen = sessionGen;
+    writeGen += 1;
     inFlightCount += 1;
     try {
       const raw = await client.request("experiments", {
@@ -678,7 +737,7 @@ export function createExperimentSync({ client, onChange } = {}) {
       }
       const validated = validateSnapshot(raw);
       snapshot = validated;
-      if (status !== "conflict" && pending === null) {
+      if (!hasConflict && status !== "conflict" && pending === null) {
         status = "live";
         error = "";
       }
@@ -702,6 +761,7 @@ export function createExperimentSync({ client, onChange } = {}) {
     }
     const targetUser = validateNonEmptyString(to, "to");
     const mySessionGen = sessionGen;
+    writeGen += 1;
     inFlightCount += 1;
     try {
       const raw = await client.request("experiments", {
@@ -714,7 +774,7 @@ export function createExperimentSync({ client, onChange } = {}) {
       }
       const validated = validateSnapshot(raw);
       snapshot = validated;
-      if (status !== "conflict" && pending === null) {
+      if (!hasConflict && status !== "conflict" && pending === null) {
         status = "live";
         error = "";
       }
@@ -744,31 +804,64 @@ export function createExperimentSync({ client, onChange } = {}) {
     if (choice !== "local" && choice !== "remote") {
       throw createCodedError("resolve() choice must be 'local' or 'remote'.", "VALIDATION_ERROR");
     }
-    if (!snapshot || (status !== "conflict" && pending === null)) {
+    if (!snapshot || (!hasConflict && status !== "conflict" && pending === null)) {
       throw createCodedError("No conflict or pending change to resolve.", "NO_CONFLICT");
+    }
+    if (saveInFlight) {
+      throw createCodedError("A save operation is already in progress.", "SAVE_IN_PROGRESS");
     }
 
     const mySessionGen = sessionGen;
     const targetId = snapshot.id;
+    writeGen += 1;
+    saveInFlight = true;
 
-    if (choice === "remote") {
+    try {
+      if (choice === "remote") {
+        inFlightCount += 1;
+        try {
+          const raw = await client.request("experiments", {
+            op: "get",
+            id: targetId,
+          });
+          if (destroyed || mySessionGen !== sessionGen) {
+            throw createCodedError("Stale response ignored.", "STALE_RESPONSE");
+          }
+          const validated = validateSnapshot(raw);
+          snapshot = validated;
+          pending = null;
+          pendingExpectedRevision = null;
+          pendingMutationId = null;
+          hasConflict = false;
+          status = "live";
+          error = "";
+          emit();
+          return validated;
+        } catch (err) {
+          if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") {
+            throw err;
+          }
+          handleRequestError(err, { isSave: false });
+          throw err;
+        } finally {
+          inFlightCount -= 1;
+        }
+      }
+
+      // choice === "local": fetch latest revision if needed, then save pending explicitly.
       inFlightCount += 1;
+      let latestRevision = snapshot.revision;
       try {
-        const raw = await client.request("experiments", {
+        const rawLatest = await client.request("experiments", {
           op: "get",
           id: targetId,
         });
         if (destroyed || mySessionGen !== sessionGen) {
           throw createCodedError("Stale response ignored.", "STALE_RESPONSE");
         }
-        const validated = validateSnapshot(raw);
-        snapshot = validated;
-        pending = null;
-        pendingMutationId = null;
-        status = "live";
-        error = "";
-        emit();
-        return validated;
+        const validatedLatest = validateSnapshot(rawLatest);
+        snapshot = validatedLatest;
+        latestRevision = validatedLatest.revision;
       } catch (err) {
         if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") {
           throw err;
@@ -778,39 +871,16 @@ export function createExperimentSync({ client, onChange } = {}) {
       } finally {
         inFlightCount -= 1;
       }
+
+      pendingMutationId = generateMutationId();
+      status = "saving";
+      error = "";
+      emit();
+
+      return await executeSaveMutation(targetId, pending, latestRevision, pendingMutationId);
+    } finally {
+      saveInFlight = false;
     }
-
-    // choice === "local": fetch latest revision if needed, then save pending explicitly.
-    inFlightCount += 1;
-    let latestRevision = snapshot.revision;
-    try {
-      const rawLatest = await client.request("experiments", {
-        op: "get",
-        id: targetId,
-      });
-      if (destroyed || mySessionGen !== sessionGen) {
-        throw createCodedError("Stale response ignored.", "STALE_RESPONSE");
-      }
-      const validatedLatest = validateSnapshot(rawLatest);
-      snapshot = validatedLatest;
-      latestRevision = validatedLatest.revision;
-    } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") {
-        inFlightCount -= 1;
-        throw err;
-      }
-      handleRequestError(err, { isSave: false });
-      inFlightCount -= 1;
-      throw err;
-    }
-    inFlightCount -= 1;
-
-    pendingMutationId = generateMutationId();
-    status = "saving";
-    error = "";
-    emit();
-
-    return executeSaveMutation(targetId, pending, latestRevision, pendingMutationId);
   }
 
   function suspend() {
@@ -834,10 +904,13 @@ export function createExperimentSync({ client, onChange } = {}) {
     suspended = true;
     sessionGen += 1;
     pollGen += 1;
+    writeGen += 1;
     clearPollTimer();
     snapshot = null;
     pending = null;
+    pendingExpectedRevision = null;
     pendingMutationId = null;
+    hasConflict = false;
     status = "idle";
     error = "";
   }

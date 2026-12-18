@@ -157,8 +157,8 @@ function validateLabSettings(appId, state) {
       `${appId} state input exceeds ${LIMITS.maxExperimentBytes} characters.`
     );
   }
-  if (typeof state.seed !== "number" || !Number.isSafeInteger(state.seed)) {
-    throw new ExperimentsError(400, "invalid_record", `${appId} state seed must be a finite safe integer.`);
+  if (typeof state.seed !== "number" || !Number.isSafeInteger(state.seed) || state.seed < 0) {
+    throw new ExperimentsError(400, "invalid_record", `${appId} state seed must be a non-negative safe integer.`);
   }
   if (typeof state.index !== "number" || !Number.isSafeInteger(state.index) || state.index < 0) {
     throw new ExperimentsError(400, "invalid_record", `${appId} state index must be a non-negative safe integer.`);

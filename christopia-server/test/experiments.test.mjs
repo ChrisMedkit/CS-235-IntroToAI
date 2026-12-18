@@ -378,12 +378,13 @@ test("experiments validation: matrix, note, math-lab/cs-lab settings validated w
   });
   assert.equal(badApp.status, 400);
 
-  // Reject invalid lab settings (wrong category, unknown labId, non-string input, non-int seed, negative index, extra key)
+  // Reject invalid lab settings (wrong category, unknown labId, non-string input, non-int/negative seed, negative index, extra key)
   const badStates = [
     { category: "cs", labId: "transform", input: "", seed: 0, index: 0 },
     { category: "math", labId: "nonexistent-lab", input: "", seed: 0, index: 0 },
     { category: "math", labId: "transform", input: 123, seed: 0, index: 0 },
     { category: "math", labId: "transform", input: "ok", seed: 1.5, index: 0 },
+    { category: "math", labId: "transform", input: "ok", seed: -1, index: 0 },
     { category: "math", labId: "transform", input: "ok", seed: 0, index: -1 },
     { category: "math", labId: "transform", input: "ok", seed: 0, index: 0, extra: 1 },
   ];
