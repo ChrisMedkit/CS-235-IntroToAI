@@ -487,3 +487,55 @@ test("media shell tracks reduced motion preference and manual toggle", async () 
   assert.equal(env.root.dataset.reducedMotion, "false");
   assert.equal(env.motionToggle.getAttribute("aria-pressed"), "false");
 });
+
+test("media shell propagates initial motion state, toggle clicks, and preference changes to mounted tabs", async () => {
+  const env = createMockEnv({ reducedMotion: false });
+  const tvMountCalls = [];
+  const tvMotionUpdates = [];
+
+  const shell = createMediaShell({
+    root: env.root,
+    doc: env.doc,
+    win: env.win,
+    loaders: {
+      music: async () => ({ mount: () => ({}) }),
+      tv: async () => ({
+        mount({ reducedMotion, getReducedMotion }) {
+          tvMountCalls.push({ reducedMotion, hasGetter: typeof getReducedMotion === "function" });
+          return {
+            setReducedMotion(val) {
+              tvMotionUpdates.push(val);
+            },
+          };
+        },
+      }),
+      gallery: async () => ({ mount: () => ({}) }),
+    },
+  });
+  await shell.ready;
+
+  // Toggle reduced motion ON before mounting TV tab
+  env.motionToggle.dispatchEvent({ type: "click" });
+  assert.equal(shell.isReducedMotion(), true);
+
+  await shell.selectTab("tv");
+  assert.deepEqual(tvMountCalls, [{ reducedMotion: true, hasGetter: true }]);
+  assert.deepEqual(tvMotionUpdates, [true]);
+
+  // Toggle reduced motion OFF while TV is mounted
+  env.motionToggle.dispatchEvent({ type: "click" });
+  assert.equal(shell.isReducedMotion(), false);
+  assert.deepEqual(tvMotionUpdates, [true, false]);
+
+  // OS preference change while manual override is false keeps override (false)
+  env.win.setReducedMotion(true);
+  assert.equal(shell.isReducedMotion(), false);
+  assert.deepEqual(tvMotionUpdates, [true, false, false]);
+
+  // Toggle back ON -> notifies mounted TV tab
+  env.motionToggle.dispatchEvent({ type: "click" });
+  assert.equal(shell.isReducedMotion(), true);
+  assert.deepEqual(tvMotionUpdates, [true, false, false, true]);
+
+  await shell.destroy();
+});

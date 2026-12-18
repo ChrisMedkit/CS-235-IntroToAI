@@ -386,3 +386,62 @@ test("suspend, resume, and destroy manage rAF, video, and objectURL cleanup idem
   assert.deepEqual(env.revokedUrls, [env.createdUrls[0]]);
   assert.equal(env.root.children.length, 0);
 });
+
+test("setReducedMotion and reducedMotion option freeze procedural channels, allow explicit Play, honor preference changes, and preserve local tape playback", () => {
+  // 1. Mount with reducedMotion: true override even when mediaQuery.matches is false
+  const env = createMockEnv({ reducedMotion: false });
+  const handle = mount({ root: env.root, reducedMotion: true });
+
+  const getPlayBtn = () =>
+    env
+      .findAll((n) => n.tagName === "BUTTON")
+      .find((b) => b.textContent === "Play" || b.textContent === "Pause");
+
+  assert.equal(env.rafQueue.size, 0, "starts frozen when mounted with reducedMotion: true");
+  assert.equal(getPlayBtn().textContent, "Play");
+  assert.equal(getPlayBtn().getAttribute("aria-pressed"), "false");
+
+  // Explicit Play still works in reduced mode
+  getPlayBtn().click();
+  assert.ok(env.rafQueue.size > 0, "explicit Play starts rAF loop in reduced mode");
+  assert.equal(getPlayBtn().textContent, "Pause");
+  assert.equal(getPlayBtn().getAttribute("aria-pressed"), "true");
+
+  // Switching to Standard motion then back to Reduced motion freezes procedural channel immediately
+  handle.setReducedMotion(false);
+  assert.ok(env.rafQueue.size > 0);
+  handle.setReducedMotion(true);
+  assert.equal(env.rafQueue.size, 0, "setReducedMotion(true) freezes procedural channel immediately");
+  assert.equal(getPlayBtn().textContent, "Play");
+  assert.equal(getPlayBtn().getAttribute("aria-pressed"), "false");
+
+  // Preference change to standard motion allows channel switch auto-play, and back to reduce freezes it
+  env.mediaQuery.triggerChange(false);
+  const oceanBtn = env.findAll((n) => n.tagName === "BUTTON").find((b) => b.dataset.channel === "ocean");
+  oceanBtn.click();
+  assert.ok(env.rafQueue.size > 0, "procedural channel plays under standard motion");
+
+  env.mediaQuery.triggerChange(true);
+  assert.equal(env.rafQueue.size, 0, "preference change to reduce freezes procedural channel");
+  assert.equal(getPlayBtn().textContent, "Play");
+
+  // Local tape playback rules are preserved across reduced motion toggles
+  const fileInput = env.findAll((n) => n.tagName === "INPUT" && n.type === "file")[0];
+  const video = env.findAll((n) => n.tagName === "VIDEO")[0];
+  fileInput.files = [{ name: "tape.mp4", type: "video/mp4" }];
+  fileInput.dispatchEvent("change");
+  assert.equal(video.paused, true, "local tape never autoplays");
+
+  getPlayBtn().click();
+  assert.equal(video.paused, false, "explicit Play starts local tape");
+  assert.equal(getPlayBtn().textContent, "Pause");
+
+  handle.setReducedMotion(false);
+  handle.setReducedMotion(true);
+  assert.equal(video.paused, false, "toggling reduced motion does not pause local tape playback");
+  assert.equal(getPlayBtn().textContent, "Pause");
+
+  handle.destroy();
+  // Calling setReducedMotion after destroy is a safe no-op
+  handle.setReducedMotion(false);
+});

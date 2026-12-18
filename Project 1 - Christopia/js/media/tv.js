@@ -420,10 +420,15 @@ function renderProceduralFrame(ctx, channelId, time) {
 
 /**
  * Mount the Retro TV player into a host container.
- * @param {{ root: HTMLElement, notify?: (message: string, level?: string) => void }} options
- * @returns {{ suspend: () => void, resume: () => void, destroy: () => void }}
+ * @param {{
+ *   root: HTMLElement,
+ *   notify?: (message: string, level?: string) => void,
+ *   reducedMotion?: boolean,
+ *   getReducedMotion?: () => boolean,
+ * }} options
+ * @returns {{ suspend: () => void, resume: () => void, destroy: () => void, setReducedMotion: (reduced: boolean) => void }}
  */
-export function mount({ root, notify } = {}) {
+export function mount({ root, notify, reducedMotion, getReducedMotion } = {}) {
   if (!root || typeof root.appendChild !== "function") {
     throw new TypeError("TV mount({ root }) requires a valid DOM container element.");
   }
@@ -447,12 +452,19 @@ export function mount({ root, notify } = {}) {
       ? win.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
 
+  const initialReducedMotion =
+    typeof reducedMotion === "boolean"
+      ? reducedMotion
+      : typeof getReducedMotion === "function"
+        ? Boolean(getReducedMotion())
+        : Boolean(mediaQuery?.matches);
+
   const state = {
     powered: true,
     channelId: "train",
     vhsEnabled: true,
-    reducedMotion: Boolean(mediaQuery?.matches),
-    playing: !mediaQuery?.matches, // static by default when reduced motion is active
+    reducedMotion: initialReducedMotion,
+    playing: !initialReducedMotion, // static by default when reduced motion is active
     muted: true, // never autoplay audio
     volume: 0.7,
     simTime: STATIC_SAMPLE_TIME,
@@ -1232,15 +1244,34 @@ export function mount({ root, notify } = {}) {
     }
   });
 
+  function setReducedMotion(nextReduced) {
+    if (state.destroyed) return;
+    const reduced = Boolean(nextReduced);
+    if (reduced === state.reducedMotion) return;
+    state.reducedMotion = reduced;
+    const ch = currentChannel();
+    if (state.reducedMotion && ch.kind === "procedural") {
+      state.playing = false;
+    }
+    syncUi();
+    ensureFrameOrLoop();
+    if (state.powered && ch.kind === "procedural") {
+      setStatus(
+        state.reducedMotion
+          ? `${ch.label} frozen (reduced motion).`
+          : `${ch.label} ready (standard motion).`,
+      );
+    }
+  }
+
   // Reduced motion listener
   if (mediaQuery) {
     const onMotionChange = (event) => {
-      state.reducedMotion = Boolean(event.matches);
-      if (state.reducedMotion && currentChannel().kind === "procedural") {
-        state.playing = false;
-      }
-      syncUi();
-      ensureFrameOrLoop();
+      const next =
+        typeof getReducedMotion === "function"
+          ? Boolean(getReducedMotion())
+          : Boolean(event.matches);
+      setReducedMotion(next);
     };
     addListener(mediaQuery, "change", onMotionChange);
   }
@@ -1315,5 +1346,5 @@ export function mount({ root, notify } = {}) {
     }
   }
 
-  return { suspend, resume, destroy };
+  return { suspend, resume, destroy, setReducedMotion };
 }

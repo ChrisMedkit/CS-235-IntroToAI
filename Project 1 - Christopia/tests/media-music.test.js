@@ -146,8 +146,12 @@ function createMockElement(tagName, doc) {
   return el;
 }
 
-function setupTestEnv() {
+function setupTestEnv({ reducedMotion = false, docReducedMotion } = {}) {
+  const docElement = {
+    dataset: docReducedMotion !== undefined ? { reducedMotion: docReducedMotion } : {},
+  };
   const doc = {
+    documentElement: docElement,
     createElement(tag) {
       return createMockElement(tag, doc);
     },
@@ -251,12 +255,51 @@ function setupTestEnv() {
   const prevRevokeObjectURL = URL.revokeObjectURL;
   const prevRaf = globalThis.requestAnimationFrame;
   const prevCaf = globalThis.cancelAnimationFrame;
+  const prevMatchMedia = globalThis.matchMedia;
+  const prevMutationObserver = globalThis.MutationObserver;
 
   const activeRafs = new Set();
   let rafCounter = 0;
 
+  const motionQuery = new EventTarget();
+  motionQuery.matches = Boolean(reducedMotion);
+  let motionListenerCount = 0;
+  const origAddEventListener = motionQuery.addEventListener.bind(motionQuery);
+  const origRemoveEventListener = motionQuery.removeEventListener.bind(motionQuery);
+  motionQuery.addEventListener = (type, fn, opts) => {
+    if (type === "change") motionListenerCount += 1;
+    return origAddEventListener(type, fn, opts);
+  };
+  motionQuery.removeEventListener = (type, fn, opts) => {
+    if (type === "change" && motionListenerCount > 0) motionListenerCount -= 1;
+    return origRemoveEventListener(type, fn, opts);
+  };
+
+  const observers = [];
+  class MockMutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.observed = [];
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(target, options) {
+      this.observed.push({ target, options });
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+    trigger() {
+      if (!this.disconnected) {
+        this.callback([], this);
+      }
+    }
+  }
+
   globalThis.Audio = MockAudio;
   globalThis.AudioContext = MockAudioContext;
+  globalThis.matchMedia = () => motionQuery;
+  globalThis.MutationObserver = MockMutationObserver;
   URL.createObjectURL = () => {
     urlCounter += 1;
     const u = `blob:christopia-test-${urlCounter}`;
@@ -275,6 +318,24 @@ function setupTestEnv() {
     activeRafs.delete(id);
   };
 
+  function setDocumentReducedMotion(val) {
+    if (val === undefined) {
+      delete docElement.dataset.reducedMotion;
+    } else {
+      docElement.dataset.reducedMotion = val;
+    }
+    for (const obs of observers) {
+      obs.trigger();
+    }
+  }
+
+  function setMatchMediaReducedMotion(val) {
+    motionQuery.matches = Boolean(val);
+    const evt = new Event("change");
+    evt.matches = motionQuery.matches;
+    motionQuery.dispatchEvent(evt);
+  }
+
   function cleanup() {
     globalThis.Audio = prevAudio;
     globalThis.AudioContext = prevAudioCtx;
@@ -282,17 +343,34 @@ function setupTestEnv() {
     URL.revokeObjectURL = prevRevokeObjectURL;
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCaf;
+    globalThis.matchMedia = prevMatchMedia;
+    globalThis.MutationObserver = prevMutationObserver;
   }
 
   return {
     root,
+    doc,
     createdAudioInstances,
     audioCtxInstances,
     createdUrls,
     revokedUrls,
     activeRafs,
+    observers,
+    getMotionListenerCount: () => motionListenerCount,
+    setDocumentReducedMotion,
+    setMatchMediaReducedMotion,
     cleanup,
   };
+}
+
+async function waitFor(predicate, { timeoutMs = 10000, intervalMs = 10, description = "condition" } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  if (predicate()) return;
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}`);
 }
 
 test("formatTime and getVirtualCds produce valid deck metadata", () => {
@@ -311,9 +389,10 @@ test("formatTime and getVirtualCds produce valid deck metadata", () => {
 
 test("mount renders deck without autoplay or premature AudioContext", () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -336,15 +415,17 @@ test("mount renders deck without autoplay or premature AudioContext", () => {
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("user gesture play synthesizes track, activates AudioContext, and suspend/resume/destroy work cleanly", async () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -353,8 +434,10 @@ test("user gesture play synthesizes track, activates AudioContext, and suspend/r
     const playBtn = deck.querySelector('[data-action="play-pause"]');
     playBtn.click();
 
-    // Wait for async synthesis of the first track
-    await new Promise((r) => setTimeout(r, 1200));
+    // Wait for async synthesis of the first track to complete and start playback
+    await waitFor(() => deck.dataset.state === "playing", {
+      description: "first track synthesis and playback start",
+    });
 
     const audio = env.createdAudioInstances[0];
     assert.equal(env.audioCtxInstances.length, 1);
@@ -387,15 +470,17 @@ test("user gesture play synthesizes track, activates AudioContext, and suspend/r
     }
     assert.equal(env.root.innerHTML, "");
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("skin switching, mute/volume, and station selection work", () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -426,25 +511,32 @@ test("skin switching, mute/volume, and station selection work", () => {
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("stale synthesis is cancelled when switching tracks mid-flight", async () => {
   const env = setupTestEnv();
+  let handle;
   try {
-    const handle = mount({ root: env.root });
+    handle = mount({ root: env.root });
     const deck = env.root.children[0];
 
     const playBtn = deck.querySelector('[data-action="play-pause"]');
     const nextBtn = deck.querySelector('[data-action="next"]');
 
-    // Start synthesizing track 0, then immediately switch to track 1
+    // Start synthesizing track 0, wait until synthesis is in-flight, then switch to track 1
     playBtn.click();
-    await new Promise((r) => setTimeout(r, 15));
+    await waitFor(() => deck.dataset.state === "loading", {
+      timeoutMs: 5000,
+      description: "track 0 synthesis to enter loading state",
+    });
     nextBtn.click();
 
-    await new Promise((r) => setTimeout(r, 1400));
+    await waitFor(() => deck.dataset.state === "playing", {
+      description: "track 1 synthesis and playback start",
+    });
 
     const audio = env.createdAudioInstances[0];
     // Only the second track should have started playback; stale first synthesis was aborted
@@ -453,15 +545,17 @@ test("stale synthesis is cancelled when switching tracks mid-flight", async () =
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("local audio picker adds track to queue and revokes ObjectURL on destroy", async () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -471,7 +565,10 @@ test("local audio picker adds track to queue and revokes ObjectURL on destroy", 
     fileInput.files = [{ name: "my-demo-song.mp3", type: "audio/mpeg", size: 1024 }];
     fileInput.dispatchEvent(new Event("change"));
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "local audio playback start",
+    });
 
     assert.equal(env.createdUrls.size, 1);
     assert.equal(env.createdAudioInstances[0].playCalls, 1);
@@ -482,6 +579,112 @@ test("local audio picker adds track to queue and revokes ObjectURL on destroy", 
       assert.ok(env.revokedUrls.has(url));
     }
   } finally {
+    handle?.destroy();
+    env.cleanup();
+  }
+});
+
+test("respects documentElement.dataset.reducedMotion and live changes without stopping audio", async () => {
+  const env = setupTestEnv({ reducedMotion: false, docReducedMotion: "true" });
+  let handle;
+  try {
+    handle = mount({ root: env.root });
+    const deck = env.root.children[0];
+    const fileInput = deck.querySelector('[data-role="file-input"]');
+    fileInput.files = [{ name: "reduced-motion-demo.mp3", type: "audio/mpeg", size: 1024 }];
+    fileInput.dispatchEvent(new Event("change"));
+
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "reduced-motion local audio playback start",
+    });
+
+    const audio = env.createdAudioInstances[0];
+    assert.equal(audio.playCalls, 1);
+    assert.equal(audio.paused, false);
+    assert.equal(deck.dataset.state, "playing");
+    // Reduced mode stops spectrum animation without stopping audio
+    assert.equal(env.activeRafs.size, 0);
+
+    // Live toggle to standard motion starts spectrum animation
+    env.setDocumentReducedMotion("false");
+    assert.ok(env.activeRafs.size > 0);
+    assert.equal(audio.paused, false);
+
+    // Live toggle back to reduced motion cancels spectrum animation while audio keeps playing
+    env.setDocumentReducedMotion("true");
+    assert.equal(env.activeRafs.size, 0);
+    assert.equal(audio.paused, false);
+    assert.equal(deck.dataset.state, "playing");
+
+    handle.destroy();
+    assert.equal(env.observers.length, 1);
+    assert.equal(env.observers[0].disconnected, true);
+  } finally {
+    handle?.destroy();
+    env.cleanup();
+  }
+});
+
+test("documentElement.dataset.reducedMotion='false' overrides system matchMedia", async () => {
+  const env = setupTestEnv({ reducedMotion: true, docReducedMotion: "false" });
+  let handle;
+  try {
+    handle = mount({ root: env.root });
+    const deck = env.root.children[0];
+    const fileInput = deck.querySelector('[data-role="file-input"]');
+    fileInput.files = [{ name: "override-demo.mp3", type: "audio/mpeg", size: 1024 }];
+    fileInput.dispatchEvent(new Event("change"));
+
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "override local audio playback start",
+    });
+
+    assert.equal(deck.dataset.state, "playing");
+    assert.ok(env.activeRafs.size > 0);
+
+    handle.destroy();
+  } finally {
+    handle?.destroy();
+    env.cleanup();
+  }
+});
+
+test("falls back to system matchMedia in standalone mock and cleans up listeners on destroy", async () => {
+  const env = setupTestEnv({ reducedMotion: true });
+  let handle;
+  try {
+    handle = mount({ root: env.root });
+    const deck = env.root.children[0];
+    const fileInput = deck.querySelector('[data-role="file-input"]');
+    fileInput.files = [{ name: "fallback-demo.mp3", type: "audio/mpeg", size: 1024 }];
+    fileInput.dispatchEvent(new Event("change"));
+
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "fallback local audio playback start",
+    });
+
+    const audio = env.createdAudioInstances[0];
+    assert.equal(audio.paused, false);
+    assert.equal(deck.dataset.state, "playing");
+    assert.equal(env.activeRafs.size, 0);
+
+    env.setMatchMediaReducedMotion(false);
+    assert.ok(env.activeRafs.size > 0);
+
+    env.setMatchMediaReducedMotion(true);
+    assert.equal(env.activeRafs.size, 0);
+    assert.equal(audio.paused, false);
+
+    handle.destroy();
+    assert.equal(env.observers[0].disconnected, true);
+    assert.equal(env.getMotionListenerCount(), 0);
+    env.setMatchMediaReducedMotion(false);
+    assert.equal(env.activeRafs.size, 0);
+  } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
