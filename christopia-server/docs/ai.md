@@ -35,8 +35,11 @@
     "citations": ["ex-1"]
   }
   ```
-  - When `excerpts` are provided, answers are labeled `[Source-backed]` and must include at least one valid citation ID from `excerpts`.
-  - When `excerpts` are omitted or empty, answers are labeled `[General tutoring]` with `citations: []`.
+  - When `excerpts` are provided, `POST /ai` runs in **grounded extractive mode**:
+    - Ollama is called with a per-request strict JSON schema (`{ supported, citations, quotes }`, where `citations` items are constrained via `enum` to the provided excerpt IDs) and `temperature: 0`.
+    - Every returned quote is verified to appear verbatim in its cited excerpt, and the extracted evidence must pass query relevance gating against the question's non-stopword terms.
+    - Responses are constructed deterministically from verified verbatim excerpt text, labeled `[Source-backed]`, and include only the verified citation IDs.
+  - When `excerpts` are omitted or empty, Ollama is called with a JSON schema (`{ answer, citations }`) and answers are labeled `[General tutoring]` with `citations: []`.
 
 - **Error / Refusal Behavior**:
   - `400`: Invalid JSON, unknown fields, missing/empty `question`, `> 6` excerpts, duplicate excerpt IDs, or size limit exceeded.
@@ -44,7 +47,7 @@
   - `403`: Disallowed `Origin` header.
   - `502`: Model returned malformed output, exceeded response size (`256 KiB`), or returned citation IDs outside the provided `excerpts` (`invalid_citations`).
   - `503`: `CHRISTOPIA_AI_MODEL` is unset, Ollama is unreachable/offline, timed out (`10s`), or returned a non-200 / redirect status.
-  - **Unsupported grounded claims**: If `excerpts` were provided and the model produces no valid citations (`citations: []`), `POST /ai` refuses the unsupported claim with `200` and `{ "answer": "Refusal (source-backed): ...", "citations": [] }`.
+  - **Unsupported grounded claims**: If `excerpts` were provided and the model indicates `supported: false`, returns no valid citations, provides no verified verbatim quote from a cited excerpt, or the cited evidence fails query relevance gating, `POST /ai` refuses the unsupported claim with `200` and `{ "answer": "Refusal (source-backed): The provided excerpts do not contain sufficient cited support to answer this question.", "citations": [] }`.
 
 ## Privacy & Security Guarantees
 

@@ -119,7 +119,8 @@ test("explainExperiment calls askModel with only current record and question and
         redirected: false,
         async json() {
           return {
-            answer: "[Source-backed] Determinant is 2, preserving orientation.",
+            answer:
+              "[Source-backed] Title: Shear & Scale | Revision: 3 Matrix dimensions: 2x2 (rank 2). Determinant: 2; area/volume scale factor: 2; orientation: orientation-preserving (det > 0). Trace: 3; invertible: yes.",
             citations: ["exp-42"],
           };
         },
@@ -131,9 +132,16 @@ test("explainExperiment calls askModel with only current record and question and
   assert.equal(capturedBody.excerpts.length, 1);
   assert.equal(capturedBody.excerpts[0].id, "exp-42");
   assert.ok(capturedBody.excerpts[0].text.length <= MAX_EXCERPT_CHARS);
+  assert.match(capturedBody.excerpts[0].text, /Revision:\s*3/);
+  assert.match(capturedBody.excerpts[0].text, /Determinant:\s*2/);
+  assert.match(capturedBody.excerpts[0].text, /Trace:\s*3/);
   assert.match(capturedBody.question, /Shear & Scale/);
   assert.match(capturedBody.question, /revision 3/i);
-  assert.equal(answer, "[Source-backed] Determinant is 2, preserving orientation.");
+  assert.match(capturedBody.question, /determinant/i);
+  assert.match(capturedBody.question, /trace/i);
+  assert.match(answer, /Determinant:\s*2/);
+  assert.match(answer, /Trace:\s*3/);
+  assert.match(answer, /Revision:\s*3/);
 });
 
 test("explainExperiment preserves server refusal and never falls back to offline description", async () => {
