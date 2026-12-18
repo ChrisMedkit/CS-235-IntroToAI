@@ -33,3 +33,24 @@ Run `npm test` from this project and from the sibling `christopia-server` direct
 ## Recovery
 
 Revert the audit changes together with their matching service worker manifest. Close old tabs and reload after the prior worker activates. Keep existing browser storage and private server data intact.
+
+## Phase I verification
+
+The first visit previously depended on external libraries before the service worker could intercept requests. All 24 pages now reference bundled styles, fonts and scripts directly. A cold Chromium visit with external requests blocked and service workers disabled loaded the controls and math libraries. OCR still needs network access for the worker, WebAssembly and language data.
+
+- `vendor.test.js` checks local paths and font references. `session.test.js` covers migration, invalid snapshots, locked Journal restore, reset, stale tabs and failed Drive loads.
+- `offline-upgrade.browser.mjs` serves a temporary subpath, updates the cache with a draft open, checks both dismissal and acceptance, saves offline and verifies the file after reconnecting.
+- `catalog-mobile.browser.mjs` exercises all 15 tools at 390 × 844 with keyboard focus, touch, restore, reopen and concurrent instances where supported.
+- D supports sharing individual events. A shared calendar workflow and isolation on separate physical devices remain unverified.
+
+### Desktop benchmark
+
+On an Apple M2 Pro with Chromium 160.0.8195.19 at 1440 × 900, three warm visits reached a usable desktop in a median of 73 ms. The median DOMContentLoaded time was 44.2 ms, compared with 9.7 ms in the [A0 baseline](../tests/baseline/README.md). A0 measured a smaller desktop and did not time usability separately.
+
+Over 50 switches, the median was 49.91 ms and the 95th percentile was 50.88 ms. With ten windows, the 95th percentile frame interval was 16.7 ms over 60 frames. After 30 open and close cycles, all 15 observed workers had terminated and no tracked intervals or timeouts remained.
+
+### Results
+
+The audit passed 355 website tests and 29 server tests. Chromium passed all 47 release checks and the narrow catalog and offline upgrade journeys. Chromium and WebKit passed the desktop, touch and fallback checks.
+
+The Assistant browser test exposed an early frame load that could consume the graph copy handler before the graph was ready. The fix sets the destination before inserting the frame and ignores the blank document. The corrected test verifies the copy uses the selected heuristic, the source stays unchanged and revoked documents are excluded. Session restore now preserves future patch versions such as `1.0.1` through a save.
