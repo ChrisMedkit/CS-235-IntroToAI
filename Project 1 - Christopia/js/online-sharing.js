@@ -5,6 +5,7 @@
 // and requires explicit individual preview + confirmation for localChoices() migration.
 
 import { localChoices } from "./online-client.js";
+import { parseExperimentMessage } from "./experiment-records.js";
 
 const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const HTTP_URL_RE = /^https?:\/\/\S+$/i;
@@ -285,9 +286,10 @@ function createInitialDrafts() {
  *   sharing: HTMLElement,
  *   refresh?: () => Promise<void> | void,
  *   notify?: (message: string) => void,
+ *   onOpenExperiment?: (id: string) => void,
  * }} options
  */
-export function createSharing({ client, messages, sharing, refresh, notify } = {}) {
+export function createSharing({ client, messages, sharing, refresh, notify, onOpenExperiment } = {}) {
   if (!client || typeof client.request !== "function") {
     throw new TypeError("createSharing requires a client with a request() method.");
   }
@@ -614,6 +616,7 @@ export function createSharing({ client, messages, sharing, refresh, notify } = {
     } else {
       for (const item of threadItems) {
         const isSelf = item.from === me;
+        const expId = parseExperimentMessage(item.text);
         const bubble = el(
           "article",
           { className: `os-bubble ${isSelf ? "is-self" : "is-peer"}` },
@@ -625,8 +628,27 @@ export function createSharing({ client, messages, sharing, refresh, notify } = {
           ),
           el("p", { className: "os-bubble-text", textContent: item.text || "" }),
         );
+        const actions = [];
+        if (expId && typeof onOpenExperiment === "function") {
+          const openBtn = el("button", {
+            type: "button",
+            className: "os-btn os-open-experiment",
+            textContent: "Open experiment",
+          });
+          openBtn.addEventListener(
+            "click",
+            () => {
+              if (!destroyed) onOpenExperiment(expId);
+            },
+            { signal: listenerController.signal },
+          );
+          actions.push(openBtn);
+        }
         if (isSelf) {
-          bubble.append(el("div", { className: "os-item-actions" }, buildRemoveButton(item, "Revoke")));
+          actions.push(buildRemoveButton(item, "Revoke"));
+        }
+        if (actions.length > 0) {
+          bubble.append(el("div", { className: "os-item-actions" }, ...actions));
         }
         log.append(bubble);
       }

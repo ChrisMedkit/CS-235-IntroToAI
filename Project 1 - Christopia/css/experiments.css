@@ -1,0 +1,355 @@
+/* Glass-blue Windows 98 styles for the Collaborative Experiments Online tab.
+   Matches Christopia's Online window aesthetic and stacks cleanly on narrow screens. */
+
+.exp-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text, #000000);
+  font-family: var(--font, "M PLUS Rounded 1c", system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.exp-root *,
+.exp-root *::before,
+.exp-root *::after {
+  box-sizing: border-box;
+}
+
+.exp-panel {
+  padding: 8px 10px;
+  background: var(--glass, rgb(236 247 253 / 0.72));
+  -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  backdrop-filter: blur(8px) saturate(1.2);
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+  min-width: 0;
+}
+
+.exp-panel[hidden],
+.exp-conflict-banner[hidden],
+.exp-section[hidden] {
+  display: none;
+}
+
+.exp-heading,
+.exp-subheading {
+  margin: 0 0 6px;
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.exp-subheading {
+  font-size: 12px;
+}
+
+.exp-muted {
+  margin: 0;
+  color: var(--muted, #444444);
+  font-size: 12px;
+}
+
+.exp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.exp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.exp-label {
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.exp-input,
+.exp-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  background: rgb(255 255 255 / 0.92);
+  color: var(--text, #000000);
+  font-family: var(--font, "M PLUS Rounded 1c", system-ui, sans-serif);
+  font-size: 13px;
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.exp-input:focus,
+.exp-select:focus {
+  outline: 2px solid var(--accent, #0b6fa4);
+  outline-offset: 1px;
+}
+
+.exp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 0;
+  background: var(
+    --gloss,
+    linear-gradient(180deg, #ffffff 0%, #f1f8fc 48%, #dceef8 52%, #f4fafd 100%)
+  );
+  color: var(--text, #000000);
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+}
+
+.exp-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.exp-btn:active:not(:disabled) {
+  background: var(--pressed, #cfe8f7);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.exp-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.exp-btn--primary {
+  background: var(--accent, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+  font-weight: 700;
+}
+
+.exp-btn--danger {
+  color: #7f1d1d;
+}
+
+.exp-btn--sm {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.exp-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  background: rgb(255 255 255 / 0.6);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  font-size: 12px;
+}
+
+.exp-status-text {
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+  word-break: break-word;
+}
+
+.exp-status-text--offline,
+.exp-status-text--conflict {
+  color: #7a4b00;
+}
+
+.exp-status-text--revoked {
+  color: var(--error, #a00000);
+}
+
+.exp-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.exp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgb(11 111 164 / 0.14);
+  color: var(--accent-strong, #0b5f8f);
+  border: 1px solid rgb(11 111 164 / 0.35);
+}
+
+.exp-pill--warn {
+  background: #fff3cd;
+  color: #5c4300;
+  border-color: #d39e00;
+}
+
+.exp-pill--danger {
+  background: #fde2e2;
+  color: #7f1d1d;
+  border-color: #b91c1c;
+}
+
+.exp-conflict-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #fff3cd;
+  color: #5c4300;
+  border: 1px solid #d39e00;
+}
+
+.exp-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.exp-sidebar,
+.exp-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.exp-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.exp-panel-header .exp-subheading {
+  margin: 0;
+}
+
+.exp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.exp-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  background: rgb(255 255 255 / 0.65);
+  border: 1px solid rgb(11 111 164 / 0.22);
+  min-width: 0;
+}
+
+.exp-list-item.is-active {
+  background: rgb(11 111 164 / 0.14);
+  border-color: var(--accent, #0b6fa4);
+}
+
+.exp-list-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.exp-list-title {
+  font-weight: 700;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exp-list-meta {
+  color: var(--muted, #444444);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exp-editor-host,
+.exp-report-host {
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .exp-split {
+    grid-template-columns: 1fr;
+  }
+
+  .exp-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exp-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exp-actions .exp-btn {
+    flex: 1 1 auto;
+  }
+}

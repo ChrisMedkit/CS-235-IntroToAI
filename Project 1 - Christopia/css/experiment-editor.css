@@ -1,0 +1,355 @@
+/* Scoped glass-blue Win98 styles for the Christopia experiment editor. */
+
+.exp-editor {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px;
+  background: var(--glass, rgb(236 247 253 / 0.72));
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+  color: var(--text, #111111);
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+}
+
+.exp-editor *,
+.exp-editor *::before,
+.exp-editor *::after {
+  box-sizing: border-box;
+}
+
+.exp-editor [hidden] {
+  display: none !important;
+}
+
+.exp-editor .exp-controls,
+.exp-editor .exp-stage {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.exp-editor .exp-settings {
+  display: grid;
+  gap: 6px;
+}
+
+.exp-editor .exp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+
+.exp-editor .exp-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exp-editor .exp-field label {
+  margin: 0;
+  font-size: 11px;
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  color: var(--text, #111111);
+}
+
+.exp-editor select,
+.exp-editor input,
+.exp-editor textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface, #ffffff);
+  color: var(--text, #111111);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  border: 0;
+  padding: 4px 6px;
+}
+
+.exp-editor #exp-input {
+  min-height: 8.5rem;
+  resize: vertical;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.exp-editor.is-readonly #exp-input {
+  background: rgb(236 247 253 / 0.55);
+  color: var(--muted, #3b4a56);
+}
+
+.exp-editor button {
+  min-height: 23px;
+  padding: 3px 10px;
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 11px;
+  background: var(--glass, rgb(236 247 253 / 0.72));
+  color: var(--text, #111111);
+  border: 0;
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+  cursor: pointer;
+}
+
+.exp-editor button:active:not(:disabled) {
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.exp-editor button:focus-visible,
+.exp-editor select:focus-visible,
+.exp-editor input:focus-visible,
+.exp-editor textarea:focus-visible {
+  outline: 2px dotted var(--accent-strong, #0b5f8f);
+  outline-offset: -3px;
+}
+
+.exp-editor button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.exp-editor .exp-transport {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.exp-editor .exp-transport button {
+  flex: 1 1 60px;
+}
+
+.exp-editor .exp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+.exp-editor .exp-progress-text {
+  font-weight: 700;
+  color: var(--accent, #0b6fa4);
+}
+
+.exp-editor .exp-status {
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.exp-editor .exp-error {
+  margin: 0;
+  min-height: 1.1em;
+  font-size: 12px;
+  color: #a41d1d;
+  overflow-wrap: anywhere;
+}
+
+.exp-editor .exp-frame-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 8px;
+  background: rgb(255 255 255 / 0.72);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.exp-editor .exp-frame-title {
+  margin: 0;
+  font-size: 13px;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.exp-editor .exp-frame-detail {
+  margin: 0;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--text, #111111);
+  overflow-wrap: anywhere;
+}
+
+.exp-editor .exp-canvas-wrap {
+  padding: 6px;
+  background: linear-gradient(180deg, #f9fdff 0%, #eef7fc 100%);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.exp-editor .exp-canvas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.exp-editor .exp-view-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--pressed, #d9edf8);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  font-size: 11px;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.exp-editor .exp-canvas-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.exp-editor #exp-preview {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 40vh, 360px);
+  background: #ffffff;
+  border: 1px solid #9ab8cc;
+  cursor: grab;
+  touch-action: none;
+}
+
+.exp-editor #exp-preview:active {
+  cursor: grabbing;
+}
+
+.exp-editor .exp-safe-text-preview {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.exp-editor .exp-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+  background: var(--surface, #ffffff);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+}
+
+.exp-editor .exp-table,
+.exp-editor .lab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+.exp-editor .exp-table td,
+.exp-editor .lab-table th,
+.exp-editor .lab-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #d4e6f2;
+  border-right: 1px solid #e4eff7;
+  text-align: left;
+  vertical-align: top;
+}
+
+.exp-editor .lab-table th {
+  position: sticky;
+  top: 0;
+  background: var(--pressed, #d9edf8);
+  color: var(--accent-strong, #0b5f8f);
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 11px;
+  z-index: 1;
+}
+
+@media (max-width: 720px) {
+  .exp-editor {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+    gap: 10px;
+  }
+
+  .exp-editor .exp-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .exp-editor .exp-example-btn {
+    grid-column: 1 / -1;
+  }
+
+  .exp-editor #exp-preview {
+    height: clamp(200px, 36vh, 300px);
+  }
+}
+
+@media (pointer: coarse) {
+  .exp-editor button,
+  .exp-editor select,
+  .exp-editor input {
+    min-height: 36px;
+  }
+}
