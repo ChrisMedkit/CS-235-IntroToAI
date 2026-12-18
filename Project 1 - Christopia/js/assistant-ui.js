@@ -1,0 +1,789 @@
+// Christopia Assistant UI controller.
+// Standalone & embedded (iframe) compatible, offline-first, memory-only Home token,
+// rechecks selected Drive sources on every submission, no stale responses after deselect/disconnect,
+// local-only voice controls with explicit activation, and action preview integration.
+
+import { listSources, searchSources, offlineTutor, askModel } from "./assistant-core.js";
+import { initAssistantActions } from "./assistant-actions.js";
+
+function isLoopbackHostname(hostname) {
+  if (typeof hostname !== "string") return false;
+  const lower = hostname.toLowerCase();
+  if (lower === "localhost" || lower === "::1" || lower === "[::1]") return true;
+  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
+  if (!ipv4) return false;
+  return Number(ipv4[1]) <= 255 && Number(ipv4[2]) <= 255 && Number(ipv4[3]) <= 255;
+}
+
+function validateLoopbackUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) {
+    throw new Error("Home Server URL must be a non-empty loopback URL.");
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("Home Server URL is not a valid URL.");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Home Server URL must not contain embedded credentials.");
+  }
+  if (parsed.search || parsed.hash) {
+    throw new Error("Home Server URL must not contain query parameters or fragments.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Home Server URL must use http:// or https://.");
+  }
+  if (!isLoopbackHostname(parsed.hostname)) {
+    throw new Error("Home Server URL must use a loopback host (localhost, 127.x.y.z, or [::1]).");
+  }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+}
+
+export function initAssistantUI() {
+  const mascotToggleBtn = document.getElementById("toggle-mascot");
+  const mascotStage = document.getElementById("mascot-stage");
+  const mascotCaption = document.getElementById("mascot-caption");
+
+  const aiConnectForm = document.getElementById("ai-connect-form");
+  const aiBaseUrlInput = document.getElementById("ai-base-url");
+  const aiTokenInput = document.getElementById("ai-token");
+  const aiOptInCheckbox = document.getElementById("ai-opt-in");
+  const aiConnectBtn = document.getElementById("ai-connect-btn");
+  const aiDisconnectBtn = document.getElementById("ai-disconnect-btn");
+  const aiModeBadge = document.getElementById("ai-mode-badge");
+
+  const refreshSourcesBtn = document.getElementById("refresh-sources-btn");
+  const clearSourcesBtn = document.getElementById("clear-sources-btn");
+  const sourcesSummary = document.getElementById("sources-summary");
+  const sourcesList = document.getElementById("sources-list");
+
+  const voiceStatusEl = document.getElementById("voice-status");
+  const voiceSpeakBtn = document.getElementById("voice-speak-btn");
+  const voiceStopSpeakBtn = document.getElementById("voice-stop-speak-btn");
+  const voiceDictateBtn = document.getElementById("voice-dictate-btn");
+
+  const actionsRoot = document.getElementById("assistant-actions-root");
+
+  const notifyEl = document.getElementById("assistant-notify");
+  const errorEl = document.getElementById("assistant-error");
+  const chatLog = document.getElementById("chat-log");
+  const citedExcerptsEl = document.getElementById("cited-excerpts");
+  const excerptsCountEl = document.getElementById("excerpts-count");
+  const chatForm = document.getElementById("chat-form");
+  const chatInput = document.getElementById("chat-input");
+  const chatSendBtn = document.getElementById("chat-send-btn");
+  const chatCancelBtn = document.getElementById("chat-cancel-btn");
+  const chatClearBtn = document.getElementById("chat-clear-btn");
+
+  const statusModeEl = document.getElementById("status-mode");
+  const statusSourcesEl = document.getElementById("status-sources");
+  const statusVoiceEl = document.getElementById("status-voice");
+
+  if (!chatForm || !chatLog || !sourcesList) return null;
+
+  const lifecycleAc = new AbortController();
+  const listenerOpts = { signal: lifecycleAc.signal };
+
+  // Memory-only Home AI session state (never persisted).
+  let homeConnected = false;
+  let homeBaseUrl = "";
+  let homeToken = "";
+
+  // Request & state generation to prevent stale async updates after deselect/disconnect.
+  let requestGen = 0;
+  let activeRequestAc = null;
+  let isBusy = false;
+  let cleanedUp = false;
+
+  // Source & answer state.
+  let availableSources = [];
+  const selectedIds = new Set();
+  let lastAnswer = "";
+
+  // Voice state (local-only, explicit activation).
+  let localVoices = [];
+  let activeRecognition = null;
+  let isListening = false;
+  let actionsHandle = null;
+
+  function notify(message) {
+    if (!notifyEl) return;
+    const text = typeof message === "string" ? message.trim() : "";
+    if (!text) {
+      notifyEl.textContent = "";
+      notifyEl.hidden = true;
+      return;
+    }
+    notifyEl.textContent = text;
+    notifyEl.hidden = false;
+  }
+
+  function setError(message) {
+    if (!errorEl) return;
+    errorEl.textContent = message ? String(message) : "";
+  }
+
+  function getSelectedIds() {
+    return Array.from(selectedIds);
+  }
+
+  function getLastAnswer() {
+    return lastAnswer;
+  }
+
+  function invalidateInFlight() {
+    requestGen += 1;
+    if (activeRequestAc) {
+      try {
+        activeRequestAc.abort();
+      } catch {
+        // Ignore abort errors on settled controllers.
+      }
+      activeRequestAc = null;
+    }
+    setBusy(false);
+  }
+
+  function setBusy(busy) {
+    isBusy = busy;
+    if (chatSendBtn) chatSendBtn.disabled = busy;
+    if (chatCancelBtn) chatCancelBtn.disabled = !busy;
+  }
+
+  function updateModeUI() {
+    const modeLabel = homeConnected ? "Local Home AI" : "Offline Tutor";
+    if (aiModeBadge) {
+      aiModeBadge.textContent = modeLabel;
+      aiModeBadge.dataset.mode = homeConnected ? "online" : "offline";
+    }
+    if (aiDisconnectBtn) aiDisconnectBtn.disabled = !homeConnected;
+    if (aiConnectBtn) aiConnectBtn.textContent = homeConnected ? "Reconnect" : "Connect";
+    if (statusModeEl) statusModeEl.textContent = `Mode: ${modeLabel}`;
+    if (mascotCaption) {
+      mascotCaption.textContent = homeConnected
+        ? "Connected to Local Home AI (memory token only)."
+        : "Ready for offline math & CS tutoring or cited Drive search.";
+    }
+  }
+
+  function updateSourcesSummary() {
+    const count = selectedIds.size;
+    const label = count === 1 ? "1 source selected" : `${count} sources selected`;
+    if (sourcesSummary) sourcesSummary.textContent = label;
+    if (statusSourcesEl) statusSourcesEl.textContent = `Sources: ${count} selected`;
+    if (clearSourcesBtn) clearSourcesBtn.disabled = count === 0;
+  }
+
+  function renderCitedExcerpts(excerpts) {
+    if (!citedExcerptsEl) return;
+    citedExcerptsEl.replaceChildren();
+
+    if (!Array.isArray(excerpts) || excerpts.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "No cited excerpts for the current answer.";
+      citedExcerptsEl.append(empty);
+      if (excerptsCountEl) excerptsCountEl.textContent = "None";
+      return;
+    }
+
+    if (excerptsCountEl) {
+      excerptsCountEl.textContent = `${excerpts.length} excerpt${excerpts.length === 1 ? "" : "s"}`;
+    }
+
+    for (const ex of excerpts) {
+      const card = document.createElement("article");
+      card.className = "excerpt-card";
+
+      const head = document.createElement("header");
+      head.className = "excerpt-card-head";
+
+      const title = document.createElement("strong");
+      title.textContent = ex.name || ex.id;
+
+      const citeTag = document.createElement("span");
+      citeTag.textContent = `cite:${ex.id}`;
+
+      const body = document.createElement("pre");
+      body.className = "excerpt-card-body";
+      body.textContent = ex.text;
+
+      head.append(title, citeTag);
+      card.append(head, body);
+      citedExcerptsEl.append(card);
+    }
+  }
+
+  function appendChatMessage({ role, badge, text, citations = [], isRefusal = false }) {
+    const article = document.createElement("article");
+    article.className = `chat-msg ${role === "user" ? "chat-msg-user" : "chat-msg-assistant"}${
+      isRefusal ? " chat-msg-refusal" : ""
+    }`;
+
+    const meta = document.createElement("header");
+    meta.className = "chat-msg-meta";
+
+    const who = document.createElement("strong");
+    who.textContent = role === "user" ? "You" : "Assistant";
+
+    const tag = document.createElement("span");
+    tag.textContent = badge || "";
+
+    meta.append(who, tag);
+
+    const body = document.createElement("p");
+    body.className = "chat-msg-text";
+    body.textContent = text;
+
+    article.append(meta, body);
+
+    if (Array.isArray(citations) && citations.length > 0) {
+      const citeRow = document.createElement("div");
+      citeRow.className = "chat-msg-citations";
+      for (const cid of citations) {
+        const chip = document.createElement("span");
+        chip.className = "citation-chip";
+        chip.textContent = `cite:${cid}`;
+        citeRow.append(chip);
+      }
+      article.append(citeRow);
+    }
+
+    chatLog.append(article);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function clearStaleGroundedState() {
+    lastAnswer = "";
+    renderCitedExcerpts([]);
+    updateVoiceControls();
+  }
+
+  function renderSourcesList() {
+    sourcesList.replaceChildren();
+    if (availableSources.length === 0) {
+      const li = document.createElement("li");
+      li.className = "empty-state";
+      li.textContent = "No eligible Drive documents found. Create notes or lab records in Drive.";
+      sourcesList.append(li);
+      updateSourcesSummary();
+      return;
+    }
+
+    for (const src of availableSources) {
+      const li = document.createElement("li");
+      li.className = "source-item";
+
+      const label = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = src.id;
+      checkbox.checked = selectedIds.has(src.id);
+
+      checkbox.addEventListener(
+        "change",
+        () => {
+          invalidateInFlight();
+          if (checkbox.checked) {
+            selectedIds.add(src.id);
+          } else {
+            selectedIds.delete(src.id);
+            clearStaleGroundedState();
+            notify(`Deselected "${src.name}". Previous cited excerpts cleared.`);
+          }
+          updateSourcesSummary();
+        },
+        listenerOpts,
+      );
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "source-item-name";
+      nameSpan.textContent = src.name;
+      nameSpan.title = src.name;
+
+      const typeTag = document.createElement("span");
+      typeTag.className = "source-type-tag";
+      typeTag.textContent = src.type;
+
+      label.append(checkbox, nameSpan);
+      li.append(label, typeTag);
+      sourcesList.append(li);
+    }
+
+    updateSourcesSummary();
+  }
+
+  async function refreshSources() {
+    const gen = requestGen;
+    try {
+      const list = await listSources();
+      if (cleanedUp || gen !== requestGen) return;
+      availableSources = list;
+      const validSet = new Set(list.map((s) => s.id));
+      let removedAny = false;
+      for (const id of Array.from(selectedIds)) {
+        if (!validSet.has(id)) {
+          selectedIds.delete(id);
+          removedAny = true;
+        }
+      }
+      if (removedAny) {
+        clearStaleGroundedState();
+      }
+      renderSourcesList();
+    } catch (err) {
+      if (cleanedUp || gen !== requestGen) return;
+      setError(err?.message || "Failed to load Drive sources.");
+    }
+  }
+
+  function disconnectHomeAI({ silent = false } = {}) {
+    invalidateInFlight();
+    homeConnected = false;
+    homeBaseUrl = "";
+    homeToken = "";
+    if (aiTokenInput) aiTokenInput.value = "";
+    if (aiOptInCheckbox) aiOptInCheckbox.checked = false;
+    clearStaleGroundedState();
+    updateModeUI();
+    if (!silent) {
+      notify("Disconnected from Local Home AI. Memory token cleared.");
+    }
+  }
+
+  function connectHomeAI(event) {
+    event.preventDefault();
+    setError("");
+    try {
+      if (!aiOptInCheckbox?.checked) {
+        throw new Error("Please check the explicit opt-in box to enable Local Home AI.");
+      }
+      const normalizedUrl = validateLoopbackUrl(aiBaseUrlInput?.value ?? "");
+      const rawToken = aiTokenInput?.value ?? "";
+      if (typeof rawToken !== "string" || rawToken.trim().length === 0) {
+        throw new Error("Bearer token is required (stored in memory only).");
+      }
+      invalidateInFlight();
+      homeBaseUrl = normalizedUrl;
+      homeToken = rawToken.trim();
+      homeConnected = true;
+      updateModeUI();
+      notify(`Connected to Local Home AI at ${homeBaseUrl} (memory token only).`);
+    } catch (err) {
+      homeConnected = false;
+      homeToken = "";
+      updateModeUI();
+      setError(err?.message || "Could not connect to Local Home AI.");
+    }
+  }
+
+  async function handleChatSubmit(event) {
+    event.preventDefault();
+    setError("");
+    notify("");
+
+    const question = chatInput?.value.trim() ?? "";
+    if (!question) {
+      setError("Please enter a question.");
+      chatInput?.focus();
+      return;
+    }
+
+    invalidateInFlight();
+    const controller = new AbortController();
+    activeRequestAc = controller;
+    const gen = ++requestGen;
+    const submittedIds = getSelectedIds();
+
+    appendChatMessage({
+      role: "user",
+      badge: submittedIds.length > 0 ? `${submittedIds.length} source(s)` : "General",
+      text: question,
+    });
+    if (chatInput) chatInput.value = "";
+    renderCitedExcerpts([]);
+    setBusy(true);
+
+    try {
+      let excerpts = [];
+
+      // Always recheck selected Drive sources fresh on submission.
+      if (submittedIds.length > 0) {
+        try {
+          excerpts = await searchSources(question, submittedIds);
+        } catch (err) {
+          if (cleanedUp || gen !== requestGen || controller.signal.aborted) return;
+          lastAnswer = "";
+          renderCitedExcerpts([]);
+          updateVoiceControls();
+          setError(err?.message || "Selected Drive source check failed.");
+          await refreshSources();
+          return;
+        }
+
+        if (cleanedUp || gen !== requestGen || controller.signal.aborted) return;
+
+        // No answer when selected sources have no match.
+        if (excerpts.length === 0) {
+          lastAnswer = "";
+          renderCitedExcerpts([]);
+          updateVoiceControls();
+          appendChatMessage({
+            role: "assistant",
+            badge: "No Source Match",
+            text: "No matching excerpts were found in the selected Drive sources for your question. No answer was generated.",
+            isRefusal: true,
+          });
+          return;
+        }
+      }
+
+      if (homeConnected) {
+        const result = await askModel({
+          baseUrl: homeBaseUrl,
+          token: homeToken,
+          question,
+          excerpts,
+          signal: controller.signal,
+        });
+
+        if (cleanedUp || gen !== requestGen || controller.signal.aborted) return;
+
+        const isGroundedRefusal = submittedIds.length > 0 && result.citations.length === 0;
+        if (isGroundedRefusal) {
+          lastAnswer = "";
+          renderCitedExcerpts([]);
+          appendChatMessage({
+            role: "assistant",
+            badge: "Local Home AI (Refusal)",
+            text: result.answer,
+            isRefusal: true,
+          });
+        } else {
+          lastAnswer = result.answer;
+          const citedSet = new Set(result.citations);
+          const citedExcerpts =
+            citedSet.size > 0 ? excerpts.filter((ex) => citedSet.has(ex.id)) : [];
+          renderCitedExcerpts(citedExcerpts);
+          appendChatMessage({
+            role: "assistant",
+            badge: "Local Home AI",
+            text: result.answer,
+            citations: result.citations,
+          });
+        }
+      } else if (submittedIds.length > 0) {
+        const summaryLines = excerpts.map(
+          (ex) => `• ${ex.name} (cite:${ex.id}): ${ex.text.slice(0, 180)}${ex.text.length > 180 ? "…" : ""}`,
+        );
+        const answer = `Found ${excerpts.length} matching Drive excerpt${excerpts.length === 1 ? "" : "s"} (Offline Tutor mode — connect Local Home AI for synthesis):\n\n${summaryLines.join("\n")}`;
+        lastAnswer = answer;
+        renderCitedExcerpts(excerpts);
+        appendChatMessage({
+          role: "assistant",
+          badge: "Offline Drive Excerpts",
+          text: answer,
+          citations: excerpts.map((ex) => ex.id),
+        });
+      } else {
+        const answer = offlineTutor(question);
+        lastAnswer = answer;
+        renderCitedExcerpts([]);
+        appendChatMessage({
+          role: "assistant",
+          badge: "Offline Tutor",
+          text: answer,
+        });
+      }
+
+      updateVoiceControls();
+    } catch (err) {
+      if (cleanedUp || gen !== requestGen || controller.signal.aborted || err?.name === "AbortError") {
+        return;
+      }
+      lastAnswer = "";
+      renderCitedExcerpts([]);
+      updateVoiceControls();
+      setError(err?.message || "Assistant request failed.");
+    } finally {
+      if (gen === requestGen) {
+        activeRequestAc = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  // ---------- Local-only voice controls (explicit activation only) ----------
+  function refreshLocalVoices() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      localVoices = [];
+      return;
+    }
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      localVoices = voices.filter((v) => v && v.localService === true);
+    } catch {
+      localVoices = [];
+    }
+  }
+
+  function hasLocalRecognition() {
+    if (typeof window === "undefined") return false;
+    return typeof (window.SpeechRecognition || window.webkitSpeechRecognition) === "function";
+  }
+
+  function updateVoiceControls() {
+    refreshLocalVoices();
+    const ttsReady = localVoices.length > 0 && typeof window.SpeechSynthesisUtterance === "function";
+    const sttReady = hasLocalRecognition();
+
+    if (voiceSpeakBtn) voiceSpeakBtn.disabled = !ttsReady || !lastAnswer;
+    if (voiceStopSpeakBtn) {
+      voiceStopSpeakBtn.disabled =
+        typeof window === "undefined" || !("speechSynthesis" in window);
+    }
+    if (voiceDictateBtn) {
+      voiceDictateBtn.disabled = !sttReady;
+      voiceDictateBtn.textContent = isListening ? "Stop Dictation" : "Dictate";
+    }
+
+    let summary = "Unavailable";
+    if (ttsReady && sttReady) summary = "Local TTS + Dictation";
+    else if (ttsReady) summary = "Local TTS ready";
+    else if (sttReady) summary = "Dictation ready (explicit)";
+
+    if (voiceStatusEl) voiceStatusEl.textContent = summary;
+    if (statusVoiceEl) statusVoiceEl.textContent = `Voice: ${summary}`;
+  }
+
+  function speakLastAnswer() {
+    if (!lastAnswer) return;
+    refreshLocalVoices();
+    if (localVoices.length === 0 || typeof window.SpeechSynthesisUtterance !== "function") {
+      setError("No local-only speech synthesis voice is available on this device.");
+      updateVoiceControls();
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(lastAnswer);
+      utterance.voice = localVoices[0];
+      window.speechSynthesis.speak(utterance);
+    } catch (err) {
+      setError(err?.message || "Local speech synthesis failed.");
+    }
+  }
+
+  function stopSpeaking() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore synthesis cancel errors.
+      }
+    }
+  }
+
+  function stopDictation() {
+    if (activeRecognition) {
+      try {
+        activeRecognition.abort();
+      } catch {
+        // Ignore abort errors.
+      }
+      activeRecognition = null;
+    }
+    isListening = false;
+    updateVoiceControls();
+  }
+
+  function toggleDictation() {
+    if (isListening) {
+      stopDictation();
+      return;
+    }
+    const RecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (typeof RecognitionCtor !== "function") {
+      setError("Speech recognition is not supported in this browser. Type your question normally.");
+      updateVoiceControls();
+      return;
+    }
+
+    try {
+      const recognition = new RecognitionCtor();
+      if ("processLocally" in recognition) {
+        recognition.processLocally = true;
+      }
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = document.documentElement.lang || "en-US";
+
+      recognition.onresult = (ev) => {
+        const transcript = ev?.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript && chatInput) {
+          chatInput.value = chatInput.value
+            ? `${chatInput.value.trimEnd()} ${transcript}`
+            : transcript;
+          chatInput.focus();
+        }
+      };
+      recognition.onerror = (ev) => {
+        if (ev?.error && ev.error !== "aborted") {
+          setError(`Voice dictation stopped (${ev.error}). Normal text chat remains available.`);
+        }
+      };
+      recognition.onend = () => {
+        activeRecognition = null;
+        isListening = false;
+        updateVoiceControls();
+      };
+
+      activeRecognition = recognition;
+      isListening = true;
+      updateVoiceControls();
+      recognition.start();
+    } catch (err) {
+      activeRecognition = null;
+      isListening = false;
+      updateVoiceControls();
+      setError(err?.message || "Could not start local dictation. Use text input instead.");
+    }
+  }
+
+  // ---------- Event wiring ----------
+  mascotToggleBtn?.addEventListener(
+    "click",
+    () => {
+      if (!mascotStage) return;
+      const nextHidden = !mascotStage.hidden;
+      mascotStage.hidden = nextHidden;
+      mascotToggleBtn.setAttribute("aria-expanded", String(!nextHidden));
+      mascotToggleBtn.textContent = nextHidden ? "Show Mascot" : "Hide Mascot";
+    },
+    listenerOpts,
+  );
+
+  aiConnectForm?.addEventListener("submit", connectHomeAI, listenerOpts);
+  aiDisconnectBtn?.addEventListener("click", () => disconnectHomeAI(), listenerOpts);
+  aiOptInCheckbox?.addEventListener(
+    "change",
+    () => {
+      if (!aiOptInCheckbox.checked && homeConnected) {
+        disconnectHomeAI();
+      }
+    },
+    listenerOpts,
+  );
+
+  refreshSourcesBtn?.addEventListener("click", () => void refreshSources(), listenerOpts);
+  clearSourcesBtn?.addEventListener(
+    "click",
+    () => {
+      if (selectedIds.size === 0) return;
+      invalidateInFlight();
+      selectedIds.clear();
+      clearStaleGroundedState();
+      renderSourcesList();
+      notify("Cleared selected Drive sources and previous cited excerpts.");
+    },
+    listenerOpts,
+  );
+
+  chatForm.addEventListener("submit", (ev) => void handleChatSubmit(ev), listenerOpts);
+  chatInput?.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        chatForm.requestSubmit();
+      }
+    },
+    listenerOpts,
+  );
+
+  chatCancelBtn?.addEventListener(
+    "click",
+    () => {
+      invalidateInFlight();
+      notify("Request cancelled.");
+    },
+    listenerOpts,
+  );
+
+  chatClearBtn?.addEventListener(
+    "click",
+    () => {
+      invalidateInFlight();
+      lastAnswer = "";
+      renderCitedExcerpts([]);
+      chatLog.replaceChildren();
+      appendChatMessage({
+        role: "assistant",
+        badge: homeConnected ? "Local Home AI" : "Offline Tutor",
+        text: "Chat cleared. Ask a question or select Drive sources to begin.",
+      });
+      updateVoiceControls();
+    },
+    listenerOpts,
+  );
+
+  voiceSpeakBtn?.addEventListener("click", speakLastAnswer, listenerOpts);
+  voiceStopSpeakBtn?.addEventListener("click", stopSpeaking, listenerOpts);
+  voiceDictateBtn?.addEventListener("click", toggleDictation, listenerOpts);
+
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.addEventListener("voiceschanged", updateVoiceControls, listenerOpts);
+  }
+
+  // Initialize action preview section.
+  if (actionsRoot) {
+    actionsHandle = initAssistantActions({
+      root: actionsRoot,
+      notify,
+      getSelectedIds,
+      getLastAnswer,
+    });
+  }
+
+  function cleanup() {
+    if (cleanedUp) return true;
+    cleanedUp = true;
+    invalidateInFlight();
+    homeConnected = false;
+    homeBaseUrl = "";
+    homeToken = "";
+    if (aiTokenInput) aiTokenInput.value = "";
+    stopSpeaking();
+    stopDictation();
+    try {
+      actionsHandle?.destroy?.();
+    } catch {
+      // Ignore action cleanup errors.
+    }
+    actionsHandle = null;
+    lifecycleAc.abort();
+    return true;
+  }
+
+  if (typeof window !== "undefined") {
+    window.christopiaClose = cleanup;
+    window.addEventListener("pagehide", cleanup, { once: true });
+    window.addEventListener("unload", cleanup, { once: true });
+  }
+
+  updateModeUI();
+  updateSourcesSummary();
+  updateVoiceControls();
+  void refreshSources();
+
+  return { cleanup };
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => initAssistantUI(), { once: true });
+  } else {
+    initAssistantUI();
+  }
+}

@@ -9,6 +9,11 @@ import {
   parseSummaryValues,
   createServicesController,
 } from "../js/services.js";
+import {
+  validateWindowHref,
+  clampWindowPosition,
+  createServiceWindowManager,
+} from "../js/service-windows.js";
 
 const site = new URL("../", import.meta.url);
 
@@ -31,8 +36,15 @@ test("HOME_SERVICES defines 6 matching services and leaves PLANNED_SERVICES unto
   assert.equal(HOME_SERVICES.find((s) => s.id === "smart-home")?.kind, "read-only");
   assert.equal(HOME_SERVICES.find((s) => s.id === "drive")?.kind, "local-first");
   assert.deepEqual(
+    HOME_SERVICES.filter((s) => s.kind === "launcher").map((s) => ({ id: s.id, href: s.href })),
+    [
+      { id: "online", href: "social/online.html" },
+      { id: "ai", href: "assistant.html" },
+    ],
+  );
+  assert.deepEqual(
     HOME_SERVICES.filter((s) => s.kind === "reserved").map((s) => s.id),
-    ["online", "ai", "media"],
+    ["media"],
   );
   assert.equal(PLANNED_SERVICES.length, 2);
   assert.deepEqual(
@@ -41,9 +53,12 @@ test("HOME_SERVICES defines 6 matching services and leaves PLANNED_SERVICES unto
   );
 });
 
-test("home.html links css/services.css and preserves offline 6-bay fallback", () => {
+test("home.html links css/services.css, includes #desktop host, and preserves static fallback links", () => {
   const html = readFileSync(new URL("home.html", site), "utf8");
   assert.ok(html.includes('<link rel="stylesheet" href="css/services.css" />'));
+  assert.ok(html.includes('id="desktop"'));
+  assert.ok(html.includes('href="social/online.html"'));
+  assert.ok(html.includes('href="assistant.html"'));
   for (const name of ["Home Server", "Smart Home", "Drive", "Online", "AI", "Media"]) {
     assert.ok(html.includes(name), `home.html fallback missing ${name}`);
   }
@@ -272,4 +287,331 @@ test("Drive sync is opt-in and retries after reconnect only while opted in", asy
   shouldFailSync = false;
   await controller.connect({ baseUrl: "http://127.0.0.1:8787", token: "tok-1" });
   assert.equal(syncCalls, 3, "must not retry after reconnect when opted out");
+});
+
+
+function createMockDom() {
+  const doc = {
+    activeElement: null,
+    body: null,
+    createElement(tag) {
+      return makeMockElement(tag, doc);
+    },
+    createElementNS(_ns, tag) {
+      return makeMockElement(tag, doc);
+    },
+    getElementById(id) {
+      return findById(doc.body, id);
+    },
+  };
+  doc.body = makeMockElement("body", doc);
+  doc.activeElement = doc.body;
+  return doc;
+}
+
+function findById(node, id) {
+  if (!node) return null;
+  if (node.id === id) return node;
+  for (const child of node.children || []) {
+    const found = findById(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function makeMockElement(tagName, doc) {
+  const attrs = new Map();
+  const listeners = new Map();
+  const classes = new Set();
+  let _id = "";
+
+  const node = {
+    tagName: tagName.toUpperCase(),
+    children: [],
+    parentNode: null,
+    dataset: {},
+    style: {},
+    hidden: false,
+    tabIndex: 0,
+    textContent: "",
+    contentWindow: {},
+    get id() {
+      return _id;
+    },
+    set id(val) {
+      _id = String(val);
+      attrs.set("id", _id);
+    },
+    get className() {
+      return [...classes].join(" ");
+    },
+    set className(val) {
+      classes.clear();
+      for (const c of String(val).split(/\s+/).filter(Boolean)) classes.add(c);
+    },
+    classList: {
+      add(...items) {
+        for (const c of items) classes.add(c);
+      },
+      remove(...items) {
+        for (const c of items) classes.delete(c);
+      },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (classes.has(c)) classes.delete(c);
+          else classes.add(c);
+        } else if (force) {
+          classes.add(c);
+        } else {
+          classes.delete(c);
+        }
+      },
+      contains(c) {
+        return classes.has(c);
+      },
+    },
+    get isConnected() {
+      let cur = node;
+      while (cur.parentNode) cur = cur.parentNode;
+      return cur === doc.body;
+    },
+    setAttribute(name, val) {
+      const s = String(val);
+      attrs.set(name, s);
+      if (name === "id") _id = s;
+    },
+    getAttribute(name) {
+      return attrs.get(name) ?? null;
+    },
+    append(...items) {
+      for (const item of items) {
+        if (typeof item === "string") continue;
+        if (item.parentNode) item.parentNode.children = item.parentNode.children.filter((c) => c !== item);
+        item.parentNode = node;
+        node.children.push(item);
+      }
+    },
+    appendChild(item) {
+      node.append(item);
+      return item;
+    },
+    insertBefore(item, ref) {
+      if (item.parentNode) item.parentNode.children = item.parentNode.children.filter((c) => c !== item);
+      item.parentNode = node;
+      const idx = node.children.indexOf(ref);
+      if (idx === -1) node.children.push(item);
+      else node.children.splice(idx, 0, item);
+      return item;
+    },
+    replaceChildren(...items) {
+      for (const c of node.children) c.parentNode = null;
+      node.children = [];
+      node.append(...items);
+    },
+    remove() {
+      if (!node.parentNode) return;
+      node.parentNode.children = node.parentNode.children.filter((c) => c !== node);
+      node.parentNode = null;
+    },
+    contains(target) {
+      if (target === node) return true;
+      return node.children.some((c) => c.contains(target));
+    },
+    closest(selector) {
+      const parts = selector.split(",").map((s) => s.trim());
+      let cur = node;
+      while (cur) {
+        for (const p of parts) {
+          if (p.startsWith(".") && cur.classList.contains(p.slice(1))) return cur;
+          if (cur.tagName.toLowerCase() === p) return cur;
+        }
+        cur = cur.parentNode;
+      }
+      return null;
+    },
+    addEventListener(type, fn, opts = {}) {
+      if (opts.signal?.aborted) return;
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+      opts.signal?.addEventListener?.("abort", () => listeners.get(type)?.delete(fn), { once: true });
+    },
+    dispatchEvent(event) {
+      event.target ??= node;
+      for (const fn of listeners.get(event.type) || []) fn(event);
+    },
+    focus() {
+      doc.activeElement = node;
+    },
+    getBoundingClientRect() {
+      return { width: 520, height: 440, top: 0, left: 0 };
+    },
+    scrollIntoView() {},
+  };
+  return node;
+}
+
+test("validateWindowHref allows clean same-origin paths and rejects tokens or cross-origin URLs", () => {
+  assert.equal(validateWindowHref("social/online.html", "https://christopia.local/home.html"), "social/online.html");
+  assert.equal(validateWindowHref("assistant.html", "https://christopia.local/home.html"), "assistant.html");
+
+  assert.throws(() => validateWindowHref("", "https://christopia.local/home.html"), /non-empty/);
+  assert.throws(
+    () => validateWindowHref("social/online.html?token=secret", "https://christopia.local/home.html"),
+    /query/,
+  );
+  assert.throws(
+    () => validateWindowHref("assistant.html#token=secret", "https://christopia.local/home.html"),
+    /query/,
+  );
+  assert.throws(
+    () => validateWindowHref("https://evil.example/online.html", "https://christopia.local/home.html"),
+    /same-origin/,
+  );
+});
+
+test("clampWindowPosition keeps title bar and controls reachable within viewport", () => {
+  assert.deepEqual(
+    clampWindowPosition({ left: -40, top: -20, width: 520, height: 440, viewportWidth: 1000, viewportHeight: 700 }),
+    { left: 0, top: 0 },
+  );
+  assert.deepEqual(
+    clampWindowPosition({ left: 900, top: 900, width: 520, height: 440, viewportWidth: 1000, viewportHeight: 700 }),
+    { left: 480, top: 664 },
+  );
+});
+
+test("service window manager provides single-instance, embedded structure, minimize/restore/maximize, focus return, and christopiaClose cleanup", async () => {
+  const doc = createMockDom();
+  const host = doc.createElement("div");
+  host.id = "desktop";
+  host.getBoundingClientRect = () => ({ width: 1024, height: 700, top: 48, left: 0 });
+  const launcherBtn = doc.createElement("button");
+  doc.body.append(launcherBtn, host);
+  launcherBtn.focus();
+
+  const manager = createServiceWindowManager({
+    container: host,
+    doc,
+    win: { innerWidth: 1024, innerHeight: 700, addEventListener() {} },
+    isStacked: () => false,
+  });
+
+  // Open Online window
+  const first = manager.openWindow({
+    id: "online",
+    title: "Online",
+    href: "social/online.html",
+    launcher: launcherBtn,
+  });
+  assert.equal(first.created, true);
+  assert.equal(first.winEl.parentNode.id, "desktop");
+  assert.ok(first.winEl.classList.contains("app-window"));
+  const frame = first.winEl.children.find((c) => c.tagName === "IFRAME" && c.classList.contains("app-frame"));
+  assert.ok(frame, "iframe.app-frame must be a direct child of #desktop .app-window for js/embedded.js");
+  assert.equal(frame.src, "social/online.html");
+  assert.equal(doc.activeElement, first.winEl, "opening window focuses the window");
+
+  // Open-in-new-tab link preserves clean href
+  const titleBar = first.winEl.children.find((c) => c.classList.contains("title-bar"));
+  const actions = titleBar.children.find((c) => c.classList.contains("app-actions"));
+  const newTab = actions.children.find((c) => c.tagName === "A");
+  assert.equal(newTab.href, "social/online.html");
+  assert.equal(newTab.target, "_blank");
+
+  // Single-instance: second open reuses existing window
+  const second = manager.openWindow({
+    id: "online",
+    title: "Online",
+    href: "social/online.html",
+    launcher: launcherBtn,
+  });
+  assert.equal(second.created, false);
+  assert.equal(second.winEl, first.winEl);
+
+  // Minimize moves focus to dock button, restore focuses window
+  assert.equal(manager.minimizeWindow("online"), true);
+  assert.equal(first.winEl.hidden, true);
+  assert.equal(manager.getState().online.minimized, true);
+  assert.equal(doc.activeElement.classList.contains("svc-dock-btn"), true);
+
+  manager.restoreWindow("online");
+  assert.equal(first.winEl.hidden, false);
+  assert.equal(doc.activeElement, first.winEl);
+
+  // Maximize and restore
+  manager.maximizeWindow("online");
+  assert.equal(first.winEl.dataset.mode, "maximized");
+  manager.restoreWindow("online");
+  assert.equal(first.winEl.dataset.mode, "normal");
+
+  // Dragging updates clamped position on desktop
+  titleBar.dispatchEvent({
+    type: "pointerdown",
+    button: 0,
+    pointerId: 1,
+    clientX: 100,
+    clientY: 50,
+    target: titleBar,
+  });
+  titleBar.dispatchEvent({
+    type: "pointermove",
+    pointerId: 1,
+    clientX: 180,
+    clientY: 90,
+  });
+  titleBar.dispatchEvent({ type: "pointerup", pointerId: 1 });
+  assert.ok(Number.parseFloat(first.winEl.style.left) >= 0);
+  assert.ok(Number.parseFloat(first.winEl.style.top) >= 0);
+
+  // christopiaClose returning false vetoes close
+  let closeCalls = 0;
+  frame.contentWindow.christopiaClose = async () => {
+    closeCalls += 1;
+    return false;
+  };
+  assert.equal(await manager.closeWindow("online"), false);
+  assert.equal(closeCalls, 1);
+  assert.ok(manager.getState().online);
+
+  // christopiaClose returning true completes close and returns focus to launcher
+  frame.contentWindow.christopiaClose = async () => {
+    closeCalls += 1;
+    return true;
+  };
+  assert.equal(await manager.closeWindow("online"), true);
+  assert.equal(closeCalls, 2);
+  assert.equal(manager.getState().online, undefined);
+  assert.equal(doc.activeElement, launcherBtn, "closing window returns focus to launcher");
+});
+
+test("stacked phone mode clears inline coordinates and disables drag", () => {
+  const doc = createMockDom();
+  const host = doc.createElement("div");
+  host.id = "desktop";
+  doc.body.append(host);
+
+  const manager = createServiceWindowManager({
+    container: host,
+    doc,
+    win: { innerWidth: 390, innerHeight: 844, addEventListener() {} },
+    isStacked: () => true,
+  });
+
+  const { winEl } = manager.openWindow({ id: "ai", title: "Assistant", href: "assistant.html" });
+  assert.equal(winEl.style.left, "");
+  assert.equal(winEl.style.top, "");
+
+  const titleBar = winEl.children.find((c) => c.classList.contains("title-bar"));
+  titleBar.dispatchEvent({
+    type: "pointerdown",
+    button: 0,
+    pointerId: 1,
+    clientX: 20,
+    clientY: 20,
+    target: titleBar,
+  });
+  titleBar.dispatchEvent({ type: "pointermove", pointerId: 1, clientX: 120, clientY: 120 });
+  titleBar.dispatchEvent({ type: "pointerup", pointerId: 1 });
+  assert.equal(winEl.style.left, "");
+  assert.equal(winEl.style.top, "");
 });

@@ -41,6 +41,7 @@ const DS_MAX_LOG = 40;
 const DS_MAX_LOG_LEN = 200;
 
 const GRAPH_ALGORITHMS = new Set(["bfs", "dfs", "dijkstra", "astar"]);
+const GRAPH_HEURISTICS = new Set(["manhattan", "euclidean", "zero"]);
 const GRAPH_TOOLS = new Set(["wall", "weight", "start", "end", "erase"]);
 const GRAPH_MAX_ROWS = 50;
 const GRAPH_MAX_COLS = 60;
@@ -360,6 +361,11 @@ function validateStructuresState(raw) {
 function validateGraphsState(raw) {
   const obj = assertPlainObject(raw, "graphs state");
   const algorithm = assertEnum(own(obj, "algorithm"), GRAPH_ALGORITHMS, "graphs algorithm");
+  const rawHeuristic = own(obj, "heuristic");
+  const heuristic =
+    rawHeuristic === undefined
+      ? "manhattan"
+      : assertEnum(rawHeuristic, GRAPH_HEURISTICS, "graphs heuristic");
   const rawTool = own(obj, "tool");
   const tool = rawTool === undefined ? "wall" : assertEnum(rawTool, GRAPH_TOOLS, "graphs tool");
   const rawSpeed = own(obj, "speed");
@@ -413,14 +419,14 @@ function validateGraphsState(raw) {
       ? 0
       : assertFiniteNumber(rawShown, 0, rows * cols * 2, "graphs shown", { integer: true });
   if (shown > 0) {
-    const res = gridSearch(grid, start, end, algorithm);
+    const res = gridSearch(grid, start, end, algorithm, heuristic);
     const maxFrames = res.visited.length + res.path.length;
     if (shown > maxFrames) {
       throw new RangeError(`graphs shown (${shown}) exceeds frame count (${maxFrames}).`);
     }
   }
 
-  return { algorithm, tool, speed, rows, cols, grid, start, end, shown };
+  return { algorithm, heuristic, tool, speed, rows, cols, grid, start, end, shown };
 }
 
 function validateBigOState(raw) {
@@ -703,8 +709,11 @@ function readDomFallback(appId, doc) {
       else if (hasClass(cell, "wall")) grid[r][c] = 0;
       else if (hasClass(cell, "weight")) grid[r][c] = GRAPH_WEIGHT;
     }
+    const heuristic =
+      byId("graph-heuristic")?.value ?? byId("graph-grid")?.dataset?.heuristic ?? "manhattan";
     return {
       algorithm: byId("graph-algorithm")?.value ?? "bfs",
+      heuristic,
       tool: q('[name="tool"]:checked')?.value ?? "wall",
       speed: Number(byId("graph-speed")?.value ?? 60),
       rows,
@@ -799,12 +808,17 @@ function writeDomFallback(appId, doc, state) {
 
   if (appId === "graphs") {
     if (byId("graph-algorithm")) byId("graph-algorithm").value = state.algorithm;
+    if (byId("graph-heuristic")) byId("graph-heuristic").value = state.heuristic;
     for (const radio of qAll('[name="tool"]')) radio.checked = radio.value === state.tool;
     if (byId("graph-speed")) byId("graph-speed").value = String(state.speed);
     const board = byId("graph-grid");
     if (board && typeof doc.createElement === "function") {
+      if (board.dataset) board.dataset.heuristic = state.heuristic;
       board.style?.setProperty?.("--cols", state.cols);
-      const res = state.shown > 0 ? gridSearch(state.grid, state.start, state.end, state.algorithm) : null;
+      const res =
+        state.shown > 0
+          ? gridSearch(state.grid, state.start, state.end, state.algorithm, state.heuristic)
+          : null;
       const frames = res
         ? [
             ...res.visited.map(([r, c]) => ({ r, c, kind: "visited" })),
