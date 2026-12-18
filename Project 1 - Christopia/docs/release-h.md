@@ -15,3 +15,12 @@ Achievements are optional. When enabled, the browser stores tool IDs and discove
 Run `npm test` from the website directory. With Playwright and the browser installed, run `node tests/universe.browser.mjs` for the list and desktop checks, `node tests/universe-3d.browser.mjs` for the 3D checks and `node tests/benchmark.browser.mjs --smoke` for the desktop benchmark.
 
 To roll back, revert the Release H changes together with the corresponding service worker manifest and reload after closing older tabs. Existing documents and desktop sessions use their original storage. No data migration is needed.
+
+## December 18 results
+
+Select **Universe** on Tools and choose a planet to reveal its satellites. Drag the sky to rotate, use the zoom controls, or select **Overview** to reset. The directory provides a stationary alternative to moving targets. Escape returns to the desktop. Data saver, low memory and narrow screens favor the list. You can try 3D explicitly. When WebGL is unavailable, the list remains usable.
+
+- All 343 website tests and all 47 release checks passed. The offline manifest includes 239 assets.
+- Chromium and WebKit passed all eight navigation checks each. The browser tests confirmed that an unsaved matrix and its original iframe survived switching views and launching a second tool.
+- Chromium passed four additional WebGL checks using software rendering. I also inspected the rendered overview and Mathematics view and exercised touch selection, reset and the list at 390 × 844. On small screens the controls can overlap a background planet during close-up views. The directory remains available. Physical phones and hardware GPU performance were not measured.
+- The final Chromium smoke run measured a 55 ms warm launch and 50 ms p95 switching over five switches. No workers, intervals or timers remained after three cleanup cycles. The sample is too small to infer a speed improvement.

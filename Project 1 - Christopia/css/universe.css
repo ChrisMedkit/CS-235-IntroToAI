@@ -320,20 +320,25 @@ dialog.universe-dialog::backdrop {
 }
 
 .universe-planet-filters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 8px;
 }
 
 .universe-filter-btn {
+  min-width: 0;
   min-height: 22px;
-  padding: 2px 7px;
+  padding: 2px 6px;
   font: 11px var(--font-ui, Arial, sans-serif);
   cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.universe-filter-btn[aria-pressed="true"] {
+#universe-planet-filters .universe-filter-btn[aria-pressed="true"] {
   background: var(--select, #0b6fa4);
   color: #ffffff;
   box-shadow: var(--bevel-in);
@@ -399,6 +404,24 @@ dialog.universe-dialog::backdrop {
   gap: 6px;
   font: 11px/1.35 var(--font, system-ui, sans-serif);
   cursor: pointer;
+}
+
+dialog.universe-dialog .universe-optin-checkbox {
+  position: static;
+  opacity: 1;
+  appearance: auto;
+  -webkit-appearance: checkbox;
+  width: 14px;
+  height: 14px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--accent-strong, #0b5f8f);
+  cursor: pointer;
+}
+
+dialog.universe-dialog .universe-optin-checkbox:focus-visible {
+  outline: 1px dotted var(--accent-strong, #0b5f8f);
+  outline-offset: 2px;
 }
 
 .universe-achievements-body {

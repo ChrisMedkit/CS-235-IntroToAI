@@ -395,12 +395,28 @@ export function installUniverse(shell) {
     initialFocus?.focus?.({ preventScroll: true });
   }
 
+  function getFocusableElements() {
+    const selector =
+      'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+    return Array.from(dialog.querySelectorAll(selector)).filter((node) => {
+      if (node.disabled || node.closest("[hidden], [inert]")) return false;
+      const style = window.getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+      return node.getClientRects().length > 0;
+    });
+  }
+
   function closeDialog({ restoreFocus = true } = {}) {
     sceneToken += 1;
-    returnFocusOnClose = restoreFocus;
+    // Prevent the async native `close` event from restoring focus after we
+    // have already handled it (or after `onLaunch` focuses the tool window).
+    returnFocusOnClose = false;
     destroyScene();
     if (dialog.open) {
       dialog.close();
+    }
+    if (restoreFocus && openBtn.isConnected && !openBtn.hidden) {
+      openBtn.focus({ preventScroll: true });
     }
   }
 
@@ -463,13 +479,53 @@ export function installUniverse(shell) {
   );
 
   dialog.addEventListener(
+    "keydown",
+    (e) => {
+      if (!dialog.open) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeDialog({ restoreFocus: true });
+        return;
+      }
+      if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const focusables = getFocusableElements();
+        if (focusables.length === 0) {
+          dialog.focus({ preventScroll: true });
+          return;
+        }
+        const active = document.activeElement;
+        const idx = focusables.indexOf(active);
+        const nextIdx = e.shiftKey
+          ? idx <= 0
+            ? focusables.length - 1
+            : idx - 1
+          : idx === -1 || idx >= focusables.length - 1
+            ? 0
+            : idx + 1;
+        focusables[nextIdx].focus({ preventScroll: true });
+      }
+    },
+    { signal },
+  );
+
+  dialog.addEventListener(
+    "cancel",
+    (e) => {
+      e.preventDefault();
+      closeDialog({ restoreFocus: true });
+    },
+    { signal },
+  );
+
+  dialog.addEventListener(
     "close",
     () => {
       sceneToken += 1;
       destroyScene();
       const shouldRestore = returnFocusOnClose;
       returnFocusOnClose = true;
-      if (shouldRestore) {
+      if (shouldRestore && openBtn.isConnected && !openBtn.hidden) {
         openBtn.focus({ preventScroll: true });
       }
     },

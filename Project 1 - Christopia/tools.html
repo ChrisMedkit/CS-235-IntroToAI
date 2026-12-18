@@ -198,6 +198,7 @@
       id="universe-dialog"
       class="universe-dialog window"
       aria-labelledby="universe-dialog-title"
+      tabindex="-1"
     >
       <div class="title-bar universe-title-bar">
         <h2 class="title-bar-text" id="universe-dialog-title">
@@ -289,7 +290,11 @@
               </button>
             </div>
             <label class="universe-optin-label">
-              <input type="checkbox" id="universe-achievements-toggle" />
+              <input
+                type="checkbox"
+                id="universe-achievements-toggle"
+                class="universe-optin-checkbox"
+              />
               <span>Track Universe visits &amp; awards (local only)</span>
             </label>
             <div id="universe-achievements-body" class="universe-achievements-body" hidden></div>

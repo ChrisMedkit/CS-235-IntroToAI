@@ -88,8 +88,8 @@ Each release inherits the desktop regression suite. Ship useful local features e
 
 ### H • 10. Optional Universe navigation
 
-- [ ] Generate destinations from the same catalog as Start. Map departments to planets and experiments to satellites. Add orbit controls, transitions, secrets and optional achievements.
-- [ ] Maintain direct links, keyboard navigation, reduced motion and a lightweight desktop fallback. Test low graphics capability, phone controls and switching views without losing open work.
+- [x] Generate destinations from the same catalog as Start. Map departments to planets and experiments to satellites. Add orbit controls, transitions, secrets and optional achievements.
+- [x] Maintain direct links, keyboard navigation, reduced motion and a lightweight desktop fallback. Test low graphics capability, phone controls and switching views without losing open work.
 
 ## Tracking and sequencing
 
@@ -112,3 +112,7 @@ All 64 Node tests passed. Chromium and WebKit passed the desktop and emulated to
 [PR #13](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/13) starts from `519cbcb`. Online now includes shared experiments with two-second polling, explicit conflict resolution and revision history. See [the demonstration and rollback guide](docs/release-g.md).
 
 Chromium automation verified two friends transforming a cube, saving a Drive copy, sending an experiment through Messenger, editing in both directions, reconnecting, requesting an explanation, downloading LaTeX and revoking access. A third account was denied in the permissions test. The AI endpoint used a deterministic test response. Live model quality and a manual two-person session remain unverified. Offline edits survive a network interruption only while the page stays open.
+
+### H • December 18, 2026
+
+[PR #14](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/14) adds optional Universe navigation to Tools from baseline `84d774a`. All 343 website tests and 47 desktop release checks passed. Chromium and WebKit verified switching views without losing unsaved work, keyboard access, standalone links, reduced motion and phone layout. Chromium also verified the rendered solar system, satellite launch, optional discoveries, teardown and WebGL fallback. See the [verification notes and rollback guide](docs/release-h.md).
