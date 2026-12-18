@@ -6,6 +6,7 @@ import {
   validateOnlineBaseUrl,
 } from "./online-client.js";
 import { createSharing } from "./online-sharing.js";
+import { createExperiments } from "./experiments.js";
 
 const PRESENCE_LABELS = {
   online: "Online",
@@ -101,6 +102,8 @@ export function initOnlineUi() {
 
   const messagesRoot = $("online-messages-root");
   const sharingRoot = $("online-sharing-root");
+  const experimentsTab = $("tab-experiments");
+  const experimentsRoot = $("online-experiments-root");
 
   const authViews = $("online-auth-views");
   const accountView = $("online-account-view");
@@ -179,6 +182,26 @@ export function initOnlineUi() {
     journalConfirmBox.hidden = true;
   }
 
+  let windowSuspended = false;
+  let experimentsSuspended = false;
+
+  function isExperimentsTabActive() {
+    return Boolean(experimentsTab && experimentsTab.getAttribute("aria-selected") === "true");
+  }
+
+  function syncExperimentsLifecycle() {
+    if (destroyed || !experimentsCtrl) return;
+    const docHidden = typeof document !== "undefined" && Boolean(document.hidden);
+    const shouldRun = !windowSuspended && !docHidden && isExperimentsTabActive();
+    if (shouldRun && experimentsSuspended) {
+      experimentsSuspended = false;
+      experimentsCtrl.resume?.();
+    } else if (!shouldRun && !experimentsSuspended) {
+      experimentsSuspended = true;
+      experimentsCtrl.suspend?.();
+    }
+  }
+
   function activateTab(targetTab, { focus = false } = {}) {
     for (const tab of tabs) {
       const selected = tab === targetTab;
@@ -189,7 +212,18 @@ export function initOnlineUi() {
       if (panel) panel.hidden = !selected;
     }
     if (focus) targetTab.focus();
+    syncExperimentsLifecycle();
   }
+
+  const experimentsCtrl = experimentsRoot
+    ? createExperiments({
+        root: experimentsRoot,
+        client,
+        notify,
+        refresh,
+        getBaseUrl: () => serverUrlInput.value,
+      })
+    : null;
 
   const sharingCtrl = createSharing({
     client,
@@ -197,6 +231,13 @@ export function initOnlineUi() {
     sharing: sharingRoot,
     refresh,
     notify,
+    onOpenExperiment(id) {
+      if (destroyed || !id) return;
+      if (experimentsTab) {
+        activateTab(experimentsTab);
+      }
+      experimentsCtrl?.open?.(id);
+    },
   });
 
   function scrubPrivateState({ preserveRecovery = false } = {}) {
@@ -251,6 +292,7 @@ export function initOnlineUi() {
     accountView.hidden = true;
 
     sharingCtrl?.clear?.();
+    experimentsCtrl?.clear?.();
   }
 
   function renderProfileSummary(user) {
@@ -491,6 +533,7 @@ export function initOnlineUi() {
     renderReports(state.reports, isMod);
 
     sharingCtrl?.render?.(state);
+    experimentsCtrl?.render?.(state);
   }
 
   async function refresh() {
@@ -856,14 +899,36 @@ export function initOnlineUi() {
     }
   });
 
+  function christopiaSuspend() {
+    if (destroyed) return true;
+    windowSuspended = true;
+    syncExperimentsLifecycle();
+    return true;
+  }
+
+  function christopiaResume() {
+    if (destroyed) return true;
+    windowSuspended = false;
+    syncExperimentsLifecycle();
+    return true;
+  }
+
   function christopiaClose() {
     destroyed = true;
     sessionGen += 1;
     stateSeq += 1;
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", syncExperimentsLifecycle);
+    }
     client.disconnect();
     scrubPrivateState();
     sharingCtrl?.destroy?.();
+    experimentsCtrl?.destroy?.();
     return true;
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", syncExperimentsLifecycle);
   }
 
   // Initialize default server URL cleanly
@@ -873,10 +938,13 @@ export function initOnlineUi() {
     client.connect(DEFAULT_ONLINE_BASE_URL);
   }
   scrubPrivateState();
+  syncExperimentsLifecycle();
   notify("Ready. Connect to your local Christopia server and sign in.");
 
   return {
     christopiaClose,
+    christopiaSuspend,
+    christopiaResume,
     client,
     refresh,
   };
@@ -894,6 +962,22 @@ export function christopiaClose() {
   return true;
 }
 
+export function christopiaSuspend() {
+  if (instance) {
+    return instance.christopiaSuspend();
+  }
+  return true;
+}
+
+export function christopiaResume() {
+  if (instance) {
+    return instance.christopiaResume();
+  }
+  return true;
+}
+
 if (typeof window !== "undefined") {
   window.christopiaClose = christopiaClose;
+  window.christopiaSuspend = christopiaSuspend;
+  window.christopiaResume = christopiaResume;
 }

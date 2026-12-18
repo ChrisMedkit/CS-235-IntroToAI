@@ -16,6 +16,9 @@
     <link rel="stylesheet" href="../css/embedded.css" />
     <link rel="stylesheet" href="../css/online-sharing.css" />
     <link rel="stylesheet" href="../css/online.css" />
+    <link rel="stylesheet" href="../css/experiments.css" />
+    <link rel="stylesheet" href="../css/experiment-editor.css" />
+    <link rel="stylesheet" href="../css/experiment-report.css" />
   </head>
   <body data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -142,6 +145,17 @@
               tabindex="-1"
             >
               Sharing
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-experiments"
+              class="online-tab"
+              aria-controls="panel-experiments"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Experiments
             </button>
             <button
               type="button"
@@ -277,6 +291,16 @@
             hidden
           >
             <div id="online-sharing-root"></div>
+          </section>
+
+          <section
+            id="panel-experiments"
+            class="online-tabpanel"
+            role="tabpanel"
+            aria-labelledby="tab-experiments"
+            hidden
+          >
+            <div id="online-experiments-root"></div>
           </section>
 
           <section

@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { resolveDataDir } from "./config.mjs";
 import { applyArcade, clearArcadePair } from "./arcade.mjs";
+import { applyExperiments, clearExperimentsPair } from "./experiments.mjs";
 import { applySocial, readSocial } from "./social.mjs";
 import { atomicWriteJson, isPlainObject } from "./store.mjs";
 
@@ -60,6 +61,7 @@ export function createEmptyOnlineDb() {
     reports: [],
     social: {},
     arcade: {},
+    experiments: {},
   };
 }
 
@@ -77,6 +79,9 @@ function validateOnlineDb(data) {
   }
   if (data.arcade !== undefined && !isPlainObject(data.arcade)) {
     throw new Error("Invalid online state: arcade must be an object.");
+  }
+  if (data.experiments !== undefined && !isPlainObject(data.experiments)) {
+    throw new Error("Invalid online state: experiments must be an object.");
   }
   if (!Array.isArray(data.reports)) {
     throw new Error("Invalid online state: reports must be an array.");
@@ -222,6 +227,7 @@ function removeFriendPair(db, a, b) {
     db.friends[b] = db.friends[b].filter((u) => u !== a);
   }
   clearArcadePair(db, a, b);
+  clearExperimentsPair(db, a, b);
 }
 
 function removeInvitesBetween(db, a, b) {
@@ -993,6 +999,34 @@ export function createOnline(options = {}) {
             } catch (err) {
               if (err && typeof err.status === "number") {
                 throw new OnlineError(err.status, err.code || "arcade_error", err.message || "Arcade action failed.");
+              }
+              throw err;
+            }
+          }
+
+          if (act === "experiments") {
+            const ctx = {
+              db,
+              username: user.username,
+              canShare: buildCanShare(db, user.username),
+              now: nowMs,
+            };
+            try {
+              const result = applyExperiments(ctx, payload);
+              return {
+                dirty: true,
+                response: {
+                  status: 200,
+                  body: result,
+                },
+              };
+            } catch (err) {
+              if (err && typeof err.status === "number") {
+                throw new OnlineError(
+                  err.status,
+                  err.code || "experiments_error",
+                  err.message || "Experiments action failed."
+                );
               }
               throw err;
             }

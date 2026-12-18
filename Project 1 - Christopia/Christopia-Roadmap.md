@@ -83,8 +83,8 @@ Each release inherits the desktop regression suite. Ship useful local features e
 
 ### G • 9. Real-time collaboration
 
-- [ ] Introduce shared experiment IDs, viewer and editor roles, presence, revision history, conflict handling and offline reconciliation. Start with matrices and 3D scenes, then extend to notes and simulation settings.
-- [ ] Run the flagship demonstration with two accounts. Transform a 3D object, save to Drive, send through Messenger, edit together, request an AI explanation and export a LaTeX report. Disconnect one editor, reconnect and verify both converge. Revoke access and verify further edits stop.
+- [x] Introduce shared experiment IDs, viewer and editor roles, presence, revision history, conflict handling and offline reconciliation. Start with matrices and 3D scenes, then extend to notes and simulation settings.
+- [x] Run the flagship demonstration with two accounts. Transform a 3D object, save to Drive, send through Messenger, edit together, request an AI explanation and export a LaTeX report. Disconnect one editor, reconnect and verify both converge. Revoke access and verify further edits stop.
 
 ### H • 10. Optional Universe navigation
 
@@ -106,3 +106,9 @@ The first ticket is implemented and verified on `christopia/astra-desktop` at `6
 3. [A2 · Two Matrix Labs and a live plot](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/3) starts from `7e75bbb`. See the [checks, screenshots, limitations and rollback steps](tests/astra/README.md).
 
 All 64 Node tests passed. Chromium and WebKit passed the desktop and emulated touch journeys. Firefox failed to start and remains unverified. Milestone 1 and Release A are still open.
+
+### G • December 18, 2026
+
+[PR #13](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/13) starts from `519cbcb`. Online now includes shared experiments with two-second polling, explicit conflict resolution and revision history. See [the demonstration and rollback guide](docs/release-g.md).
+
+Chromium automation verified two friends transforming a cube, saving a Drive copy, sending an experiment through Messenger, editing in both directions, reconnecting, requesting an explanation, downloading LaTeX and revoking access. A third account was denied in the permissions test. The AI endpoint used a deterministic test response. Live model quality and a manual two-person session remain unverified. Offline edits survive a network interruption only while the page stays open.
