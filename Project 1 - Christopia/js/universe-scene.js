@@ -109,20 +109,26 @@ function getPlanetWorldBase(planet, index) {
  * Resolve 2D label/anchor positions in focus mode so satellite hit targets
  * stay inside the viewport and do not occlude each other or the central planet.
  */
-export function resolveFocusAnchorPositions(satellites, centerPlanet, width, height) {
+export function resolveFocusAnchorPositions(
+  satellites,
+  centerPlanet,
+  width,
+  height,
+  otherPlanets = [],
+) {
   const narrow = width < 520;
   const padX = narrow ? 72 : 96;
-  const padTop = 30;
-  const padBottom = narrow ? 78 : 74;
+  const padTop = narrow ? 28 : 30;
+  const padBottom = narrow ? 32 : 74;
   const minX = Math.min(width * 0.5, padX);
   const maxX = Math.max(width * 0.5, width - padX);
   const minY = Math.min(height * 0.5, padTop);
   const maxY = Math.max(height * 0.5, height - padBottom);
 
-  const boxW = narrow ? 124 : 162;
-  const boxH = narrow ? 34 : 38;
-  const minDistX = boxW + 10;
-  const minDistY = boxH + 10;
+  const boxW = narrow ? 138 : 162;
+  const boxH = narrow ? 44 : 40;
+  const minDistX = boxW + 6;
+  const minDistY = boxH + 6;
 
   const planetR = centerPlanet ? centerPlanet.r : 48;
   const gap = narrow ? 10 : 14;
@@ -136,7 +142,7 @@ export function resolveFocusAnchorPositions(satellites, centerPlanet, width, hei
     y: clamp(sat.y, minY, maxY),
   }));
 
-  for (let iter = 0; iter < 8; iter += 1) {
+  for (let iter = 0; iter < 12; iter += 1) {
     // Repel overlapping satellite anchors
     for (let i = 0; i < items.length; i += 1) {
       for (let j = i + 1; j < items.length; j += 1) {
@@ -180,6 +186,32 @@ export function resolveFocusAnchorPositions(satellites, centerPlanet, width, hei
         }
       }
     }
+
+    // Keep satellite anchors from blocking visible background planet hit targets
+    for (const other of otherPlanets) {
+      if (!other || !Number.isFinite(other.x) || !Number.isFinite(other.y)) continue;
+      const otherR = Math.max(22, other.r || 22);
+      const oRx = otherR + boxW * 0.45;
+      const oRyTop = otherR + boxH * 0.48;
+      const oRyBottom = otherR + 22 + boxH * 0.48;
+      for (const item of items) {
+        const dx = item.x - other.x;
+        const dy = item.y - other.y;
+        const ry = dy >= 0 ? oRyBottom : oRyTop;
+        const nx = dx / oRx;
+        const ny = dy / ry;
+        const norm = Math.hypot(nx, ny);
+        if (norm < 1) {
+          if (norm > 0.001) {
+            item.x = clamp(other.x + (nx / norm) * oRx, minX, maxX);
+            item.y = clamp(other.y + (ny / norm) * ry, minY, maxY);
+          } else {
+            item.x = clamp(other.x, minX, maxX);
+            item.y = clamp(other.y - oRyTop, minY, maxY);
+          }
+        }
+      }
+    }
   }
 
   return new Map(items.map((item) => [item.id, { x: item.x, y: item.y }]));
@@ -212,7 +244,7 @@ export function computeUniverseFrame({
   const spreadY = safeH / Math.max(1, minDim * 1.05);
 
   const centerX = safeW * 0.5;
-  const centerY = safeH * (narrow ? 0.45 : 0.47);
+  const centerY = safeH * 0.47;
 
   const projectedPlanets = [];
   const projectedSatellites = [];
@@ -253,7 +285,7 @@ export function computeUniverseFrame({
     const minFocusOrbit = (sr * (narrow ? 1.55 : 1.78)) / Math.max(1, pScale);
     const maxFocusFit = Math.max(
       minFocusOrbit,
-      (Math.min(safeW - (narrow ? 96 : 168), safeH - 136) * 0.47) / Math.max(1, pScale),
+      (Math.min(safeW - (narrow ? 96 : 168), safeH - (narrow ? 80 : 136)) * 0.47) / Math.max(1, pScale),
     );
     const focusOrbitFit = clamp(maxFocusFit, 0.28, 0.86);
 
@@ -337,18 +369,19 @@ export function computeUniverseFrame({
   const perspSignal = FOV_DISTANCE / Math.max(0.75, FOV_DISTANCE - camSignal.z);
 
   const secretMargin = 36;
+  const secretBottomMargin = narrow ? secretMargin : 76;
   const secrets = [
     {
       id: "comet",
       x: clamp(centerX + camComet.x * baseScale * perspComet, secretMargin, safeW - secretMargin),
-      y: clamp(centerY + camComet.y * baseScale * perspComet, secretMargin, safeH - 76),
+      y: clamp(centerY + camComet.y * baseScale * perspComet, secretMargin, safeH - secretBottomMargin),
       r: clamp(minDim * 0.026, 11, 18),
       z: camComet.z,
     },
     {
       id: "signal",
       x: clamp(centerX + camSignal.x * baseScale * perspSignal, secretMargin, safeW - secretMargin),
-      y: clamp(centerY + camSignal.y * baseScale * perspSignal, secretMargin, safeH - 76),
+      y: clamp(centerY + camSignal.y * baseScale * perspSignal, secretMargin, safeH - secretBottomMargin),
       r: clamp(minDim * 0.024, 10, 17),
       z: camSignal.z,
     },
@@ -399,10 +432,14 @@ export function createUniverseScene({
   root.innerHTML = "";
   root.classList.add("universe-scene");
 
+  const viewport = doc.createElement("div");
+  viewport.className = "universe-viewport";
+  root.appendChild(viewport);
+
   const canvas = doc.createElement("canvas");
   canvas.className = "universe-canvas";
   canvas.setAttribute("aria-hidden", "true");
-  root.appendChild(canvas);
+  viewport.appendChild(canvas);
 
   let renderer;
   try {
@@ -418,7 +455,7 @@ export function createUniverseScene({
 
   const overlay = doc.createElement("div");
   overlay.className = "universe-overlay";
-  root.appendChild(overlay);
+  viewport.appendChild(overlay);
 
   const controls = doc.createElement("div");
   controls.className = "universe-controls";
@@ -554,8 +591,8 @@ export function createUniverseScene({
   const cameraTarget = { x: 0, y: 0, z: 0 };
   const desiredCameraTarget = { x: 0, y: 0, z: 0 };
 
-  let viewportWidth = root.clientWidth || 640;
-  let viewportHeight = Math.max(360, root.clientHeight || 480);
+  let viewportWidth = viewport.clientWidth || root.clientWidth || 640;
+  let viewportHeight = Math.max(240, viewport.clientHeight || root.clientHeight || 480);
 
   const hoveredTargets = new Set();
   let focusedTarget = null;
@@ -674,7 +711,7 @@ export function createUniverseScene({
       btn.style.width = `${hitSize}px`;
       btn.style.height = `${hitSize}px`;
       btn.style.zIndex = String(Math.round(10 + p.z * 10));
-      btn.style.opacity = selectedId && p.id !== selectedId ? "0.45" : "1";
+      btn.style.opacity = selectedId && p.id !== selectedId ? "0.72" : "1";
       if (p.id === selectedId) {
         selectedPlanetProj = p;
       }
@@ -683,11 +720,17 @@ export function createUniverseScene({
     // Align focused satellite anchors with de-occlusion
     if (selectedId) {
       const visibleSats = frame.satellites.filter((s) => s.category === selectedId);
+      const otherPlanets = frame.planets.filter((p) => {
+        if (p.id === selectedId) return false;
+        const btn = planetButtons.get(p.id);
+        return Boolean(btn && !btn.hidden);
+      });
       const resolvedPositions = resolveFocusAnchorPositions(
         visibleSats,
         selectedPlanetProj,
         frame.width,
         frame.height,
+        otherPlanets,
       );
       for (const s of visibleSats) {
         const anchor = toolAnchors.get(s.id);
@@ -703,7 +746,7 @@ export function createUniverseScene({
     for (const sec of frame.secrets) {
       const btn = secretButtons.get(sec.id);
       if (!btn) continue;
-      const size = Math.max(40, Math.round(sec.r * 2.4));
+      const size = Math.max(44, Math.round(sec.r * 2.4));
       btn.style.left = `${sec.x.toFixed(1)}px`;
       btn.style.top = `${sec.y.toFixed(1)}px`;
       btn.style.width = `${size}px`;
@@ -763,9 +806,9 @@ export function createUniverseScene({
   }
 
   function updateSize() {
-    const rect = root.getBoundingClientRect();
-    viewportWidth = rect.width || root.clientWidth || 0;
-    viewportHeight = rect.height || root.clientHeight || 0;
+    const rect = viewport.getBoundingClientRect();
+    viewportWidth = rect.width || viewport.clientWidth || 0;
+    viewportHeight = rect.height || viewport.clientHeight || 0;
     syncSelectionTarget();
     if (isReducedMotion) {
       snapTransition();
@@ -840,8 +883,10 @@ export function createUniverseScene({
     const dy = e.clientY - dragState.lastY;
     dragState.lastX = e.clientX;
     dragState.lastY = e.clientY;
-    userYaw += dx * 0.0075;
-    userPitch = clamp(userPitch + dy * 0.006, MIN_PITCH, MAX_PITCH);
+    const yawPerPx = (Math.PI * 1.6) / Math.max(240, viewportWidth);
+    const pitchPerPx = Math.PI / Math.max(240, viewportHeight);
+    userYaw += dx * yawPerPx;
+    userPitch = clamp(userPitch + dy * pitchPerPx, MIN_PITCH, MAX_PITCH);
     renderFrame();
   }
 
@@ -946,7 +991,7 @@ export function createUniverseScene({
   canvas.addEventListener("pointermove", handleCanvasPointerMove);
   canvas.addEventListener("pointerup", handleCanvasPointerEnd);
   canvas.addEventListener("pointercancel", handleCanvasPointerEnd);
-  root.addEventListener("wheel", handleWheel, { passive: false });
+  viewport.addEventListener("wheel", handleWheel, { passive: false });
   root.addEventListener("keydown", handleKeyDown);
 
   zoomInBtn.addEventListener("click", handleZoomIn);
@@ -962,6 +1007,7 @@ export function createUniverseScene({
   let resizeObserver = null;
   if (typeof win.ResizeObserver === "function") {
     resizeObserver = new win.ResizeObserver(() => updateSize());
+    resizeObserver.observe(viewport);
     resizeObserver.observe(root);
   } else {
     win.addEventListener("resize", updateSize);
@@ -1021,7 +1067,7 @@ export function createUniverseScene({
     canvas.removeEventListener("pointermove", handleCanvasPointerMove);
     canvas.removeEventListener("pointerup", handleCanvasPointerEnd);
     canvas.removeEventListener("pointercancel", handleCanvasPointerEnd);
-    root.removeEventListener("wheel", handleWheel);
+    viewport.removeEventListener("wheel", handleWheel);
     root.removeEventListener("keydown", handleKeyDown);
 
     zoomInBtn.removeEventListener("click", handleZoomIn);

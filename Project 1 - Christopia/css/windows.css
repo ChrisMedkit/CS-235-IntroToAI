@@ -10,6 +10,7 @@
   min-width: 0;
   max-width: 100%;
   background: rgb(236 247 253 / 0.9);
+  background: color-mix(in srgb, var(--glass, rgb(236 247 253 / 0.9)) 92%, var(--surface, #ffffff) 8%);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   contain: layout style;
@@ -40,25 +41,42 @@ body:has(.desktop.has-many-apps) .taskbar {
 }
 
 .app-menubar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  min-height: 20px;
+  min-height: 22px;
   padding: 2px 8px;
   background: transparent;
   box-shadow: none;
-  color: #000000;
+  color: var(--text, #000000);
   font: 11px var(--font-ui);
+  line-height: 1.2;
 }
 
 .app-menubar button:hover,
 .app-menubar button:focus-visible,
 .app-menubar button[aria-expanded="true"] {
   background: var(--select);
-  color: #ffffff;
+  color: var(--accent-text, #ffffff);
   outline: none;
 }
 
+.app-menubar button:focus-visible {
+  outline: 1px dotted var(--accent-text, #ffffff);
+  outline-offset: -3px;
+}
+
 /* ---------- Focus, frame focus crossing & active glass-blue highlight ---------- */
-.app-window:focus-visible,
+.app-window:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+  box-shadow:
+    var(--bevel-out),
+    0 0 0 2px rgb(11 111 164 / 0.35),
+    var(--shadow);
+}
+
 .app-window:focus-within,
 .app-window.is-focused {
   outline: 2px dotted var(--accent-strong);
@@ -126,9 +144,17 @@ body:has(.desktop.has-many-apps) .taskbar {
 }
 
 .app-actions a {
+  display: inline-flex;
+  align-items: center;
   margin-right: 4px;
   padding: 2px 4px;
+  line-height: 1.2;
   white-space: nowrap;
+}
+
+.app-actions a:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
 }
 
 .app-control-btn {
@@ -141,7 +167,7 @@ body:has(.desktop.has-many-apps) .taskbar {
   place-items: center;
   background: var(--gloss);
   box-shadow: var(--bevel-out);
-  color: #000000;
+  color: var(--text, #000000);
   font: 700 11px/1 var(--font-ui);
   cursor: pointer;
   touch-action: manipulation;
@@ -154,8 +180,11 @@ body:has(.desktop.has-many-apps) .taskbar {
 }
 
 .app-control-btn:focus-visible {
-  outline: 1px dotted #000000;
-  outline-offset: -3px;
+  outline: 2px solid var(--accent-strong, #0b5f8f);
+  outline-offset: 1px;
+  box-shadow:
+    var(--bevel-out),
+    0 0 0 2px #ffffff;
 }
 
 .app-control-btn svg {
@@ -282,6 +311,7 @@ body:has(.desktop.has-many-apps) .taskbar {
   position: fixed;
   z-index: 60;
   min-width: 168px;
+  max-width: calc(100vw - 16px);
   padding: 3px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(12px) saturate(1.4);
@@ -304,20 +334,26 @@ body:has(.desktop.has-many-apps) .taskbar {
   gap: 12px;
   background: transparent;
   box-shadow: none;
-  color: #000000;
+  color: var(--text, #000000);
   font: 11px var(--font-ui);
+  line-height: 1.2;
 }
 
 .window-menu button:hover:not(:disabled),
 .window-menu button:focus-visible:not(:disabled) {
   background: var(--select);
-  color: #ffffff;
+  color: var(--accent-text, #ffffff);
   outline: none;
 }
 
+.window-menu button:focus-visible:not(:disabled) {
+  outline: 1px dotted var(--accent-text, #ffffff);
+  outline-offset: -3px;
+}
+
 .window-menu button:disabled {
-  color: #5d7688;
-  text-shadow: 1px 1px 0 #ffffff;
+  color: var(--muted, #4a6273);
+  text-shadow: none;
   cursor: default;
 }
 
@@ -345,7 +381,7 @@ dialog.desktop-dialog {
   -webkit-backdrop-filter: blur(12px) saturate(1.4);
   backdrop-filter: blur(12px) saturate(1.4);
   box-shadow: var(--bevel-out), var(--shadow);
-  color: #000000;
+  color: var(--text, #000000);
 }
 
 dialog.desktop-dialog::backdrop {
@@ -401,8 +437,9 @@ dialog.desktop-dialog .button-row {
   gap: 5px;
   background: var(--gloss);
   box-shadow: var(--bevel-out);
-  color: #000000;
+  color: var(--text, #000000);
   font: 11px var(--font-ui);
+  line-height: 1;
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
@@ -438,7 +475,8 @@ dialog.desktop-dialog .button-row {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #0b5f8f;
+  background: var(--accent, #0b5f8f);
+  border: 1px solid var(--accent-text, #ffffff);
   margin-left: auto;
 }
 
@@ -458,11 +496,13 @@ dialog.desktop-dialog .button-row {
   padding: 0 7px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   background: var(--gloss);
   box-shadow: var(--bevel-out);
-  color: #000000;
+  color: var(--text, #000000);
   font: 11px var(--font-ui);
+  line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -475,8 +515,8 @@ dialog.desktop-dialog .button-row {
 
 .show-desktop-btn:focus-visible,
 .app-task-button:focus-visible {
-  outline: 1px dotted #000000;
-  outline-offset: -3px;
+  outline: 2px solid var(--accent-strong, #0b5f8f);
+  outline-offset: -2px;
 }
 
 /* ---------- Stacked narrow / phone layout & coarse touch targets ---------- */
@@ -501,9 +541,27 @@ dialog.desktop-dialog .button-row {
   .show-desktop-btn {
     padding: 0 6px;
   }
+  .app-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }
 
-@media (pointer: coarse) {
+@media (max-width: 640px), (pointer: coarse) {
+  .taskbar {
+    height: auto;
+    min-height: 42px;
+    padding: 3px 4px;
+  }
+  .start-button {
+    min-height: 36px;
+    padding: 0 10px;
+  }
+  .tray {
+    height: auto;
+    min-height: 36px;
+    padding: 2px 6px;
+  }
   .app-actions a {
     padding-block: 8px;
   }
@@ -514,13 +572,19 @@ dialog.desktop-dialog .button-row {
     min-height: 36px;
     padding: 0 8px;
   }
+  .app-menubar button,
+  .window-menu button {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
   .app-task-button {
-    height: 28px;
-    min-height: 28px;
+    height: 36px;
+    min-height: 36px;
   }
   .show-desktop-btn {
-    min-height: 24px;
-    height: 24px;
+    min-height: 30px;
+    height: 30px;
+    min-width: 32px;
   }
 }
 

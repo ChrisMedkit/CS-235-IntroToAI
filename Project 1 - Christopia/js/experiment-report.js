@@ -319,7 +319,11 @@ export async function explainExperiment(snapshot, options) {
   }
   const snap = validateSnapshot(snapshot);
   const excerptText = buildBoundedRecordExcerpt(snap);
-  const question = `Explain the experiment "${snap.title}" (revision ${snap.revision}) using only the provided current record.`;
+  const hasMatrixSummary =
+    excerptText.includes("Determinant:") && excerptText.includes("Trace:");
+  const question = hasMatrixSummary
+    ? `Explain "${snap.title}" (revision ${snap.revision}): matrix dimensions, determinant, volume scale, orientation, and trace.`
+    : `Explain "${snap.title}" (revision ${snap.revision}) summary, settings, and notes.`;
 
   const result = await askModel({
     baseUrl: options.baseUrl,

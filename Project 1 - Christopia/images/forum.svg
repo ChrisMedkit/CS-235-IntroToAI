@@ -1,1 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">forum (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Forum Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#19648f"/>
+      <stop offset="100%" stop-color="#62b2db"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#fef08a" stroke="#0a0a0a" stroke-width="1.5"/>
+  <rect x="40" y="34" width="14" height="3" fill="#0b6fa4"/>
+  <rect x="40" y="40" width="10" height="3" fill="#0b6fa4"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Forum - forum.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken Forum Board -->
+  <rect x="34" y="64" width="572" height="268" fill="#edf4fa"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Thread 1 -->
+  <rect x="52" y="80" width="536" height="72" fill="#ffffff" stroke="#0a0a0a" stroke-width="2"/>
+  <rect x="64" y="92" width="48" height="48" fill="#38bdf8" stroke="#0a0a0a" stroke-width="2"/>
+  <circle cx="88" cy="110" r="10" fill="#fef08a"/>
+  <rect x="74" y="122" width="28" height="14" rx="5" fill="#0b5f8f"/>
+  <text x="128" y="114" font-family="Tahoma, Arial, sans-serif" font-size="18" font-weight="bold" fill="#0a0a0a">CS 235 Study Group</text>
+  <rect x="128" y="126" width="250" height="8" rx="3" fill="#cbd5e1"/>
+  <rect x="492" y="98" width="80" height="32" rx="4" fill="#0b6fa4"/>
+  <text x="532" y="120" font-family="Tahoma, Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" fill="#ffffff">12 Replies</text>
+
+  <!-- Thread Connector Line -->
+  <path d="M 88 152 V 196 H 116" fill="none" stroke="#64748b" stroke-width="3"/>
+
+  <!-- Indented Reply Card -->
+  <rect x="116" y="164" width="472" height="68" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+  <rect x="128" y="176" width="44" height="44" fill="#fb923c" stroke="#0a0a0a" stroke-width="2"/>
+  <circle cx="150" cy="193" r="9" fill="#ffffff"/>
+  <rect x="137" y="204" width="26" height="12" rx="5" fill="#9a3412"/>
+  <text x="188" y="198" font-family="Tahoma, Arial, sans-serif" font-size="17" font-weight="bold" fill="#92400e">RE: Graph Algorithms Notes</text>
+  <rect x="188" y="210" width="220" height="8" rx="3" fill="#fcd34d"/>
+
+  <!-- Thread 2 -->
+  <rect x="52" y="246" width="536" height="72" fill="#ffffff" stroke="#0a0a0a" stroke-width="2"/>
+  <rect x="64" y="258" width="48" height="48" fill="#4ade80" stroke="#0a0a0a" stroke-width="2"/>
+  <circle cx="88" cy="276" r="10" fill="#ffffff"/>
+  <rect x="74" y="288" width="28" height="14" rx="5" fill="#166534"/>
+  <text x="128" y="280" font-family="Tahoma, Arial, sans-serif" font-size="18" font-weight="bold" fill="#0a0a0a">Project 1 Showcase</text>
+  <rect x="128" y="292" width="210" height="8" rx="3" fill="#cbd5e1"/>
+  <rect x="492" y="264" width="80" height="32" rx="4" fill="#16a34a"/>
+  <text x="532" y="286" font-family="Tahoma, Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" fill="#ffffff">5 Replies</text>
+</svg>

@@ -29,7 +29,7 @@ test(
     assert.ok(Math.abs(ellipse.ry - 50) < 1e-6);
     assert.ok(Number.isFinite(ellipse.angle));
 
-    // 2. Narrow phone focus de-occlusion
+    // 2. Narrow phone focus de-occlusion (360x480 and 320x320)
     const narrowSats = Array.from({ length: 6 }, (_, i) => ({
       id: `tool-${i}`,
       x: 180,
@@ -43,8 +43,25 @@ test(
     );
     assert.equal(resolved.size, 6);
     for (const pos of resolved.values()) {
-      assert.ok(pos.x >= 70 && pos.x <= 290, `x=${pos.x} within 360px viewport`);
-      assert.ok(pos.y >= 28 && pos.y <= 404, `y=${pos.y} within 480px viewport`);
+      assert.ok(pos.x >= 72 && pos.x <= 288, `x=${pos.x} within 360px viewport`);
+      assert.ok(pos.y >= 28 && pos.y <= 448, `y=${pos.y} within 480px viewport`);
+    }
+
+    const phone320Sats = Array.from({ length: 6 }, (_, i) => ({
+      id: `p320-${i}`,
+      x: 160,
+      y: 150,
+    }));
+    const resolved320 = resolveFocusAnchorPositions(
+      phone320Sats,
+      { x: 160, y: 150, r: 40 },
+      320,
+      320,
+    );
+    assert.equal(resolved320.size, 6);
+    for (const pos of resolved320.values()) {
+      assert.ok(pos.x >= 72 && pos.x <= 248, `x=${pos.x} within 320px viewport`);
+      assert.ok(pos.y >= 28 && pos.y <= 288, `y=${pos.y} within 320px viewport`);
     }
 
     // 3. Full frame composition

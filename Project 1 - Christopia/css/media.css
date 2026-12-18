@@ -139,7 +139,7 @@
   margin: 0;
   padding: 14px 10px;
   font: 12px/1.4 var(--font-ui);
-  color: var(--muted);
+  color: #1f3344;
   text-align: center;
 }
 
@@ -222,11 +222,11 @@ html.embedded .media-panels {
 
   .media-tab {
     flex: 1 1 auto;
-    min-height: 34px;
+    min-height: 36px;
     padding: 5px 8px;
   }
 
   .media-motion-toggle {
-    min-height: 34px;
+    min-height: 36px;
   }
 }

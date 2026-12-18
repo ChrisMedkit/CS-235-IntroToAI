@@ -1,1 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">scanner (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Notes Scanner Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b5f8f"/>
+      <stop offset="100%" stop-color="#56a8d3"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+    <linearGradient id="scanbeam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#00e5ff" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#222222" stroke="#ffffff" stroke-width="1.5"/>
+  <line x1="39" y1="40" x2="55" y2="40" stroke="#00e5ff" stroke-width="2.5"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Notes Scanner - scanner.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken workspace -->
+  <rect x="34" y="64" width="572" height="268" fill="#dfe8f0"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Left: Handwritten Notebook Page -->
+  <g transform="translate(58,86) rotate(-3)">
+    <rect x="4" y="4" width="210" height="220" fill="#0a0a0a" opacity="0.22"/>
+    <rect x="0" y="0" width="210" height="220" fill="#fffdf2" stroke="#64748b" stroke-width="2"/>
+    <!-- Notebook ruled lines -->
+    <line x1="28" y1="0" x2="28" y2="220" stroke="#f87171" stroke-width="2"/>
+    <line x1="0" y1="48" x2="210" y2="48" stroke="#bae6fd" stroke-width="1.5"/>
+    <line x1="0" y1="88" x2="210" y2="88" stroke="#bae6fd" stroke-width="1.5"/>
+    <line x1="0" y1="128" x2="210" y2="128" stroke="#bae6fd" stroke-width="1.5"/>
+    <line x1="0" y1="168" x2="210" y2="168" stroke="#bae6fd" stroke-width="1.5"/>
+    <!-- Handwritten strokes -->
+    <text x="42" y="42" font-family="'Comic Sans MS', cursive, sans-serif" font-size="22" font-weight="bold" fill="#1e3a8a">f'(x) = 2x</text>
+    <polygon points="62,158 112,96 158,158" fill="none" stroke="#1e3a8a" stroke-width="3.5" stroke-linejoin="round"/>
+    <text x="44" y="198" font-family="'Comic Sans MS', cursive, sans-serif" font-size="19" font-weight="bold" fill="#1e3a8a">a² + b² = c²</text>
+    <!-- Glowing scanner bar -->
+    <rect x="-6" y="92" width="222" height="32" fill="url(#scanbeam)"/>
+    <line x1="-8" y1="108" x2="218" y2="108" stroke="#00bcd4" stroke-width="3.5"/>
+  </g>
+
+  <!-- Center Arrow -->
+  <g transform="translate(292,174)">
+    <rect x="0" y="14" width="32" height="14" fill="#0b6fa4"/>
+    <polygon points="30,4 54,21 30,38" fill="#0b6fa4"/>
+  </g>
+
+  <!-- Right: Clean Typed Digital Output -->
+  <rect x="366" y="84" width="218" height="224" fill="#ffffff" stroke="#0a0a0a" stroke-width="2"/>
+  <rect x="366" y="84" width="218" height="28" fill="#0b6fa4"/>
+  <text x="378" y="103" font-family="Tahoma, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff">OCR Output ✓</text>
+
+  <text x="386" y="150" font-family="ui-monospace, Consolas, monospace" font-size="20" font-weight="bold" fill="#0a0a0a">f'(x) = 2x</text>
+  <rect x="386" y="170" width="176" height="8" rx="3" fill="#cbd5e1"/>
+  <rect x="386" y="190" width="144" height="8" rx="3" fill="#cbd5e1"/>
+  <text x="386" y="236" font-family="ui-monospace, Consolas, monospace" font-size="19" font-weight="bold" fill="#0b5f8f">a² + b² = c²</text>
+
+  <!-- Green verified pill -->
+  <rect x="386" y="258" width="176" height="34" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="474" y="280" font-family="Tahoma, Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" fill="#15803d">Copied to Text ✓</text>
+</svg>

@@ -372,3 +372,219 @@ test("bad inputs and bounds violations throw Error with .status", () => {
     assert.throws(fn, (err) => err instanceof Error && Number.isInteger(err.status) && err.status >= 400);
   }
 });
+
+test("event rsvp supports going/maybe/declined, is idempotent, visible to both, and enforces recipient/friend/live checks", () => {
+  const db = { social: {} };
+  const graph = makeGraph();
+
+  const event = applySocial(
+    { db, username: "alice", canShare: graph.canShare("alice"), now: 100 },
+    {
+      op: "create",
+      kind: "event",
+      to: "bob",
+      title: "Game Night",
+      date: "2026-11-20T19:30:00Z",
+      text: "Board games",
+      mutationId: "ev-rsvp-1",
+    }
+  ).item;
+
+  const msg = applySocial(
+    { db, username: "alice", canShare: graph.canShare("alice"), now: 101 },
+    {
+      op: "create",
+      kind: "message",
+      to: "bob",
+      text: "Not an event",
+      mutationId: "msg-rsvp-1",
+    }
+  ).item;
+
+  // Sender (alice) cannot RSVP to her own event.
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "alice", canShare: graph.canShare("alice"), now: 102 },
+        { op: "rsvp", id: event.id, response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 403
+  );
+
+  // Third account (carol, who is friends with bob) cannot RSVP to alice->bob event.
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "carol", canShare: graph.canShare("carol"), now: 103 },
+        { op: "rsvp", id: event.id, response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 403
+  );
+
+  // Cannot RSVP to a non-event item or unknown id.
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "bob", canShare: graph.canShare("bob"), now: 104 },
+        { op: "rsvp", id: msg.id, response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 400
+  );
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "bob", canShare: graph.canShare("bob"), now: 105 },
+        { op: "rsvp", id: "missing-event-id", response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 404
+  );
+
+  // Invalid response values or unexpected fields throw 400.
+  for (const badRsvp of [
+    { op: "rsvp", id: event.id, response: "yes" },
+    { op: "rsvp", id: event.id, response: "" },
+    { op: "rsvp", id: event.id, response: 123 },
+    { op: "rsvp", id: event.id, response: "going", extra: true },
+  ]) {
+    assert.throws(
+      () =>
+        applySocial(
+          { db, username: "bob", canShare: graph.canShare("bob"), now: 106 },
+          badRsvp
+        ),
+      (err) => err instanceof Error && err.status === 400
+    );
+  }
+
+  // Recipient (bob) RSVPs going, idempotent on repeat.
+  const firstGoing = applySocial(
+    { db, username: "bob", canShare: graph.canShare("bob"), now: 110 },
+    { op: "rsvp", id: event.id, response: "going" }
+  );
+  assert.equal(firstGoing.item.rsvp, "going");
+
+  const repeatGoing = applySocial(
+    { db, username: "bob", canShare: graph.canShare("bob"), now: 111 },
+    { op: "rsvp", id: event.id, response: "going" }
+  );
+  assert.deepEqual(repeatGoing, firstGoing);
+
+  // Both alice and bob see event.rsvp as a string on readSocial; carol sees nothing.
+  for (const user of ["alice", "bob"]) {
+    const view = readSocial({ db, username: user, canShare: graph.canShare(user) });
+    const found = view.items.find((it) => it.id === event.id);
+    assert.equal(typeof found.rsvp, "string");
+    assert.equal(found.rsvp, "going");
+  }
+  assert.equal(readSocial({ db, username: "carol", canShare: graph.canShare("carol") }).items.length, 0);
+
+  // Recipient can update to maybe and declined, reflected for both.
+  for (const nextResponse of ["maybe", "declined"]) {
+    const res = applySocial(
+      { db, username: "bob", canShare: graph.canShare("bob"), now: 120 },
+      { op: "rsvp", id: event.id, response: nextResponse }
+    );
+    assert.equal(res.item.rsvp, nextResponse);
+    assert.equal(
+      readSocial({ db, username: "alice", canShare: graph.canShare("alice") }).items.find((it) => it.id === event.id)
+        .rsvp,
+      nextResponse
+    );
+    assert.equal(
+      readSocial({ db, username: "bob", canShare: graph.canShare("bob") }).items.find((it) => it.id === event.id).rsvp,
+      nextResponse
+    );
+  }
+
+  // Block denies RSVP and hides event from both; unblock restores.
+  graph.blocked.get("alice").add("bob");
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "bob", canShare: graph.canShare("bob"), now: 130 },
+        { op: "rsvp", id: event.id, response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 403
+  );
+  assert.equal(readSocial({ db, username: "alice", canShare: graph.canShare("alice") }).items.length, 0);
+  assert.equal(readSocial({ db, username: "bob", canShare: graph.canShare("bob") }).items.length, 0);
+
+  graph.blocked.get("alice").delete("bob");
+  assert.equal(readSocial({ db, username: "bob", canShare: graph.canShare("bob") }).items.length, 2);
+
+  // Unfriend (non-reciprocal) also denies RSVP.
+  graph.friends.get("alice").delete("bob");
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "bob", canShare: graph.canShare("bob"), now: 135 },
+        { op: "rsvp", id: event.id, response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 403
+  );
+  graph.friends.get("alice").add("bob");
+
+  // Revoke (remove) makes event non-live: RSVP fails with 404 and both lose visibility.
+  applySocial(
+    { db, username: "alice", canShare: graph.canShare("alice"), now: 140 },
+    { op: "remove", id: event.id }
+  );
+  assert.throws(
+    () =>
+      applySocial(
+        { db, username: "bob", canShare: graph.canShare("bob"), now: 141 },
+        { op: "rsvp", id: event.id, response: "going" }
+      ),
+    (err) => err instanceof Error && err.status === 404
+  );
+  assert.equal(
+    readSocial({ db, username: "alice", canShare: graph.canShare("alice") }).items.some((it) => it.id === event.id),
+    false
+  );
+  assert.equal(
+    readSocial({ db, username: "bob", canShare: graph.canShare("bob") }).items.some((it) => it.id === event.id),
+    false
+  );
+});
+
+test("event dates strictly validate ISO 8601 calendar dates and times", () => {
+  const db = { social: {} };
+  const graph = makeGraph();
+  let n = 0;
+
+  for (const goodDate of [
+    "2026-10-15",
+    "2024-02-29",
+    "2026-10-15T18:00",
+    "2026-10-15T18:00:00Z",
+    "2026-10-15T18:00:00.123+05:30",
+  ]) {
+    const res = applySocial(
+      { db, username: "alice", canShare: graph.canShare("alice"), now: ++n },
+      { op: "create", kind: "event", to: "bob", title: "Valid", date: goodDate, mutationId: `good-${n}` }
+    );
+    assert.equal(res.item.date, goodDate);
+  }
+
+  for (const badDate of [
+    "not-a-date",
+    "1",
+    "hello 2026",
+    "Oct 15, 2026",
+    "2026-02-30",
+    "2026-04-31",
+    "2025-02-29",
+    "2026-13-01",
+    "2026-10-15T25:00:00Z",
+    " 2026-10-15 ",
+  ]) {
+    assert.throws(
+      () =>
+        applySocial(
+          { db, username: "alice", canShare: graph.canShare("alice"), now: ++n },
+          { op: "create", kind: "event", to: "bob", title: "Bad", date: badDate, mutationId: `bad-${n}` }
+        ),
+      (err) => err instanceof Error && err.status === 400
+    );
+  }
+});

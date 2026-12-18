@@ -1,1 +1,120 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">friends (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Friends Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b5f8f"/>
+      <stop offset="100%" stop-color="#5bb5e0"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#fce7f3" stroke="#0a0a0a" stroke-width="1.5"/>
+  <rect x="42" y="35" width="4" height="4" fill="#db2777"/>
+  <rect x="48" y="35" width="4" height="4" fill="#db2777"/>
+  <rect x="43" y="42" width="8" height="3" fill="#db2777"/>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Friends - friends.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Sunken Workspace -->
+  <rect x="34" y="64" width="572" height="268" fill="#eaf4fb"/>
+  <path d="M34 332 V64 H606" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M606 64 V332 H34" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Pixel Friend 1 -->
+  <g transform="translate(64,84)">
+    <rect x="0" y="0" width="144" height="148" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="12" y="12" width="120" height="96" fill="#bae6fd" stroke="#0a0a0a" stroke-width="2"/>
+    <!-- Pixel Hair -->
+    <rect x="44" y="22" width="56" height="18" fill="#7c2d12"/>
+    <!-- Pixel Face -->
+    <rect x="48" y="40" width="48" height="40" fill="#fed7aa"/>
+    <!-- Eyes & Smile -->
+    <rect x="58" y="52" width="8" height="8" fill="#0a0a0a"/>
+    <rect x="78" y="52" width="8" height="8" fill="#0a0a0a"/>
+    <rect x="64" y="68" width="16" height="4" fill="#b91c1c"/>
+    <!-- Shirt -->
+    <rect x="36" y="80" width="72" height="28" fill="#0284c7"/>
+    <text x="72" y="134" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#0a0a0a">Alex</text>
+  </g>
+
+  <!-- Pixel Friend 2 -->
+  <g transform="translate(248,84)">
+    <rect x="0" y="0" width="144" height="148" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="12" y="12" width="120" height="96" fill="#bbf7d0" stroke="#0a0a0a" stroke-width="2"/>
+    <!-- Pixel Hair -->
+    <rect x="40" y="20" width="64" height="22" fill="#1e293b"/>
+    <!-- Pixel Face -->
+    <rect x="48" y="40" width="48" height="40" fill="#fdba74"/>
+    <!-- Pixel Glasses -->
+    <rect x="54" y="50" width="14" height="12" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="76" y="50" width="14" height="12" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+    <line x1="68" y1="56" x2="76" y2="56" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="64" y="69" width="16" height="4" fill="#9a3412"/>
+    <!-- Shirt -->
+    <rect x="36" y="80" width="72" height="28" fill="#16a34a"/>
+    <text x="72" y="134" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#0a0a0a">Maya</text>
+  </g>
+
+  <!-- Pixel Friend 3 -->
+  <g transform="translate(432,84)">
+    <rect x="0" y="0" width="144" height="148" fill="#ffffff" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="12" y="12" width="120" height="96" fill="#fde68a" stroke="#0a0a0a" stroke-width="2"/>
+    <!-- Pixel Hair -->
+    <rect x="44" y="22" width="56" height="18" fill="#d97706"/>
+    <!-- Pixel Face -->
+    <rect x="48" y="40" width="48" height="40" fill="#fde68a"/>
+    <rect x="48" y="40" width="48" height="40" fill="#fed7aa"/>
+    <!-- Eyes & Smile -->
+    <rect x="58" y="52" width="8" height="8" fill="#0a0a0a"/>
+    <rect x="78" y="52" width="8" height="8" fill="#0a0a0a"/>
+    <rect x="64" y="68" width="16" height="4" fill="#be123c"/>
+    <!-- Shirt -->
+    <rect x="36" y="80" width="72" height="28" fill="#7c3aed"/>
+    <text x="72" y="134" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#0a0a0a">Sam</text>
+  </g>
+
+  <!-- Classic 88x31-style neighbor web buttons at bottom -->
+  <g transform="translate(64,256)">
+    <rect x="0" y="0" width="164" height="54" fill="#000080" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="4" y="4" width="156" height="46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="82" y="33" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#fef08a">★ WEBRING ★</text>
+  </g>
+
+  <g transform="translate(248,256)">
+    <rect x="0" y="0" width="164" height="54" fill="#db2777" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="4" y="4" width="156" height="46" fill="none" stroke="#fbcfe8" stroke-width="1.5"/>
+    <text x="82" y="33" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#ffffff">GUESTBOOK</text>
+  </g>
+
+  <g transform="translate(432,256)">
+    <rect x="0" y="0" width="144" height="54" fill="#0d9488" stroke="#0a0a0a" stroke-width="2.5"/>
+    <rect x="4" y="4" width="136" height="46" fill="none" stroke="#99f6e4" stroke-width="1.5"/>
+    <text x="72" y="33" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#ffffff">88×31 CLUB</text>
+  </g>
+</svg>

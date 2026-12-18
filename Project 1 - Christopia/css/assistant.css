@@ -72,6 +72,141 @@
   color: #0c4d24;
 }
 
+.voice-status-badge[data-state="speaking"] {
+  background: #d9f7e3;
+  border-color: #136f36;
+  color: #0c4d24;
+}
+
+.voice-status-badge[data-state="listening"] {
+  background: #fff3cd;
+  border-color: #8f6400;
+  color: #5c3f00;
+}
+
+.voice-status-badge[data-state="unavailable"] {
+  background: #f3f6f8;
+  border-color: #6f8696;
+  color: #415563;
+}
+
+/* Interactive Guided Practice Tutor */
+.tutor-panel {
+  gap: 8px;
+}
+
+.tutor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tutor-topic-field {
+  margin: 0;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.tutor-topic-field label {
+  margin-top: 0;
+  font-size: 0.85rem;
+}
+
+.tutor-card {
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tutor-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tutor-problem-prompt {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.tutor-hints-list {
+  margin: 0;
+  padding: 6px 8px 6px 24px;
+  background: #edf7fc;
+  border: 1px solid #8ab8d4;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tutor-hints-list[hidden] {
+  display: none;
+}
+
+.tutor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tutor-form label {
+  margin-top: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.tutor-answer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tutor-answer-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.tutor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tutor-feedback {
+  padding: 6px 8px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  border: 1px solid #7aa8c4;
+  background: #f5fbff;
+}
+
+.tutor-feedback[hidden] {
+  display: none;
+}
+
+.tutor-feedback[data-result="correct"] {
+  background: #dff7e6;
+  border-color: #136f36;
+  color: #0b4420;
+}
+
+.tutor-feedback[data-result="incorrect"] {
+  background: #fff4df;
+  border-color: #a66a00;
+  color: #5c3a00;
+}
+
 /* Optional Mascot */
 .mascot-stage {
   display: flex;
@@ -369,13 +504,59 @@ html.embedded #assistant-controls .window-body {
   }
 
   .button-row button,
-  .assistant-inline-actions button {
+  .assistant-inline-actions button,
+  .chat-actions button,
+  .tutor-actions button,
+  .tutor-answer-row button {
     flex: 1 1 auto;
+  }
+
+  .tutor-answer-row input {
+    flex: 1 1 100%;
   }
 }
 
-@media (pointer: coarse) {
+.assistant-layout button:focus-visible,
+.assistant-layout input:focus-visible,
+.assistant-layout select:focus-visible,
+.assistant-layout textarea:focus-visible,
+.assistant-layout a:focus-visible {
+  outline: 2px solid #062538;
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .assistant-layout button,
+  .assistant-layout input:not([type="checkbox"]),
+  .assistant-layout select {
+    min-height: 38px;
+  }
+
   .source-item {
-    min-height: 32px;
+    min-height: 38px;
+    padding: 4px 6px;
+  }
+
+  .source-item input[type="checkbox"],
+  .assistant-connect-form .field-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+
+  .assistant-connect-form .field-row {
+    align-items: center;
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 400px) {
+  .assistant-panel,
+  .cited-excerpts-panel {
+    padding: 6px 8px;
+  }
+
+  .chat-log {
+    padding: 8px;
   }
 }

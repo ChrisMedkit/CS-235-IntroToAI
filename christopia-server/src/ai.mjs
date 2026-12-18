@@ -203,17 +203,157 @@ export function defaultOllamaTransport(payload, opts = {}) {
   });
 }
 
+const GROUNDED_REFUSAL_ANSWER =
+  "Refusal (source-backed): The provided excerpts do not contain sufficient cited support to answer this question.";
+
+function buildGroundedResponseSchema(excerpts) {
+  return {
+    type: "object",
+    properties: {
+      supported: { type: "boolean" },
+      citations: {
+        type: "array",
+        items: {
+          type: "string",
+          enum: excerpts.map((excerpt) => excerpt.id),
+        },
+      },
+      quotes: { type: "array", items: { type: "string" } },
+    },
+    required: ["supported", "citations", "quotes"],
+    additionalProperties: false,
+  };
+}
+
+const GENERAL_RESPONSE_SCHEMA = Object.freeze({
+  type: "object",
+  properties: {
+    answer: { type: "string" },
+    citations: { type: "array", items: { type: "string" } },
+  },
+  required: ["answer", "citations"],
+  additionalProperties: false,
+});
+
+const QUERY_STOPWORDS = new Set([
+  "a", "about", "according", "an", "and", "are", "as", "at", "be", "been", "being", "by",
+  "can", "could", "describe", "did", "do", "does", "doing", "done", "explain",
+  "for", "from", "had", "has", "have", "having", "he", "her", "hers", "him",
+  "his", "how", "i", "if", "in", "into", "is", "it", "its", "may", "might",
+  "must", "my", "no", "not", "of", "on", "or", "our", "ours", "out", "over",
+  "say", "shall", "she", "should", "so", "some", "such", "tell", "than",
+  "that", "the", "their", "theirs", "them", "then", "there", "these", "they",
+  "this", "those", "through", "to", "too", "under", "up", "us", "very", "was",
+  "we", "were", "what", "whatever", "when", "where", "which", "who", "whom",
+  "whose", "why", "will", "with", "would", "you", "your", "yours",
+]);
+
+function normalizeToken(token) {
+  if (token.length > 4 && token.endsWith("ies")) {
+    return `${token.slice(0, -3)}y`;
+  }
+  if (token.length > 4 && token.endsWith("es")) {
+    return token.slice(0, -2);
+  }
+  if (token.length > 3 && token.endsWith("s")) {
+    return token.slice(0, -1);
+  }
+  if (token.length > 5 && token.endsWith("ing")) {
+    return token.slice(0, -3);
+  }
+  if (token.length > 4 && token.endsWith("ed")) {
+    return token.slice(0, -2);
+  }
+  return token;
+}
+
+function extractMeaningfulTokens(text) {
+  const words = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const tokens = [];
+  for (const word of words) {
+    if (word.length < 2 || QUERY_STOPWORDS.has(word)) continue;
+    tokens.push(normalizeToken(word));
+  }
+  return tokens;
+}
+
+function isRelevantToQuery(question, evidenceText) {
+  const queryTokens = [...new Set(extractMeaningfulTokens(question))];
+  if (queryTokens.length === 0) {
+    return false;
+  }
+  const evidenceTokens = new Set(extractMeaningfulTokens(evidenceText));
+  if (evidenceTokens.size === 0) {
+    return false;
+  }
+  let matched = 0;
+  for (const token of queryTokens) {
+    if (evidenceTokens.has(token)) {
+      matched += 1;
+    }
+  }
+  const minRequired = queryTokens.length === 1 ? 1 : 2;
+  return matched >= minRequired;
+}
+
+function extractVerbatimSlice(excerptText, candidateQuote) {
+  const normQuote = candidateQuote.trim().replace(/\s+/g, " ");
+  if (!normQuote || extractMeaningfulTokens(normQuote).length === 0) {
+    return null;
+  }
+
+  let normText = "";
+  const origStarts = [];
+  const origEnds = [];
+  let inWhitespace = false;
+
+  for (let i = 0; i < excerptText.length; i += 1) {
+    const ch = excerptText[i];
+    if (/\s/.test(ch)) {
+      if (normText.length > 0 && !inWhitespace) {
+        normText += " ";
+        origStarts.push(i);
+        origEnds.push(i + 1);
+        inWhitespace = true;
+      }
+    } else {
+      normText += ch;
+      origStarts.push(i);
+      origEnds.push(i + 1);
+      inWhitespace = false;
+    }
+  }
+
+  if (normText.endsWith(" ")) {
+    normText = normText.slice(0, -1);
+    origStarts.pop();
+    origEnds.pop();
+  }
+
+  let idx = normText.indexOf(normQuote);
+  if (idx === -1) {
+    idx = normText.toLowerCase().indexOf(normQuote.toLowerCase());
+  }
+  if (idx === -1) {
+    return null;
+  }
+
+  const start = origStarts[idx];
+  const end = origEnds[idx + normQuote.length - 1];
+  return excerptText.slice(start, end);
+}
+
 function buildMessages(question, excerpts) {
   const hasExcerpts = excerpts.length > 0;
 
   const systemPrompt = hasExcerpts
     ? [
         "You are a read-only study tutor. You cannot execute tools or actions.",
-        "Mode: SOURCE-BACKED. Answer using ONLY the user-supplied excerpts.",
-        'Respond ONLY with a JSON object: {"answer": string, "citations": string[]}.',
-        "Every factual claim must cite one or more exact excerpt IDs from the provided excerpts.",
-        "Never invent citation IDs outside the provided excerpts.",
-        'If the excerpts do not support answering the question, respond with {"answer": "Insufficient evidence in the provided excerpts.", "citations": []}.',
+        "Mode: SOURCE-BACKED. Answer using ONLY exact verbatim text from the user-supplied excerpts.",
+        'Respond ONLY with a JSON object: {"supported": boolean, "citations": string[], "quotes": string[]}.',
+        "If one or more excerpts contain information that answers the question, set supported to true, list those exact excerpt IDs in citations, and copy the exact verbatim complete sentences from those excerpts into quotes.",
+        "Never invent citation IDs outside the provided excerpts, and never use outside knowledge.",
+        'If the excerpts do not contain relevant information to answer the question, set supported to false with empty citations and quotes: {"supported": false, "citations": [], "quotes": []}.',
       ].join(" ")
     : [
         "You are a read-only study tutor. You cannot execute tools or actions.",
@@ -238,6 +378,89 @@ function withModePrefix(answer, prefix) {
     return trimmed;
   }
   return `${prefix} ${trimmed}`;
+}
+
+function buildGroundedResult(question, excerpts, parsedContent, uniqueCitations) {
+  if (parsedContent.supported !== undefined && typeof parsedContent.supported !== "boolean") {
+    throw new AiError(502, "ai_invalid_response", "Local AI supported flag must be a boolean.");
+  }
+  if (
+    parsedContent.quotes !== undefined &&
+    (!Array.isArray(parsedContent.quotes) ||
+      !parsedContent.quotes.every((quote) => typeof quote === "string"))
+  ) {
+    throw new AiError(502, "ai_invalid_response", "Local AI quotes must be an array of strings.");
+  }
+
+  const isStructured =
+    parsedContent.supported !== undefined || parsedContent.quotes !== undefined;
+  if (!isStructured) {
+    if (typeof parsedContent.answer !== "string") {
+      throw new AiError(502, "ai_invalid_response", "Local AI JSON must include an answer string.");
+    }
+    if (!parsedContent.answer.trim()) {
+      throw new AiError(502, "ai_invalid_response", "Local AI returned an empty answer.");
+    }
+  }
+
+  if (parsedContent.supported === false || uniqueCitations.length === 0) {
+    return {
+      answer: GROUNDED_REFUSAL_ANSWER,
+      citations: [],
+    };
+  }
+
+  const candidateQuotes = Array.isArray(parsedContent.quotes)
+    ? parsedContent.quotes.map((quote) => quote.trim()).filter(Boolean)
+    : typeof parsedContent.answer === "string"
+      ? [parsedContent.answer.trim()].filter(Boolean)
+      : [];
+
+  if (candidateQuotes.length === 0) {
+    return {
+      answer: GROUNDED_REFUSAL_ANSWER,
+      citations: [],
+    };
+  }
+
+  const excerptById = new Map(excerpts.map((excerpt) => [excerpt.id, excerpt]));
+  const verifiedQuotes = [];
+
+  for (const candidate of candidateQuotes) {
+    for (const id of uniqueCitations) {
+      const excerpt = excerptById.get(id);
+      if (!excerpt) continue;
+      const verbatim = extractVerbatimSlice(excerpt.text, candidate);
+      if (!verbatim) continue;
+      const alreadyIncluded = verifiedQuotes.some(
+        (item) => item.excerptId === id && item.text.includes(verbatim)
+      );
+      if (!alreadyIncluded) {
+        verifiedQuotes.push({ excerptId: id, text: verbatim });
+      }
+      break;
+    }
+  }
+
+  if (verifiedQuotes.length === 0) {
+    return {
+      answer: GROUNDED_REFUSAL_ANSWER,
+      citations: [],
+    };
+  }
+
+  const extractiveAnswer = verifiedQuotes.map((item) => item.text).join(" ");
+  if (!isRelevantToQuery(question, extractiveAnswer)) {
+    return {
+      answer: GROUNDED_REFUSAL_ANSWER,
+      citations: [],
+    };
+  }
+
+  return {
+    answer: withModePrefix(extractiveAnswer, "[Source-backed]"),
+    citations: [...new Set(verifiedQuotes.map((item) => item.excerptId))],
+  };
 }
 
 /**
@@ -266,11 +489,13 @@ export async function askAi(rawBody, options = {}) {
     throw new AiError(503, "ai_offline", "Invalid CHRISTOPIA_AI_MODEL configuration.");
   }
 
+  const hasExcerpts = excerpts.length > 0;
   const transport = options.transport ?? defaultOllamaTransport;
   const payload = {
     model,
     stream: false,
-    format: "json",
+    format: hasExcerpts ? buildGroundedResponseSchema(excerpts) : GENERAL_RESPONSE_SCHEMA,
+    ...(hasExcerpts ? { options: { temperature: 0 } } : {}),
     messages: buildMessages(question, excerpts),
   };
 
@@ -293,13 +518,8 @@ export async function askAi(rawBody, options = {}) {
     throw new AiError(502, "ai_invalid_response", "Local AI message content must be valid JSON.");
   }
 
-  if (!isPlainObject(parsedContent) || typeof parsedContent.answer !== "string") {
-    throw new AiError(502, "ai_invalid_response", "Local AI JSON must include an answer string.");
-  }
-
-  const rawAnswer = parsedContent.answer.trim();
-  if (!rawAnswer) {
-    throw new AiError(502, "ai_invalid_response", "Local AI returned an empty answer.");
+  if (!isPlainObject(parsedContent)) {
+    throw new AiError(502, "ai_invalid_response", "Local AI JSON must be an object.");
   }
 
   let citations;
@@ -330,18 +550,16 @@ export async function askAi(rawBody, options = {}) {
 
   const uniqueCitations = [...new Set(citations)];
 
-  if (excerpts.length > 0) {
-    if (uniqueCitations.length === 0) {
-      return {
-        answer:
-          "Refusal (source-backed): The provided excerpts do not contain sufficient cited support to answer this question.",
-        citations: [],
-      };
-    }
-    return {
-      answer: withModePrefix(rawAnswer, "[Source-backed]"),
-      citations: uniqueCitations,
-    };
+  if (hasExcerpts) {
+    return buildGroundedResult(question, excerpts, parsedContent, uniqueCitations);
+  }
+
+  if (typeof parsedContent.answer !== "string") {
+    throw new AiError(502, "ai_invalid_response", "Local AI JSON must include an answer string.");
+  }
+  const rawAnswer = parsedContent.answer.trim();
+  if (!rawAnswer) {
+    throw new AiError(502, "ai_invalid_response", "Local AI returned an empty answer.");
   }
 
   return {

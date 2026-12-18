@@ -37,14 +37,14 @@
   row-gap: 2px;
   align-items: center;
   text-align: left;
-  padding: 7px 10px;
+  padding: 8px 10px;
   margin: 0;
   border: 0;
   border-radius: 0;
   background: var(--title-bar);
   color: var(--accent-text);
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
 }
 
 #services .rack-unit-toggle:hover {
@@ -54,6 +54,7 @@
 #services .rack-unit-toggle:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: -3px;
+  box-shadow: inset 0 0 0 2px #062538;
 }
 
 #services .rack-unit .led {
@@ -90,17 +91,21 @@
 #services .rack-unit .unit-name {
   grid-column: 2;
   grid-row: 1;
-  font: 700 0.92rem var(--font);
+  min-width: 0;
+  font: 700 0.92rem/1.25 var(--font);
   color: #ffffff;
+  overflow-wrap: anywhere;
 }
 
 #services .rack-unit .unit-status {
   grid-column: 2;
   grid-row: 2;
-  font: 11px var(--font-ui);
+  min-width: 0;
+  font: 11px/1.25 var(--font-ui);
   color: #e6f5ff;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
 }
 
 #services .rack-unit .unit-chevron {
@@ -170,12 +175,16 @@
 #services .svc-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
 }
 
 #services .svc-btn {
-  padding: 4px 8px;
-  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  min-height: 30px;
   font: 11px var(--font-ui);
   color: var(--text);
   background: var(--gloss);
@@ -198,8 +207,8 @@
 #services .svc-field input:focus-visible,
 #services .svc-inline input:focus-visible,
 #services .svc-check input:focus-visible {
-  outline: 2px solid var(--select);
-  outline-offset: 1px;
+  outline: 2px solid #062538;
+  outline-offset: 2px;
 }
 
 #services .svc-message,
@@ -278,12 +287,42 @@
   margin: 0;
 }
 
+@media (max-width: 720px), (pointer: coarse) {
+  #services .svc-btn,
+  #services .svc-link,
+  #services .svc-field input,
+  #services .svc-inline input {
+    min-height: 38px;
+  }
+
+  #services .svc-check {
+    min-height: 36px;
+    padding: 4px 0;
+  }
+
+  #services .svc-check input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+}
+
 @media (max-width: 600px) {
   #services .svc-inline {
     grid-template-columns: 1fr;
   }
   #services .svc-counts {
     grid-template-columns: auto 1fr;
+  }
+}
+
+@media (max-width: 400px) {
+  #services .rack {
+    padding: 6px;
+  }
+
+  #services .service-panel {
+    padding: 8px;
   }
 }
 
@@ -369,8 +408,9 @@ main:has(> #desktop.service-windows-host) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 3px 5px;
+  gap: 6px 8px;
+  min-height: 28px;
+  padding: 4px 6px;
   background: var(--title-bar);
   color: var(--accent-text);
   cursor: move;
@@ -384,22 +424,28 @@ main:has(> #desktop.service-windows-host) {
 
 #desktop.service-windows-host .title-bar-text {
   margin: 0;
-  font: 700 12px/1.2 var(--font-ui);
+  font: 700 12px/1.25 var(--font-ui);
   color: #ffffff;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #desktop.service-windows-host .app-actions {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font: 11px var(--font-ui);
   cursor: auto;
 }
 
 #desktop.service-windows-host .svc-open-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
   padding: 2px 6px;
   color: #ffffff;
   text-decoration: underline;
@@ -408,8 +454,9 @@ main:has(> #desktop.service-windows-host) {
 }
 
 #desktop.service-windows-host .svc-open-tab:focus-visible {
-  outline: 1px dotted #ffffff;
+  outline: 2px solid #ffffff;
   outline-offset: 1px;
+  box-shadow: 0 0 0 3px #062538;
 }
 
 #desktop.service-windows-host .app-control-btn {
@@ -436,6 +483,9 @@ main:has(> #desktop.service-windows-host) {
 #desktop.service-windows-host .app-control-btn:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 1px;
+  box-shadow:
+    var(--bevel-out),
+    0 0 0 3px #062538;
 }
 
 #desktop.service-windows-host .app-frame {
@@ -485,8 +535,8 @@ main:has(> #desktop.service-windows-host) {
 }
 
 #desktop.service-windows-host .svc-dock-btn:focus-visible {
-  outline: 2px solid var(--select);
-  outline-offset: 1px;
+  outline: 2px solid #062538;
+  outline-offset: 2px;
 }
 
 /* Touch stack on phones */
@@ -517,9 +567,14 @@ main:has(> #desktop.service-windows-host) {
     touch-action: auto;
   }
 
+  #desktop.service-windows-host .svc-open-tab {
+    min-height: 32px;
+    padding: 4px 8px;
+  }
+
   #desktop.service-windows-host .app-control-btn {
-    width: 32px;
-    height: 28px;
+    width: 36px;
+    height: 34px;
   }
 
   #desktop.service-windows-host .svc-window-dock {
@@ -528,13 +583,22 @@ main:has(> #desktop.service-windows-host) {
   }
 
   #desktop.service-windows-host .svc-dock-btn {
-    min-height: 36px;
+    min-height: 40px;
+    padding: 6px 12px;
   }
 }
 
 @media (pointer: coarse) {
+  #desktop.service-windows-host .svc-open-tab {
+    min-height: 32px;
+  }
+
   #desktop.service-windows-host .app-control-btn {
-    min-width: 32px;
-    min-height: 28px;
+    min-width: 36px;
+    min-height: 34px;
+  }
+
+  #desktop.service-windows-host .svc-dock-btn {
+    min-height: 40px;
   }
 }

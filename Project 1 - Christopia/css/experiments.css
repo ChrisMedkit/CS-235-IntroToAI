@@ -108,10 +108,15 @@
   );
 }
 
-.exp-input:focus,
-.exp-select:focus {
-  outline: 2px solid var(--accent, #0b6fa4);
-  outline-offset: 1px;
+.exp-input:focus-visible,
+.exp-select:focus-visible,
+.exp-btn:focus-visible {
+  outline: 2px solid #062538;
+  outline-offset: 2px;
+}
+
+.exp-btn--primary:focus-visible {
+  box-shadow: inset 0 0 0 2px #ffffff;
 }
 
 .exp-btn {
@@ -351,5 +356,28 @@
 
   .exp-actions .exp-btn {
     flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .exp-btn,
+  .exp-input,
+  .exp-select {
+    min-height: 38px;
+  }
+
+  .exp-btn--sm {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .exp-panel {
+    padding: 8px;
+  }
+
+  .exp-list-item {
+    flex-wrap: wrap;
   }
 }

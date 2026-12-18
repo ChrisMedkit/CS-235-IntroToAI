@@ -1,1 +1,89 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#d0d7de"/><text x="320" y="190" font-family="sans-serif" font-size="32" text-anchor="middle" fill="#1f2328">latex (placeholder)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="LaTeX Scratchpad Win98 window">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#145374"/>
+      <stop offset="100%" stop-color="#559ec4"/>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000080"/>
+      <stop offset="100%" stop-color="#1084d0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="30" y="24" width="592" height="324" fill="#0a0a0a" opacity="0.35"/>
+
+  <!-- Win98 window -->
+  <rect x="24" y="18" width="592" height="324" fill="#c0c0c0"/>
+  <path d="M24 342 V18 H616" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M26 340 V20 H614" fill="none" stroke="#dfdfdf" stroke-width="2"/>
+  <path d="M616 18 V342 H24" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M614 20 V340 H26" fill="none" stroke="#808080" stroke-width="2"/>
+
+  <!-- Title bar -->
+  <rect x="30" y="24" width="580" height="32" fill="url(#titlebar)"/>
+  <rect x="37" y="30" width="20" height="20" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"/>
+  <text x="47" y="45" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#000080">Σ</text>
+  <text x="66" y="46" font-family="Tahoma, Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff">LaTeX Scratchpad - latex.exe</text>
+
+  <!-- Window controls -->
+  <g transform="translate(532,29)">
+    <rect x="0" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M1 21 V1 H21" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="5" y="15" width="11" height="3" fill="#0a0a0a"/>
+    <rect x="25" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M26 21 V1 H46" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <rect x="30" y="5" width="12" height="11" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+    <rect x="50" y="0" width="22" height="22" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+    <path d="M51 21 V1 H71" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+    <path d="M56 6 L66 16 M66 6 L56 16" stroke="#0a0a0a" stroke-width="2.2"/>
+  </g>
+
+  <!-- Left Pane: Dark LaTeX Source -->
+  <rect x="36" y="66" width="266" height="262" fill="#182232"/>
+  <path d="M36 328 V66 H302" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+  <path d="M302 66 V328 H36" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <g font-family="ui-monospace, Consolas, monospace" font-size="18" font-weight="bold">
+    <text x="52" y="114" fill="#60a5fa">\sum</text>
+    <text x="104" y="114" fill="#fbbf24">_{n=1}^{\infty}</text>
+
+    <text x="52" y="164" fill="#60a5fa">\frac</text>
+    <text x="114" y="164" fill="#f8fafc">{1}{</text>
+    <text x="164" y="164" fill="#34d399">n^2</text>
+    <text x="200" y="164" fill="#f8fafc">}</text>
+
+    <text x="52" y="214" fill="#f8fafc">=</text>
+    <text x="74" y="214" fill="#60a5fa">\frac</text>
+    <text x="136" y="214" fill="#fbbf24">{\pi^2}</text>
+    <text x="218" y="214" fill="#f8fafc">{6}</text>
+  </g>
+
+  <!-- Export .tex badge -->
+  <rect x="52" y="268" width="136" height="38" fill="#c0c0c0" stroke="#0a0a0a" stroke-width="1.5"/>
+  <path d="M53 305 V269 H187" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="120" y="293" font-family="Tahoma, Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" fill="#0a0a0a">Export .tex</text>
+
+  <!-- Right Pane: Crisp Rendered Typeset Math -->
+  <rect x="314" y="66" width="290" height="262" fill="#ffffff"/>
+  <path d="M314 328 V66 H604" fill="none" stroke="#808080" stroke-width="2"/>
+  <path d="M604 66 V328 H314" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Big Sigma -->
+  <text x="366" y="142" font-family="Georgia, 'Times New Roman', serif" font-size="20" font-style="italic" text-anchor="middle" fill="#374151">∞</text>
+  <text x="366" y="216" font-family="Georgia, 'Times New Roman', serif" font-size="74" text-anchor="middle" fill="#0a0a0a">Σ</text>
+  <text x="366" y="244" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-style="italic" text-anchor="middle" fill="#374151">n = 1</text>
+
+  <!-- Fraction 1 / n^2 -->
+  <text x="434" y="176" font-family="Georgia, 'Times New Roman', serif" font-size="28" text-anchor="middle" fill="#0a0a0a">1</text>
+  <line x1="406" y1="190" x2="462" y2="190" stroke="#0a0a0a" stroke-width="3"/>
+  <text x="434" y="222" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-style="italic" text-anchor="middle" fill="#0a0a0a">n²</text>
+
+  <!-- Equals -->
+  <text x="488" y="200" font-family="Georgia, 'Times New Roman', serif" font-size="32" text-anchor="middle" fill="#0b6fa4">=</text>
+
+  <!-- Fraction pi^2 / 6 -->
+  <text x="544" y="176" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-style="italic" text-anchor="middle" fill="#0b6fa4">π²</text>
+  <line x1="516" y1="190" x2="572" y2="190" stroke="#0b6fa4" stroke-width="3"/>
+  <text x="544" y="222" font-family="Georgia, 'Times New Roman', serif" font-size="28" text-anchor="middle" fill="#0b6fa4">6</text>
+</svg>

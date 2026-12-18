@@ -43,6 +43,136 @@ const SHARING_TABS = [
 
 const STROKE_SWATCHES = ["#0b6fa4", "#000000", "#c41e3a", "#1f7a3f", "#8a4fff", "#d97706"];
 
+const WEEKDAY_LABELS = [
+  { short: "Sun", full: "Sunday" },
+  { short: "Mon", full: "Monday" },
+  { short: "Tue", full: "Tuesday" },
+  { short: "Wed", full: "Wednesday" },
+  { short: "Thu", full: "Thursday" },
+  { short: "Fri", full: "Friday" },
+  { short: "Sat", full: "Saturday" },
+];
+
+const RSVP_OPTIONS = [
+  { value: "going", label: "Going" },
+  { value: "maybe", label: "Maybe" },
+  { value: "declined", label: "Declined" },
+];
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function formatDayKey(year, monthIndex, day) {
+  return `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+}
+
+function parseDayKey(dayKey) {
+  if (typeof dayKey !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const monthIndex = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const check = new Date(year, monthIndex, day);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== monthIndex ||
+    check.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, monthIndex, day };
+}
+
+function getTodayDayKey() {
+  const now = new Date();
+  return formatDayKey(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function normalizeEventDateValue(rawDate) {
+  if (typeof rawDate !== "string") return "";
+  const trimmed = rawDate.trim();
+  if (!trimmed) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsed = parseDayKey(trimmed);
+    return parsed ? formatDayKey(parsed.year, parsed.monthIndex, parsed.day) : "";
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : "";
+}
+
+export function toLocalDayKey(dateStr) {
+  if (typeof dateStr !== "string" || !dateStr.trim()) return "";
+  const trimmed = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsed = parseDayKey(trimmed);
+    return parsed ? formatDayKey(parsed.year, parsed.monthIndex, parsed.day) : "";
+  }
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms);
+  return formatDayKey(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function shiftDayKey(dayKey, deltaDays) {
+  const parsed = parseDayKey(dayKey);
+  if (!parsed) return getTodayDayKey();
+  const d = new Date(parsed.year, parsed.monthIndex, parsed.day + deltaDays);
+  return formatDayKey(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function shiftMonth(year, monthIndex, deltaMonths) {
+  const d = new Date(year, monthIndex + deltaMonths, 1);
+  return { year: d.getFullYear(), monthIndex: d.getMonth() };
+}
+
+function formatMonthTitle(year, monthIndex) {
+  const d = new Date(year, monthIndex, 1);
+  try {
+    return d.toLocaleString(undefined, { month: "long", year: "numeric" });
+  } catch {
+    return `${year}-${pad2(monthIndex + 1)}`;
+  }
+}
+
+function formatDayHeading(dayKey) {
+  const parsed = parseDayKey(dayKey);
+  if (!parsed) return dayKey || "";
+  const d = new Date(parsed.year, parsed.monthIndex, parsed.day);
+  try {
+    return d.toLocaleDateString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    return dayKey;
+  }
+}
+
+function buildMonthGridDays(year, monthIndex) {
+  const first = new Date(year, monthIndex, 1);
+  const startWeekday = first.getDay();
+  const days = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(year, monthIndex, 1 - startWeekday + i);
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    const day = d.getDate();
+    days.push({
+      dayKey: formatDayKey(y, m, day),
+      year: y,
+      monthIndex: m,
+      day,
+      weekday: d.getDay(),
+      inMonth: y === year && m === monthIndex,
+    });
+  }
+  return days;
+}
+
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, val] of Object.entries(props)) {
@@ -116,7 +246,20 @@ export function formatTimestamp(ms) {
 
 export function formatEventDate(dateStr) {
   if (typeof dateStr !== "string" || !dateStr.trim()) return "";
-  const ms = Date.parse(dateStr);
+  const trimmed = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsed = parseDayKey(trimmed);
+    if (!parsed) return dateStr;
+    const d = new Date(parsed.year, parsed.monthIndex, parsed.day);
+    try {
+      return d.toLocaleDateString(undefined, {
+        dateStyle: "medium",
+      });
+    } catch {
+      return formatDayKey(parsed.year, parsed.monthIndex, parsed.day);
+    }
+  }
+  const ms = Date.parse(trimmed);
   if (!Number.isFinite(ms)) return dateStr;
   try {
     return new Date(ms).toLocaleString(undefined, {
@@ -234,6 +377,8 @@ export async function reencodePhotoViaCanvas(file) {
 }
 
 function createInitialDrafts() {
+  const now = new Date();
+  const todayKey = formatDayKey(now.getFullYear(), now.getMonth(), now.getDate());
   return {
     activeFriend: "",
     sharingTab: "forum",
@@ -243,6 +388,13 @@ function createInitialDrafts() {
     replies: new Map(),
     guestbook: { text: "", mutationId: null, payloadKey: "", error: "" },
     event: { title: "", date: "", text: "", mutationId: null, payloadKey: "", error: "" },
+    calendar: {
+      viewYear: now.getFullYear(),
+      viewMonth: now.getMonth(),
+      selectedDate: todayKey,
+      focusedDate: todayKey,
+      agendaMode: "all",
+    },
     photo: {
       album: "",
       title: "",
@@ -302,6 +454,7 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
   let drafts = createInitialDrafts();
   const inFlightKeys = new Set();
   const pendingRemovals = new Set();
+  const pendingRsvps = new Set();
   let listenerController = new AbortController();
 
   function safeNotify(msg) {
@@ -325,6 +478,7 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
     drafts = createInitialDrafts();
     inFlightKeys.clear();
     pendingRemovals.clear();
+    pendingRsvps.clear();
   }
 
   function ensureMutationId(draftObj, payload) {
@@ -393,6 +547,27 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
     }
   }
 
+  async function submitRsvp(item, response) {
+    if (destroyed || !item?.id || pendingRsvps.has(item.id)) return;
+    if (!RSVP_OPTIONS.some((opt) => opt.value === response)) return;
+    pendingRsvps.add(item.id);
+    renderCurrent();
+
+    try {
+      await client.request("social", { op: "rsvp", id: item.id, response });
+      if (destroyed) return;
+      pendingRsvps.delete(item.id);
+      safeNotify(`RSVP updated: ${response}.`);
+      await safeRefresh();
+    } catch (err) {
+      pendingRsvps.delete(item.id);
+      if (destroyed) return;
+      const msg = err?.message || "Could not update RSVP.";
+      safeNotify(msg);
+      renderCurrent();
+    }
+  }
+
   function captureFocusState() {
     const active = document.activeElement;
     if (!active) return null;
@@ -412,7 +587,9 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
   function restoreFocusState(focusInfo) {
     if (!focusInfo) return;
     const root = focusInfo.mount === "messages" ? messages : sharing;
-    const target = root.querySelector(`[data-draft-key="${CSS?.escape ? CSS.escape(focusInfo.key) : focusInfo.key}"]`);
+    const escapedKey =
+      typeof globalThis.CSS?.escape === "function" ? globalThis.CSS.escape(focusInfo.key) : focusInfo.key;
+    const target = root.querySelector(`[data-draft-key="${escapedKey}"]`);
     if (!target || typeof target.focus !== "function") return;
     target.focus({ preventScroll: true });
     if (
@@ -1106,6 +1283,37 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
   function renderEventsSection(me, friends, items) {
     const section = el("div", { className: "os-section" });
     const busy = inFlightKeys.has("event");
+    const cal = drafts.calendar;
+    const todayKey = getTodayDayKey();
+
+    function focusCalendarDay(dayKey) {
+      const btn = sharing.querySelector(`[data-draft-key="cal-day-${dayKey}"]`);
+      if (btn && typeof btn.focus === "function") {
+        btn.focus({ preventScroll: true });
+      }
+    }
+
+    function selectCalendarDay(dayKey) {
+      const parsed = parseDayKey(dayKey);
+      if (!parsed) return;
+      cal.selectedDate = dayKey;
+      cal.focusedDate = dayKey;
+      cal.viewYear = parsed.year;
+      cal.viewMonth = parsed.monthIndex;
+      cal.agendaMode = "day";
+      renderSharingMount(lastState);
+      focusCalendarDay(dayKey);
+    }
+
+    function moveCalendarFocus(nextDayKey) {
+      const parsed = parseDayKey(nextDayKey);
+      if (!parsed) return;
+      cal.focusedDate = nextDayKey;
+      cal.viewYear = parsed.year;
+      cal.viewMonth = parsed.monthIndex;
+      renderSharingMount(lastState);
+      focusCalendarDay(nextDayKey);
+    }
 
     const titleInput = el("input", {
       id: "os-event-title",
@@ -1160,6 +1368,23 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
       { signal: listenerController.signal },
     );
 
+    const useDateBtn = el("button", {
+      id: "os-event-use-selected-date",
+      type: "button",
+      className: "os-btn",
+      textContent: `Use ${cal.selectedDate}`,
+      dataset: { draftKey: "event-use-date" },
+    });
+    useDateBtn.addEventListener(
+      "click",
+      () => {
+        drafts.event.date = `${cal.selectedDate}T12:00`;
+        drafts.event.error = "";
+        renderSharingMount(lastState);
+      },
+      { signal: listenerController.signal },
+    );
+
     const form = el(
       "form",
       { className: "os-panel os-composer" },
@@ -1176,7 +1401,9 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
       el(
         "div",
         { className: "os-composer-actions" },
+        useDateBtn,
         el("button", {
+          id: "os-event-submit",
           type: "submit",
           className: "os-btn os-btn-primary",
           textContent: busy ? "Sending..." : drafts.event.error ? "Retry Invite" : "Send Event Invite",
@@ -1202,13 +1429,13 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
           return;
         }
         const rawDate = drafts.event.date.trim();
-        if (!rawDate || !Number.isFinite(Date.parse(rawDate))) {
+        const isoDate = normalizeEventDateValue(rawDate);
+        if (!isoDate) {
           drafts.event.error = "Enter a valid event date and time.";
           safeNotify(drafts.event.error);
           renderSharingMount(lastState);
           return;
         }
-        const isoDate = new Date(Date.parse(rawDate)).toISOString();
         const payload = {
           op: "create",
           kind: "event",
@@ -1236,23 +1463,354 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
       .filter((it) => it.kind === "event")
       .sort((a, b) => (Date.parse(a.date || "") || 0) - (Date.parse(b.date || "") || 0));
 
-    const listEl = el("div", { className: "os-feed" });
-    if (events.length === 0) {
-      listEl.append(el("p", { className: "os-muted os-panel", textContent: "No calendar invites yet." }));
+    const eventsByDay = new Map();
+    for (const evItem of events) {
+      const dk = toLocalDayKey(evItem.date);
+      if (!dk) continue;
+      const arr = eventsByDay.get(dk) || [];
+      arr.push(evItem);
+      eventsByDay.set(dk, arr);
+    }
+
+    const monthTitle = formatMonthTitle(cal.viewYear, cal.viewMonth);
+    const prevBtn = el("button", {
+      id: "os-cal-prev",
+      type: "button",
+      className: "os-btn os-cal-nav",
+      ariaLabel: "Previous month",
+      textContent: "◀ Prev",
+      dataset: { draftKey: "cal-prev" },
+    });
+    prevBtn.addEventListener(
+      "click",
+      () => {
+        const next = shiftMonth(cal.viewYear, cal.viewMonth, -1);
+        cal.viewYear = next.year;
+        cal.viewMonth = next.monthIndex;
+        cal.focusedDate = formatDayKey(next.year, next.monthIndex, 1);
+        renderSharingMount(lastState);
+      },
+      { signal: listenerController.signal },
+    );
+
+    const todayBtn = el("button", {
+      id: "os-cal-today",
+      type: "button",
+      className: "os-btn os-cal-today",
+      textContent: "Today",
+      dataset: { draftKey: "cal-today" },
+    });
+    todayBtn.addEventListener(
+      "click",
+      () => {
+        const nowKey = getTodayDayKey();
+        const parsed = parseDayKey(nowKey);
+        cal.viewYear = parsed.year;
+        cal.viewMonth = parsed.monthIndex;
+        cal.selectedDate = nowKey;
+        cal.focusedDate = nowKey;
+        cal.agendaMode = "day";
+        renderSharingMount(lastState);
+      },
+      { signal: listenerController.signal },
+    );
+
+    const nextBtn = el("button", {
+      id: "os-cal-next",
+      type: "button",
+      className: "os-btn os-cal-nav",
+      ariaLabel: "Next month",
+      textContent: "Next ▶",
+      dataset: { draftKey: "cal-next" },
+    });
+    nextBtn.addEventListener(
+      "click",
+      () => {
+        const next = shiftMonth(cal.viewYear, cal.viewMonth, 1);
+        cal.viewYear = next.year;
+        cal.viewMonth = next.monthIndex;
+        cal.focusedDate = formatDayKey(next.year, next.monthIndex, 1);
+        renderSharingMount(lastState);
+      },
+      { signal: listenerController.signal },
+    );
+
+    const monthLabelEl = el("h4", {
+      id: "os-cal-month-label",
+      className: "os-subheading os-cal-title",
+      ariaLive: "polite",
+      textContent: monthTitle,
+    });
+
+    const toolbar = el(
+      "div",
+      { className: "os-cal-toolbar" },
+      el("div", { className: "os-cal-nav-group" }, prevBtn, todayBtn, nextBtn),
+      monthLabelEl,
+    );
+
+    const gridDays = buildMonthGridDays(cal.viewYear, cal.viewMonth);
+    const hasFocusedInGrid = gridDays.some((d) => d.dayKey === cal.focusedDate);
+    const activeTabStopKey = hasFocusedInGrid
+      ? cal.focusedDate
+      : formatDayKey(cal.viewYear, cal.viewMonth, 1);
+
+    const weekdayRow = el("div", { className: "os-cal-weekdays", role: "row" });
+    for (const wd of WEEKDAY_LABELS) {
+      weekdayRow.append(
+        el("div", {
+          className: "os-cal-weekday",
+          role: "columnheader",
+          ariaLabel: wd.full,
+          textContent: wd.short,
+        }),
+      );
+    }
+
+    const gridEl = el(
+      "div",
+      {
+        className: "os-cal-grid",
+        role: "grid",
+        ariaLabelledby: "os-cal-month-label",
+      },
+      weekdayRow,
+    );
+
+    for (let week = 0; week < 6; week++) {
+      const weekRow = el("div", { className: "os-cal-week", role: "row" });
+      for (let col = 0; col < 7; col++) {
+        const cell = gridDays[week * 7 + col];
+        const dayEvents = eventsByDay.get(cell.dayKey) || [];
+        const isToday = cell.dayKey === todayKey;
+        const isSelected = cell.dayKey === cal.selectedDate;
+        const isTabStop = cell.dayKey === activeTabStopKey;
+
+        const dayClasses = ["os-cal-day"];
+        if (!cell.inMonth) dayClasses.push("is-outside-month");
+        if (isToday) dayClasses.push("is-today");
+        if (isSelected) dayClasses.push("is-selected");
+        if (dayEvents.length > 0) dayClasses.push("has-events");
+
+        const countText =
+          dayEvents.length === 0
+            ? "no events"
+            : dayEvents.length === 1
+              ? "1 event"
+              : `${dayEvents.length} events`;
+
+        const dayBtn = el(
+          "button",
+          {
+            type: "button",
+            className: dayClasses.join(" "),
+            tabIndex: isTabStop ? 0 : -1,
+            ariaPressed: isSelected ? "true" : "false",
+            ariaCurrent: isToday ? "date" : undefined,
+            ariaLabel: `${formatDayHeading(cell.dayKey)}, ${countText}`,
+            dataset: {
+              date: cell.dayKey,
+              draftKey: `cal-day-${cell.dayKey}`,
+            },
+          },
+          el("span", { className: "os-cal-day-num", textContent: String(cell.day) }),
+          dayEvents.length > 0
+            ? el("span", {
+                className: "os-cal-day-count",
+                ariaHidden: "true",
+                textContent: String(dayEvents.length),
+              })
+            : null,
+        );
+
+        dayBtn.addEventListener(
+          "click",
+          () => {
+            selectCalendarDay(cell.dayKey);
+          },
+          { signal: listenerController.signal },
+        );
+
+        dayBtn.addEventListener(
+          "keydown",
+          (ev) => {
+            let nextKey = "";
+            switch (ev.key) {
+              case "ArrowLeft":
+                nextKey = shiftDayKey(cell.dayKey, -1);
+                break;
+              case "ArrowRight":
+                nextKey = shiftDayKey(cell.dayKey, 1);
+                break;
+              case "ArrowUp":
+                nextKey = shiftDayKey(cell.dayKey, -7);
+                break;
+              case "ArrowDown":
+                nextKey = shiftDayKey(cell.dayKey, 7);
+                break;
+              case "Home":
+                nextKey = shiftDayKey(cell.dayKey, -cell.weekday);
+                break;
+              case "End":
+                nextKey = shiftDayKey(cell.dayKey, 6 - cell.weekday);
+                break;
+              case "PageUp": {
+                const prevM = shiftMonth(cell.year, cell.monthIndex, -1);
+                nextKey = formatDayKey(prevM.year, prevM.monthIndex, 1);
+                break;
+              }
+              case "PageDown": {
+                const nextM = shiftMonth(cell.year, cell.monthIndex, 1);
+                nextKey = formatDayKey(nextM.year, nextM.monthIndex, 1);
+                break;
+              }
+              case "Enter":
+              case " ":
+                ev.preventDefault();
+                selectCalendarDay(cell.dayKey);
+                return;
+              default:
+                return;
+            }
+            if (nextKey) {
+              ev.preventDefault();
+              moveCalendarFocus(nextKey);
+            }
+          },
+          { signal: listenerController.signal },
+        );
+
+        weekRow.append(el("div", { className: "os-cal-cell", role: "gridcell" }, dayBtn));
+      }
+      gridEl.append(weekRow);
+    }
+
+    const calendarPanel = el(
+      "section",
+      { className: "os-panel os-cal", ariaLabel: "Shared Monthly Calendar" },
+      toolbar,
+      gridEl,
+    );
+
+    const viewMonthPrefix = `${cal.viewYear}-${pad2(cal.viewMonth + 1)}-`;
+    const filteredEvents = events.filter((evItem) => {
+      if (cal.agendaMode === "day") {
+        return toLocalDayKey(evItem.date) === cal.selectedDate;
+      }
+      if (cal.agendaMode === "month") {
+        return toLocalDayKey(evItem.date).startsWith(viewMonthPrefix);
+      }
+      return true;
+    });
+
+    const agendaTitleText =
+      cal.agendaMode === "day"
+        ? `Agenda · ${formatDayHeading(cal.selectedDate)}`
+        : cal.agendaMode === "month"
+          ? `Agenda · ${monthTitle}`
+          : "Agenda · All Shared Events";
+
+    const agendaFilters = el("div", {
+      className: "os-cal-agenda-filters",
+      role: "group",
+      ariaLabel: "Agenda view filter",
+    });
+
+    for (const mode of [
+      { id: "day", label: "Day" },
+      { id: "month", label: "Month" },
+      { id: "all", label: "All" },
+    ]) {
+      const active = cal.agendaMode === mode.id;
+      const modeBtn = el("button", {
+        id: `os-cal-mode-${mode.id}`,
+        type: "button",
+        className: `os-btn os-cal-mode-btn${active ? " is-active" : ""}`,
+        ariaPressed: active ? "true" : "false",
+        textContent: mode.label,
+        dataset: { draftKey: `cal-mode-${mode.id}` },
+      });
+      modeBtn.addEventListener(
+        "click",
+        () => {
+          cal.agendaMode = mode.id;
+          renderSharingMount(lastState);
+        },
+        { signal: listenerController.signal },
+      );
+      agendaFilters.append(modeBtn);
+    }
+
+    const listEl = el("div", { className: "os-feed os-cal-agenda-list" });
+    if (filteredEvents.length === 0) {
+      const emptyMsg =
+        cal.agendaMode === "day"
+          ? "No events on this day."
+          : cal.agendaMode === "month"
+            ? "No events this month."
+            : "No calendar invites yet.";
+      listEl.append(el("p", { className: "os-muted os-empty-inline", textContent: emptyMsg }));
     } else {
-      for (const item of events) {
+      for (const item of filteredEvents) {
+        const currentRsvp = typeof item.rsvp === "string" ? item.rsvp.trim().toLowerCase() : "";
+        const canRsvp = item.to === me || (item.from && item.from !== me);
+        const rsvpBusy = pendingRsvps.has(item.id);
+
         const card = el(
           "article",
-          { className: "os-card os-panel" },
+          { className: "os-card os-panel os-event-card", dataset: { eventId: item.id } },
           el(
             "div",
             { className: "os-card-head" },
-            el("strong", { textContent: item.title || "Event" }),
+            el("strong", { className: "os-event-title", textContent: item.title || "Event" }),
             el("span", { className: "os-badge", textContent: formatEventDate(item.date) }),
           ),
-          el("div", { className: "os-meta", textContent: `${item.from} → ${item.to}` }),
+          el(
+            "div",
+            { className: "os-event-meta-row" },
+            el("span", { className: "os-meta", textContent: `${item.from} → ${item.to}` }),
+            currentRsvp
+              ? el("span", {
+                  className: `os-badge os-rsvp-status is-${currentRsvp}`,
+                  textContent: `RSVP: ${currentRsvp}`,
+                })
+              : null,
+          ),
           item.text ? el("p", { className: "os-card-body", textContent: item.text }) : null,
         );
+
+        if (canRsvp) {
+          const rsvpGroup = el("div", {
+            className: "os-rsvp-group",
+            role: "group",
+            ariaLabel: `RSVP for ${item.title || "event"}`,
+          });
+          for (const opt of RSVP_OPTIONS) {
+            const active = currentRsvp === opt.value;
+            const rsvpBtn = el("button", {
+              type: "button",
+              className: `os-btn os-rsvp-btn${active ? " is-active" : ""}`,
+              ariaPressed: active ? "true" : "false",
+              disabled: rsvpBusy,
+              textContent: opt.label,
+              dataset: {
+                rsvp: opt.value,
+                eventId: item.id,
+                draftKey: `rsvp-${item.id}-${opt.value}`,
+              },
+            });
+            rsvpBtn.addEventListener(
+              "click",
+              () => {
+                submitRsvp(item, opt.value);
+              },
+              { signal: listenerController.signal },
+            );
+            rsvpGroup.append(rsvpBtn);
+          }
+          card.append(rsvpGroup);
+        }
+
         if (item.from === me) {
           card.append(el("div", { className: "os-item-actions" }, buildRemoveButton(item, "Revoke Invite")));
         }
@@ -1260,7 +1818,19 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
       }
     }
 
-    section.append(form, listEl);
+    const agendaPanel = el(
+      "section",
+      { className: "os-panel os-cal-agenda", ariaLabel: "Event Agenda" },
+      el(
+        "div",
+        { className: "os-cal-agenda-head" },
+        el("h4", { className: "os-subheading os-cal-agenda-title", textContent: agendaTitleText }),
+        agendaFilters,
+      ),
+      listEl,
+    );
+
+    section.append(form, calendarPanel, agendaPanel);
     return section;
   }
 
@@ -1838,9 +2408,7 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
     }
     if (choice.kind === "events") {
       const title = (choice.title || "Event").trim().slice(0, LIMITS.eventTitle);
-      const date = choice.date && Number.isFinite(Date.parse(choice.date))
-        ? new Date(Date.parse(choice.date)).toISOString()
-        : new Date().toISOString();
+      const date = normalizeEventDateValue(choice.date) || new Date().toISOString();
       const payload = {
         op: "create",
         kind: "event",

@@ -157,6 +157,10 @@
 .online-tab {
   position: relative;
   top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
   padding: 6px 14px;
   font-weight: 700;
   background: var(--glass);
@@ -174,8 +178,14 @@
 }
 
 .online-tab:focus-visible {
-  outline: 2px dotted var(--accent-strong);
-  outline-offset: -4px;
+  outline: 2px solid #062538;
+  outline-offset: -3px;
+}
+
+.online-tab[aria-selected="true"]:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px #062538;
 }
 
 .online-tabpanel {
@@ -378,13 +388,53 @@
 
   .online-tab {
     flex: 1 1 auto;
+    min-height: 40px;
     text-align: center;
-    padding: 6px 8px;
+    padding: 6px 10px;
+  }
+
+  .online-toolbar button,
+  .online-form button,
+  .online-inline-form button,
+  .online-item-actions button,
+  .online-toolbar input,
+  .online-form input,
+  .online-inline-form input,
+  .online-form select {
+    min-height: 38px;
+  }
+
+  .online-toolbar-actions button,
+  .online-item-actions button {
+    flex: 1 1 auto;
   }
 
   #panel-experiments,
   #online-experiments-root {
     width: 100%;
     min-width: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .online-tabs {
+    gap: 3px;
+    padding: 0 2px;
+  }
+
+  .online-tabpanel {
+    padding: 8px;
+  }
+}
+
+@media (pointer: coarse) {
+  .online-tab {
+    min-height: 40px;
+  }
+
+  .online-window button,
+  .online-window input,
+  .online-window select {
+    min-height: 38px;
   }
 }

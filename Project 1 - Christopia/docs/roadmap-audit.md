@@ -23,7 +23,9 @@ Run `npm test` from this project and from the sibling `christopia-server` direct
 | G | [Collaboration](release-g.md), experiments.browser.mjs, experiments-ui.browser.mjs, experiments-phone.browser.mjs | Two-way edits, roles, pending drafts, history, conflict resolution, revoke and report download |
 | H | [Universe](release-h.md), universe.browser.mjs, universe-3d.browser.mjs | Shared catalog, orbital controls, secrets, opt-in achievements, low graphics fallback and frame preservation |
 
-## Limits and follow-up
+## Limits at the Phase I checkpoint
+
+See the [K and L follow-up](release-kl.md) for subsequent Firefox, calendar, live model and offline walkthrough results.
 
 - Firefox exited before running the desktop journey with “Could not find profile folder.” Retrying with temporary directories under both the home folder and /private/tmp produced the same error. A11 stays open. Touch checks use browser emulation.
 - The AI route has a deterministic test transport. Live local inference and platform-specific voice support still require a configured machine. Keep E's first item open until verified. The collaboration walkthrough checks downloaded LaTeX source, without compiling it.
