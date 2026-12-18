@@ -306,6 +306,10 @@
 }
 
 /* ---------- Nonmodal glass-blue Win98 service windows (#desktop) ---------- */
+main:has(> #desktop.service-windows-host) {
+  z-index: 2;
+}
+
 #desktop.service-windows-host {
   position: fixed;
   top: var(--header-h, 48px);

@@ -112,6 +112,15 @@ export function createMediaShell({
       motionToggleEl.setAttribute("aria-pressed", val);
       motionToggleEl.textContent = reduced ? "Motion: Reduced" : "Motion: Standard";
     }
+    for (const state of tabStates.values()) {
+      if (typeof state.instance?.setReducedMotion === "function") {
+        try {
+          state.instance.setReducedMotion(reduced);
+        } catch {
+          // Keep shell lifecycle resilient if a tab's setReducedMotion() throws.
+        }
+      }
+    }
   }
 
   function setStatusState(stateText) {
@@ -237,6 +246,8 @@ export function createMediaShell({
           if (destroyed || activeTab !== tabId) return;
           notify(msg, opts);
         },
+        reducedMotion: isReducedMotion(),
+        getReducedMotion: isReducedMotion,
       });
 
       const resolvedInstance = instance && typeof instance === "object" ? instance : {};
@@ -252,6 +263,13 @@ export function createMediaShell({
       }
 
       state.instance = resolvedInstance;
+      if (typeof resolvedInstance.setReducedMotion === "function") {
+        try {
+          resolvedInstance.setReducedMotion(isReducedMotion());
+        } catch {
+          // Keep shell lifecycle resilient if a tab's setReducedMotion() throws.
+        }
+      }
 
       if (activeTab !== tabId || suspendReasons.size > 0) {
         // User switched tabs or minimized/pagehid while mount() was resolving.
