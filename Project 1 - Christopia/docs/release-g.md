@@ -31,3 +31,7 @@ The active client polls every two seconds. Presence can linger for up to five mi
 Run `npm test` in both project directories. With Playwright and Chromium installed, run `node tests/experiments.browser.mjs` from the site directory for the synthetic account, permission and reconnect checks. The AI integration test uses a controlled model response through the real HTTP handler. It checks the data boundary and report generation without evaluating live model quality.
 
 For rollback, stop the server and preserve its private data directory outside the repository. Revert the Release G changes together in the site and server. Restore the prior service worker with the site and close old tabs before reopening. Retain the original online data for recovery. The older interface cannot access shared experiments.
+
+## December 18 verification
+
+All 330 website tests and 29 server tests passed. Chromium completed the two-account walkthrough in `node tests/experiments-ui.browser.mjs`. The downloaded LaTeX contained the final matrix and the test model's explanation. The phone check in `node tests/experiments-phone.browser.mjs` passed in Chromium and WebKit at 390 × 844 with touch emulation. It covered keyboard and touch navigation, stacked controls, minimize and restore, and clearing private content on logout. Both engines also downloaded a sample matrix report. Physical phones, live inference and LaTeX compilation were outside this run.

@@ -192,12 +192,20 @@ async function main() {
     attachErrorListeners(page, errors);
 
     try {
-      await page.goto(`${staticServer.origin}/home.html`, { waitUntil: "domcontentloaded" });
-      await assertNoOuterHorizontalOverflow(page, "home.html (before launch)");
+      await page.goto(`${staticServer.origin}/home.html`, { waitUntil: "load" });
+      await page.waitForFunction(() => {
+        const hrefs = Array.from(document.styleSheets, (sheet) => sheet.href || "");
+        return hrefs.some((href) => href.includes("css/style.css")) &&
+          hrefs.some((href) => href.includes("css/services.css"));
+      });
 
       const onlineUnit = page.locator('[data-service-id="online"]');
       await onlineUnit.waitFor({ state: "visible" });
-      await onlineUnit.getByRole("button", { name: "Open Online" }).tap();
+      const openOnlineBtn = onlineUnit.getByRole("button", { name: "Open Online" });
+      await openOnlineBtn.waitFor({ state: "visible" });
+
+      await assertNoOuterHorizontalOverflow(page, "home.html (before launch)");
+      await openOnlineBtn.tap();
 
       const win = page.locator('#desktop .app-window[data-service-id="online"]');
       await win.waitFor({ state: "visible" });

@@ -111,10 +111,12 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   let destroyed = false;
   let suspended = false;
   let sessionGen = 0;
+  let docGen = 0;
   let listGen = 0;
   let driveListGen = 0;
   let historyGen = 0;
   let openGen = 0;
+  let editGen = 0;
 
   let currentUsername = "";
   let friends = [];
@@ -125,6 +127,8 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   let mode = "draft"; // "draft" | "shared"
   let isDirty = false;
   let hadPending = false;
+  let pendingSaveMeta = null;
+  let activeSaveDepth = 0;
   let editBaseRevision = null;
   let lastEditorRevision = null;
   let lastEditorId = null;
@@ -371,6 +375,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     root: editorHost,
     onDirty() {
       if (destroyed) return;
+      editGen += 1;
       isDirty = true;
       renderStatusAndControls();
     },
@@ -401,9 +406,12 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     const snap = syncState?.snapshot || null;
 
     if (syncState.status === "revoked") {
+      docGen += 1;
+      historyGen += 1;
       mode = "draft";
       isDirty = false;
       hadPending = false;
+      pendingSaveMeta = null;
       editBaseRevision = null;
       lastEditorRevision = null;
       lastEditorId = null;
@@ -436,19 +444,47 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
         reportUi.setSnapshot(snap);
       }
 
-      // Flush completion from offline pending save.
-      const pendingFlushed = hadPending && syncState.pending === null && syncState.status === "live";
-      if (pendingFlushed) {
-        isDirty = false;
-        editBaseRevision = snap.revision;
+      // Distinguish a successful pending flush from a validation/non-retryable rejection.
+      const pendingCleared = hadPending && syncState.pending === null && syncState.status === "live";
+      const pendingRejected = pendingCleared && Boolean(syncState.error);
+      const pendingFlushed = pendingCleared && !syncState.error;
+
+      if (pendingRejected) {
+        pendingSaveMeta = null;
+        if (activeSaveDepth === 0) {
+          safeNotify(syncState.error);
+        }
+      } else if (pendingFlushed) {
+        const matchesPendingSave = Boolean(
+          pendingSaveMeta &&
+            pendingSaveMeta.docGen === docGen &&
+            pendingSaveMeta.experimentId === snap.id,
+        );
+        const hasNewerEdits = !matchesPendingSave || editGen !== pendingSaveMeta.editGen;
+        pendingSaveMeta = null;
+
+        if (matchesPendingSave) {
+          editBaseRevision = snap.revision;
+        }
         lastEditorId = snap.id;
         lastEditorRevision = snap.revision;
-        editor.setRecord(snap.record);
-        safeNotify(`Synced revision ${snap.revision}.`);
+
+        if (!hasNewerEdits) {
+          isDirty = false;
+          editor.setRecord(snap.record);
+        }
+        if (activeSaveDepth === 0) {
+          safeNotify(
+            hasNewerEdits
+              ? `Synced revision ${snap.revision}. Unsaved newer edits preserved.`
+              : `Synced revision ${snap.revision}.`,
+          );
+        }
       } else if (
         !isDirty &&
         syncState.pending === null &&
         syncState.status !== "conflict" &&
+        !syncState.error &&
         (lastEditorId !== snap.id || lastEditorRevision !== snap.revision)
       ) {
         // Preserve dirty edits during polls; only update editor when clean.
@@ -640,6 +676,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
           "click",
           () => {
             editor.setRecord(entry.record);
+            editGen += 1;
             isDirty = true;
             renderStatusAndControls();
             safeNotify(`Loaded revision ${entry.revision} into editor. Save Shared to commit.`);
@@ -686,6 +723,9 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
 
   function startNewDraft(recordFactory, defaultTitle = "") {
     if (destroyed) return;
+    docGen += 1;
+    openGen += 1;
+    historyGen += 1;
     if (sync) {
       sync.destroy();
       sync = null;
@@ -693,6 +733,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     mode = "draft";
     isDirty = false;
     hadPending = false;
+    pendingSaveMeta = null;
     editBaseRevision = null;
     lastEditorRevision = null;
     lastEditorId = null;
@@ -711,13 +752,14 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   async function handleLoadDrive(item) {
     if (destroyed || !item?.id) return;
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
     try {
       const record = await readDriveExperiment(item.id);
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       startNewDraft(() => record, item.name || "");
       safeNotify(`Loaded "${item.name}" from Drive as local draft.`);
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       safeNotify(err?.message || "Failed to load Drive experiment.");
     }
   }
@@ -751,6 +793,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       return;
     }
     const mySessionGen = sessionGen;
+    let myDocGen = docGen;
     try {
       const record = validateSharedRecord(editor.getRecord());
       const activeSync = ensureSync();
@@ -758,10 +801,18 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
         safeNotify("Finish or resolve pending changes before publishing a new experiment.");
         return;
       }
+      myDocGen = ++docGen;
+      openGen += 1;
+      historyGen += 1;
+      pendingSaveMeta = null;
+      hadPending = false;
+      const myEditGen = editGen;
       const created = await activeSync.create(title, record);
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       mode = "shared";
-      isDirty = false;
+      if (editGen === myEditGen) {
+        isDirty = false;
+      }
       editBaseRevision = created.revision;
       lastEditorId = created.id;
       lastEditorRevision = created.revision;
@@ -775,7 +826,14 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       safeNotify(`Published "${created.title}".`);
       await loadSharedList();
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") return;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        err?.code === "STALE_RESPONSE"
+      ) {
+        return;
+      }
       safeNotify(err?.message || "Failed to publish shared experiment.");
     }
   }
@@ -790,12 +848,26 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       return;
     }
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
+    const myEditGen = editGen;
+    const prevPendingSaveMeta = pendingSaveMeta;
+    let saveStarted = false;
     try {
       const record = validateSharedRecord(editor.getRecord());
       const baseRevision = editBaseRevision !== null ? editBaseRevision : snap.revision;
+      pendingSaveMeta = {
+        docGen: myDocGen,
+        experimentId: snap.id,
+        editGen: myEditGen,
+      };
+      activeSaveDepth += 1;
+      saveStarted = true;
       const saved = await activeSync.save(record, baseRevision);
-      if (destroyed || mySessionGen !== sessionGen) return;
-      isDirty = false;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
+      const hasNewerEdits = editGen !== myEditGen;
+      if (!hasNewerEdits) {
+        isDirty = false;
+      }
       editBaseRevision = saved.revision;
       lastEditorId = saved.id;
       lastEditorRevision = saved.revision;
@@ -803,10 +875,32 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       lastReportedRevision = saved.revision;
       reportUi.setSnapshot(saved);
       renderStatusAndControls();
-      safeNotify(`Saved revision ${saved.revision}.`);
+      safeNotify(
+        hasNewerEdits
+          ? `Saved revision ${saved.revision}. Unsaved newer edits preserved.`
+          : `Saved revision ${saved.revision}.`,
+      );
       await loadSharedList();
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") return;
+      if (err?.code === "SAVE_IN_PROGRESS" && saveStarted) {
+        pendingSaveMeta = prevPendingSaveMeta;
+      } else if (
+        saveStarted &&
+        !destroyed &&
+        mySessionGen === sessionGen &&
+        myDocGen === docGen &&
+        activeSync.getState().pending === null
+      ) {
+        pendingSaveMeta = null;
+      }
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        err?.code === "STALE_RESPONSE"
+      ) {
+        return;
+      }
       const nextStatus = activeSync.getState().status;
       if (nextStatus === "offline") {
         safeNotify("Offline: changes queued and will sync automatically when reconnected.");
@@ -815,6 +909,10 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       } else {
         safeNotify(err?.message || "Failed to save shared experiment.");
       }
+    } finally {
+      if (saveStarted) {
+        activeSaveDepth = Math.max(0, activeSaveDepth - 1);
+      }
     }
   }
 
@@ -822,9 +920,11 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     if (destroyed || mode !== "shared") return;
     const activeSync = ensureSync();
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
     try {
       const resolved = await activeSync.resolve(choice);
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
+      pendingSaveMeta = null;
       isDirty = false;
       editBaseRevision = resolved.revision;
       lastEditorId = resolved.id;
@@ -836,7 +936,14 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       renderStatusAndControls();
       safeNotify(`Conflict resolved (${choice}) at revision ${resolved.revision}.`);
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") return;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        err?.code === "STALE_RESPONSE"
+      ) {
+        return;
+      }
       safeNotify(err?.message || "Failed to resolve conflict.");
     }
   }
@@ -856,9 +963,10 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       return;
     }
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
     try {
       const updated = await activeSync.grant(targetFriend, role);
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       await client.request("social", {
         op: "create",
         kind: "message",
@@ -866,11 +974,18 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
         text: experimentMessage(updated.id),
         mutationId: generateMutationId(),
       });
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       safeNotify(`Shared with @${targetFriend} (${role}) and sent message.`);
       await safeRefresh();
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") return;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        err?.code === "STALE_RESPONSE"
+      ) {
+        return;
+      }
       safeNotify(err?.message || "Failed to share experiment.");
     }
   }
@@ -889,12 +1004,20 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       return;
     }
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
     try {
       await activeSync.revoke(targetFriend);
-      if (destroyed || mySessionGen !== sessionGen) return;
+      if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       safeNotify(`Revoked access for @${targetFriend}.`);
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") return;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        err?.code === "STALE_RESPONSE"
+      ) {
+        return;
+      }
       safeNotify(err?.message || "Failed to revoke access.");
     }
   }
@@ -902,14 +1025,29 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   async function handleLoadHistory() {
     if (destroyed || mode !== "shared") return;
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
     const myGen = ++historyGen;
     try {
       const items = await ensureSync().history();
-      if (destroyed || mySessionGen !== sessionGen || myGen !== historyGen) return;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        myGen !== historyGen
+      ) {
+        return;
+      }
       historyItems = Array.isArray(items) ? items : [];
       renderHistoryList();
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || myGen !== historyGen) return;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        myGen !== historyGen
+      ) {
+        return;
+      }
       if (err?.code === "STALE_RESPONSE") return;
       safeNotify(err?.message || "Failed to load revision history.");
     }
@@ -985,14 +1123,26 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   async function open(id) {
     if (destroyed) return null;
     const mySessionGen = sessionGen;
+    const myDocGen = ++docGen;
     const myOpenGen = ++openGen;
+    historyGen += 1;
+    pendingSaveMeta = null;
+    hadPending = false;
     const activeSync = ensureSync();
     try {
       const snap = await activeSync.open(id);
-      if (destroyed || mySessionGen !== sessionGen || myOpenGen !== openGen) return null;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        myOpenGen !== openGen
+      ) {
+        return null;
+      }
       mode = "shared";
       isDirty = false;
       hadPending = false;
+      pendingSaveMeta = null;
       titleInput.value = snap.title;
       editBaseRevision = snap.revision;
       lastEditorId = snap.id;
@@ -1008,7 +1158,14 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       renderStatusAndControls();
       return snap;
     } catch (err) {
-      if (destroyed || mySessionGen !== sessionGen || myOpenGen !== openGen) return null;
+      if (
+        destroyed ||
+        mySessionGen !== sessionGen ||
+        myDocGen !== docGen ||
+        myOpenGen !== openGen
+      ) {
+        return null;
+      }
       if (err?.code === "STALE_RESPONSE") return null;
       safeNotify(err?.message || "Failed to open experiment.");
       throw err;
@@ -1018,6 +1175,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   function clear() {
     if (destroyed) return;
     sessionGen += 1;
+    docGen += 1;
     listGen += 1;
     driveListGen += 1;
     historyGen += 1;
@@ -1037,6 +1195,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     mode = "draft";
     isDirty = false;
     hadPending = false;
+    pendingSaveMeta = null;
     editBaseRevision = null;
     lastEditorRevision = null;
     lastEditorId = null;
@@ -1075,6 +1234,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     if (destroyed) return;
     destroyed = true;
     sessionGen += 1;
+    docGen += 1;
     listGen += 1;
     driveListGen += 1;
     historyGen += 1;
