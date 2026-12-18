@@ -254,12 +254,12 @@
 }
 
 .apz-btn-primary {
-  background: linear-gradient(180deg, #43a4d8 0%, #1574a8 52%, #0d5a87 100%);
+  background: linear-gradient(180deg, #2b8bc2 0%, #0e6799 52%, #094d75 100%);
   color: #ffffff;
 }
 
 .apz-btn-success {
-  background: linear-gradient(180deg, #4cc77d 0%, #1d8a4b 52%, #136836 100%);
+  background: linear-gradient(180deg, #229452 0%, #197841 52%, #115a30 100%);
   color: #ffffff;
 }
 
@@ -795,7 +795,18 @@
     padding: 5px;
   }
 
-  .apz-btn {
+  .apz-btn,
+  .apz-math-input {
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+
+  .apz-code-chip {
+    min-height: 34px;
+    padding: 4px 8px;
+  }
+
+  .apz-trace-chip {
     min-height: 30px;
     padding: 4px 8px;
   }
