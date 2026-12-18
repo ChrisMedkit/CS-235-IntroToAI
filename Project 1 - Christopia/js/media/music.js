@@ -162,7 +162,6 @@ export function mount({ root, notify } = {}) {
   let loadGeneration = 0;
   let synthAbortController = null;
   let rafId = null;
-  let lastSpectrumDrawMs = 0;
 
   // Resource registries for guaranteed cleanup on destroy()
   const objectUrls = new Set();
@@ -182,12 +181,16 @@ export function mount({ root, notify } = {}) {
   let freqData = null;
   const peakCaps = new Float32Array(16);
 
+  const doc = root.ownerDocument || globalThis.document;
   const reducedMotionQuery =
     typeof globalThis.matchMedia === "function"
       ? globalThis.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
 
   function prefersReducedMotion() {
+    const docSetting = doc?.documentElement?.dataset?.reducedMotion;
+    if (docSetting === "true") return true;
+    if (docSetting === "false") return false;
     return Boolean(reducedMotionQuery?.matches);
   }
 
@@ -412,21 +415,24 @@ export function mount({ root, notify } = {}) {
 
   function startSpectrumLoop() {
     cancelSpectrumLoop();
-    if (destroyed || isSuspended || playbackState !== "playing") {
-      drawSpectrumFrame(playbackState !== "playing");
+    if (destroyed || isSuspended || playbackState !== "playing" || prefersReducedMotion()) {
+      if (prefersReducedMotion()) {
+        peakCaps.fill(0);
+      }
+      drawSpectrumFrame(playbackState !== "playing" || prefersReducedMotion());
       return;
     }
 
-    const tick = (now) => {
-      if (destroyed || isSuspended || playbackState !== "playing") {
+    const tick = () => {
+      if (destroyed || isSuspended || playbackState !== "playing" || prefersReducedMotion()) {
         rafId = null;
+        if (!destroyed && prefersReducedMotion()) {
+          peakCaps.fill(0);
+          drawSpectrumFrame(true);
+        }
         return;
       }
-      const minInterval = prefersReducedMotion() ? 250 : 0;
-      if (now - lastSpectrumDrawMs >= minInterval) {
-        lastSpectrumDrawMs = now;
-        drawSpectrumFrame(false);
-      }
+      drawSpectrumFrame(false);
       if (typeof globalThis.requestAnimationFrame === "function") {
         rafId = globalThis.requestAnimationFrame(tick);
       }
@@ -436,6 +442,17 @@ export function mount({ root, notify } = {}) {
       rafId = globalThis.requestAnimationFrame(tick);
     } else {
       drawSpectrumFrame(false);
+    }
+  }
+
+  function syncReducedMotion() {
+    if (destroyed) return;
+    if (prefersReducedMotion()) {
+      cancelSpectrumLoop();
+      peakCaps.fill(0);
+      drawSpectrumFrame(true);
+    } else if (!isSuspended && playbackState === "playing" && rafId === null) {
+      startSpectrumLoop();
     }
   }
 
@@ -989,6 +1006,31 @@ export function mount({ root, notify } = {}) {
     { signal: uiSignal },
   );
 
+  let motionObserver = null;
+  if (typeof globalThis.MutationObserver === "function" && doc?.documentElement) {
+    motionObserver = new globalThis.MutationObserver(() => {
+      syncReducedMotion();
+    });
+    try {
+      motionObserver.observe(doc.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-reduced-motion"],
+      });
+    } catch {
+      motionObserver.disconnect();
+      motionObserver = null;
+    }
+  }
+
+  const onMediaQueryChange = () => {
+    syncReducedMotion();
+  };
+  if (typeof reducedMotionQuery?.addEventListener === "function") {
+    reducedMotionQuery.addEventListener("change", onMediaQueryChange, { signal: uiSignal });
+  } else if (typeof reducedMotionQuery?.addListener === "function") {
+    reducedMotionQuery.addListener(onMediaQueryChange);
+  }
+
   // Initial render (no autoplay, no AudioContext created yet)
   updateTransportUi();
   renderPanel();
@@ -1030,6 +1072,15 @@ export function mount({ root, notify } = {}) {
       abortActiveSynthesis();
       cancelSpectrumLoop();
       uiAbortController.abort();
+      if (motionObserver) {
+        motionObserver.disconnect();
+        motionObserver = null;
+      }
+      if (typeof reducedMotionQuery?.removeEventListener === "function") {
+        reducedMotionQuery.removeEventListener("change", onMediaQueryChange);
+      } else if (typeof reducedMotionQuery?.removeListener === "function") {
+        reducedMotionQuery.removeListener(onMediaQueryChange);
+      }
 
       audioEl.pause();
       audioEl.removeAttribute?.("src");
