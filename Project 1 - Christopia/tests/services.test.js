@@ -8,6 +8,7 @@ import {
   validateServiceBaseUrl,
   parseSummaryValues,
   createServicesController,
+  initServicesRack,
 } from "../js/services.js";
 import {
   validateWindowHref,
@@ -36,15 +37,27 @@ test("HOME_SERVICES defines 6 matching services and leaves PLANNED_SERVICES unto
   assert.equal(HOME_SERVICES.find((s) => s.id === "smart-home")?.kind, "read-only");
   assert.equal(HOME_SERVICES.find((s) => s.id === "drive")?.kind, "local-first");
   assert.deepEqual(
-    HOME_SERVICES.filter((s) => s.kind === "launcher").map((s) => ({ id: s.id, href: s.href })),
+    HOME_SERVICES.filter((s) => s.kind === "launcher").map((s) => ({
+      id: s.id,
+      href: s.href,
+      windows: s.windows?.map((w) => ({ id: w.id, title: w.title, href: w.href })),
+    })),
     [
-      { id: "online", href: "social/online.html" },
-      { id: "ai", href: "assistant.html" },
+      { id: "online", href: "social/online.html", windows: undefined },
+      { id: "ai", href: "assistant.html", windows: undefined },
+      {
+        id: "media",
+        href: undefined,
+        windows: [
+          { id: "arcade", title: "Arcade", href: "arcade.html" },
+          { id: "media-center", title: "Media Center", href: "media.html" },
+        ],
+      },
     ],
   );
   assert.deepEqual(
     HOME_SERVICES.filter((s) => s.kind === "reserved").map((s) => s.id),
-    ["media"],
+    [],
   );
   assert.equal(PLANNED_SERVICES.length, 2);
   assert.deepEqual(
@@ -59,6 +72,9 @@ test("home.html links css/services.css, includes #desktop host, and preserves st
   assert.ok(html.includes('id="desktop"'));
   assert.ok(html.includes('href="social/online.html"'));
   assert.ok(html.includes('href="assistant.html"'));
+  assert.ok(html.includes('href="arcade.html"'));
+  assert.ok(html.includes('href="media.html"'));
+  assert.ok(html.includes("3 launchers"));
   for (const name of ["Home Server", "Smart Home", "Drive", "Online", "AI", "Media"]) {
     assert.ok(html.includes(name), `home.html fallback missing ${name}`);
   }
@@ -453,6 +469,8 @@ function makeMockElement(tagName, doc) {
 test("validateWindowHref allows clean same-origin paths and rejects tokens or cross-origin URLs", () => {
   assert.equal(validateWindowHref("social/online.html", "https://christopia.local/home.html"), "social/online.html");
   assert.equal(validateWindowHref("assistant.html", "https://christopia.local/home.html"), "assistant.html");
+  assert.equal(validateWindowHref("arcade.html", "https://christopia.local/home.html"), "arcade.html");
+  assert.equal(validateWindowHref("media.html", "https://christopia.local/home.html"), "media.html");
 
   assert.throws(() => validateWindowHref("", "https://christopia.local/home.html"), /non-empty/);
   assert.throws(
@@ -614,4 +632,77 @@ test("stacked phone mode clears inline coordinates and disables drag", () => {
   titleBar.dispatchEvent({ type: "pointerup", pointerId: 1 });
   assert.equal(winEl.style.left, "");
   assert.equal(winEl.style.top, "");
+});
+
+test("Media rack bay opens single-instance Arcade and Media Center windows and preserves new-tab links", () => {
+  const doc = createMockDom();
+  const section = doc.createElement("section");
+  section.id = "services";
+  const rackUnits = doc.createElement("ul");
+  rackUnits.id = "rack-units";
+  const summaryEl = doc.createElement("p");
+  summaryEl.id = "rack-summary";
+  const desktop = doc.createElement("div");
+  desktop.id = "desktop";
+  section.append(rackUnits, summaryEl);
+  section.querySelector = (sel) => {
+    if (sel === "#rack-units") return rackUnits;
+    if (sel === "#rack-summary") return summaryEl;
+    return null;
+  };
+  doc.body.append(section, desktop);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  globalThis.document = doc;
+  globalThis.window = { innerWidth: 1200, innerHeight: 800, addEventListener() {} };
+  try {
+    doc.getElementById = (id) => (id === "desktop" ? desktop : null);
+    initServicesRack({
+      container: section,
+      fetchImpl: async () => jsonResponse({ ok: true }),
+      syncDriveImpl: async () => ({ uploaded: 0, downloaded: 0, conflicts: 0 }),
+    });
+
+    assert.equal(rackUnits.children.length, 6, "retains 6 Home bays");
+    assert.ok(summaryEl.textContent.includes("3 launchers"));
+
+    const mediaBay = rackUnits.children[5];
+    const buttons = [];
+    const links = [];
+    function walk(node) {
+      if (node.tagName === "BUTTON") buttons.push(node);
+      if (node.tagName === "A") links.push(node);
+      for (const child of node.children ?? []) walk(child);
+    }
+    walk(mediaBay);
+
+    const arcadeBtn = buttons.find((b) => b.textContent === "Open Arcade");
+    const mediaBtn = buttons.find((b) => b.textContent === "Open Media Center");
+    assert.ok(arcadeBtn, "Open Arcade button present");
+    assert.ok(mediaBtn, "Open Media Center button present");
+
+    assert.ok(
+      links.some((a) => a.href === "arcade.html" && a.target === "_blank" && a.rel === "noopener noreferrer"),
+      "Arcade new-tab link present",
+    );
+    assert.ok(
+      links.some((a) => a.href === "media.html" && a.target === "_blank" && a.rel === "noopener noreferrer"),
+      "Media Center new-tab link present",
+    );
+
+    arcadeBtn.dispatchEvent({ type: "click" });
+    arcadeBtn.dispatchEvent({ type: "click" });
+    mediaBtn.dispatchEvent({ type: "click" });
+
+    const openWindows = desktop.children.filter((c) => c.classList.contains("app-window"));
+    assert.equal(openWindows.length, 2, "two single-instance windows open");
+    assert.equal(openWindows[0].dataset.serviceId, "arcade");
+    assert.equal(openWindows[1].dataset.serviceId, "media-center");
+    assert.equal(arcadeBtn.textContent, "Focus Arcade");
+    assert.equal(mediaBtn.textContent, "Focus Media Center");
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
 });

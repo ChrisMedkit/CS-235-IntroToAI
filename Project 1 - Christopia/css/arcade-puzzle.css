@@ -1,0 +1,822 @@
+/* Christopia Arcade Puzzle View — Compact Win98 Glass Blue (320px–534px & Desktop) */
+
+.apz-root {
+  --apz-glass: var(--glass, rgb(236 247 253 / 0.84));
+  --apz-pressed: var(--pressed, #cfe8f7);
+  --apz-select: var(--select, #0b6fa4);
+  --apz-gloss: var(
+    --gloss,
+    linear-gradient(180deg, #ffffff 0%, #f1f8fc 48%, #dceef8 52%, #f4fafd 100%)
+  );
+  --apz-title-bar: var(
+    --title-bar,
+    linear-gradient(180deg, rgb(255 255 255 / 0.35) 0 45%, transparent 55%),
+      linear-gradient(90deg, #0b5f8f, #1878ad)
+  );
+  --apz-surface: var(--surface, #ffffff);
+  --apz-text: var(--text, #0a1420);
+  --apz-muted: var(--muted, #3b4f63);
+  --apz-accent: var(--accent, #0b6fa4);
+  --apz-accent-strong: var(--accent-strong, #0b5f8f);
+  --apz-error: var(--error, #a00000);
+  --apz-border: var(--border, #808080);
+  --apz-bevel-out: var(
+    --bevel-out,
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf
+  );
+  --apz-bevel-in: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a
+  );
+  --apz-font-ui: var(--font-ui, "Pixelated MS Sans Serif", system-ui, -apple-system, sans-serif);
+  --apz-mono: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
+
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px;
+  background: var(--apz-glass);
+  color: var(--apz-text);
+  font-family: var(--apz-font-ui);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: var(--apz-bevel-out);
+  box-sizing: border-box;
+  outline: none;
+}
+
+.apz-root *,
+.apz-root *::before,
+.apz-root *::after {
+  box-sizing: border-box;
+}
+
+.apz-root:focus-visible {
+  outline: 2px dotted var(--apz-accent-strong);
+  outline-offset: -3px;
+}
+
+.apz-root.is-suspended {
+  opacity: 0.78;
+}
+
+/* ---------- Title Bar & HUD ---------- */
+.apz-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  background: var(--apz-title-bar);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  min-width: 0;
+}
+
+.apz-title-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apz-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.apz-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apz-title-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.apz-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  background: rgb(255 255 255 / 0.18);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.apz-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: var(--apz-bevel-in);
+  font-size: 11px;
+}
+
+.apz-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: var(--apz-pressed);
+  border: 1px solid rgb(11 111 164 / 0.3);
+  color: var(--apz-text);
+  font-weight: 600;
+}
+
+.apz-stat-label {
+  color: var(--apz-muted);
+  font-weight: 400;
+}
+
+.apz-hull-pips {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.apz-pip {
+  width: 9px;
+  height: 9px;
+  background: #179c52;
+  border: 1px solid #0b4e29;
+}
+
+.apz-pip.is-empty {
+  background: #b8c9d6;
+  border-color: #6b7d8e;
+}
+
+/* ---------- Main Layout (320px stack -> Desktop split) ---------- */
+.apz-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+@container (min-width: 580px) {
+  .apz-body.has-split {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.apz-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  background: rgb(245 251 255 / 0.8);
+  box-shadow: var(--apz-bevel-out);
+  min-width: 0;
+}
+
+.apz-prompt {
+  margin: 0;
+  font-size: 12px;
+  color: var(--apz-text);
+  word-break: break-word;
+}
+
+.apz-subtitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--apz-accent-strong);
+}
+
+/* ---------- Win98 Glass Buttons & Inputs ---------- */
+.apz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  background: var(--apz-gloss);
+  color: var(--apz-text);
+  border: 0;
+  box-shadow: var(--apz-bevel-out);
+  font-family: var(--apz-font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.apz-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.apz-btn:active:not(:disabled),
+.apz-btn.is-active {
+  box-shadow: var(--apz-bevel-in);
+  background: var(--apz-pressed);
+  transform: translate(1px, 1px);
+}
+
+.apz-btn:focus-visible {
+  outline: 2px dotted var(--apz-accent-strong);
+  outline-offset: -3px;
+}
+
+.apz-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.apz-btn-primary {
+  background: linear-gradient(180deg, #43a4d8 0%, #1574a8 52%, #0d5a87 100%);
+  color: #ffffff;
+}
+
+.apz-btn-success {
+  background: linear-gradient(180deg, #4cc77d 0%, #1d8a4b 52%, #136836 100%);
+  color: #ffffff;
+}
+
+.apz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Feedback & Hints ---------- */
+.apz-feedback {
+  padding: 6px 8px;
+  box-shadow: var(--apz-bevel-in);
+  background: #f4f9fd;
+  font-size: 11px;
+  word-break: break-word;
+  border-left: 3px solid var(--apz-accent);
+}
+
+.apz-feedback.is-success {
+  background: #eaf9f0;
+  border-left-color: #168345;
+  color: #0b4a26;
+}
+
+.apz-feedback.is-error {
+  background: #fdf0f0;
+  border-left-color: var(--apz-error);
+  color: #6b0000;
+}
+
+.apz-feedback.is-hint {
+  background: #fffbe6;
+  border-left-color: #b77900;
+  color: #543800;
+}
+
+.apz-explanation {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgb(11 111 164 / 0.25);
+  font-size: 11px;
+  color: var(--apz-muted);
+}
+
+.apz-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  box-shadow: var(--apz-bevel-out);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.apz-banner.is-won {
+  background: linear-gradient(90deg, #d7f6e3, #ebf9f1);
+  color: #0d5029;
+}
+
+.apz-banner.is-lost {
+  background: linear-gradient(90deg, #fae0e0, #fdf2f2);
+  color: #700000;
+}
+
+/* ---------- MATH PUZZLE ---------- */
+.apz-math-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #e7f4fc 100%);
+  box-shadow: var(--apz-bevel-in);
+  min-height: 76px;
+}
+
+.apz-seq-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.apz-seq-term {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--apz-gloss);
+  box-shadow: var(--apz-bevel-out);
+  font-family: var(--apz-mono);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.apz-seq-term.is-unknown {
+  background: #fff8d6;
+  color: #7a4b00;
+}
+
+.apz-math-svg {
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  display: block;
+}
+
+.apz-math-table {
+  border-collapse: collapse;
+  font-family: var(--apz-mono);
+  font-size: 12px;
+  background: #ffffff;
+}
+
+.apz-math-table th,
+.apz-math-table td {
+  border: 1px solid #8aa9bf;
+  padding: 3px 10px;
+  text-align: center;
+}
+
+.apz-math-table th {
+  background: var(--apz-pressed);
+}
+
+.apz-math-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.apz-math-input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: #ffffff;
+  color: var(--apz-text);
+  border: 0;
+  box-shadow: var(--apz-bevel-in);
+  font-family: var(--apz-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ---------- CODE (ROBOSCRIPT) ---------- */
+.apz-code-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apz-code-map-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+  padding: 6px;
+  background: #0d1d2e;
+  box-shadow: var(--apz-bevel-in);
+}
+
+.apz-code-grid {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  aspect-ratio: var(--map-w, 6) / var(--map-h, 5);
+}
+
+.apz-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #173049;
+  border: 1px solid rgb(120 190 240 / 0.14);
+  overflow: hidden;
+}
+
+.apz-tile.is-wall {
+  background: linear-gradient(135deg, #3c5873 0%, #24394e 100%);
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.22), inset -1px -1px 0 rgb(0 0 0 / 0.45);
+}
+
+.apz-tile.is-start {
+  background: #173b56;
+}
+
+.apz-tile.is-goal {
+  background: #134434;
+  border-color: rgb(88 236 164 / 0.55);
+}
+
+.apz-tile.is-visited {
+  background: #1d4466;
+}
+
+.apz-trace-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.apz-robot-sprite {
+  position: relative;
+  z-index: 3;
+  width: 82%;
+  height: 82%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 150ms ease;
+}
+
+.apz-tile-icon {
+  width: 72%;
+  height: 72%;
+  z-index: 1;
+}
+
+.apz-trace-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgb(255 255 255 / 0.6);
+  box-shadow: var(--apz-bevel-in);
+  font-size: 11px;
+}
+
+.apz-trace-status {
+  font-family: var(--apz-mono);
+  font-size: 11px;
+  color: var(--apz-accent-strong);
+  font-weight: 700;
+}
+
+.apz-trace-strip {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 3px 2px;
+  max-width: 100%;
+}
+
+.apz-trace-chip {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  background: var(--apz-gloss);
+  border: 1px solid #8aa9bf;
+  font-family: var(--apz-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.apz-trace-chip.is-current {
+  background: var(--apz-select);
+  color: #ffffff;
+  border-color: #074466;
+}
+
+.apz-code-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.apz-code-chip {
+  padding: 3px 7px;
+  min-height: 26px;
+  background: var(--apz-gloss);
+  border: 0;
+  box-shadow: var(--apz-bevel-out);
+  font-family: var(--apz-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.apz-code-chip:active {
+  box-shadow: var(--apz-bevel-in);
+}
+
+.apz-code-editor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.apz-code-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--apz-muted);
+  font-family: var(--apz-mono);
+}
+
+.apz-code-input {
+  width: 100%;
+  min-height: 116px;
+  padding: 6px 8px;
+  background: #ffffff;
+  color: #0a1420;
+  border: 0;
+  box-shadow: var(--apz-bevel-in);
+  font-family: var(--apz-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* ---------- SECRET (STARLIGHT CONSTELLATION) ---------- */
+.apz-constellation-stage {
+  position: relative;
+  width: 100%;
+  max-width: 310px;
+  margin: 0 auto;
+  padding: 10px;
+  background:
+    radial-gradient(circle at 20% 22%, rgb(135 215 255 / 0.16) 0, transparent 42%),
+    radial-gradient(circle at 80% 78%, rgb(255 224 128 / 0.12) 0, transparent 40%),
+    linear-gradient(180deg, #071329 0%, #0d2244 100%);
+  box-shadow: var(--apz-bevel-in);
+  aspect-ratio: 1;
+}
+
+.apz-constellation-lines {
+  position: absolute;
+  inset: 10px;
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.apz-constellation-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+}
+
+.apz-star-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgb(130 190 255 / 0.18);
+  background: rgb(11 29 61 / 0.55);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.apz-star-btn.is-lit {
+  background: radial-gradient(circle, rgb(255 232 138 / 0.25) 0%, rgb(34 94 168 / 0.35) 75%);
+  border-color: rgb(255 224 120 / 0.65);
+}
+
+.apz-star-btn.is-neighbor {
+  border-color: rgb(125 226 255 / 0.55);
+}
+
+.apz-star-btn.is-cursor {
+  outline: 2px solid #7fe7ff;
+  outline-offset: -2px;
+  box-shadow: 0 0 8px rgb(127 231 255 / 0.65);
+}
+
+.apz-star-btn:hover {
+  transform: scale(1.04);
+}
+
+.apz-star-svg {
+  width: 72%;
+  height: 72%;
+}
+
+/* ---------- BONUS (ORBIT COURIER) ---------- */
+.apz-sector-stage {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+  padding: 6px;
+  background:
+    radial-gradient(circle at 75% 18%, rgb(90 175 255 / 0.16) 0, transparent 38%),
+    radial-gradient(circle at 18% 82%, rgb(130 110 255 / 0.14) 0, transparent 42%),
+    linear-gradient(180deg, #060f20 0%, #0b1c36 100%);
+  box-shadow: var(--apz-bevel-in);
+  aspect-ratio: 1;
+}
+
+.apz-sector-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+}
+
+.apz-sector-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgb(105 170 230 / 0.16);
+  background: rgb(10 26 52 / 0.68);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.apz-sector-cell.is-adjacent {
+  border-color: rgb(118 223 255 / 0.45);
+  background: rgb(17 47 84 / 0.72);
+}
+
+.apz-sector-cell.is-courier {
+  border-color: #7fe7ff;
+  box-shadow: inset 0 0 8px rgb(127 231 255 / 0.45);
+}
+
+.apz-sector-cell.is-danger {
+  background: rgb(95 26 36 / 0.65);
+  border-color: rgb(255 110 110 / 0.55);
+}
+
+.apz-sector-svg {
+  width: 82%;
+  height: 82%;
+}
+
+.apz-debris-dir {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 9px;
+  line-height: 1;
+  color: #ffb68a;
+  font-weight: 700;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000000;
+}
+
+/* ---------- D-Pad & Telemetry ---------- */
+.apz-dpad-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.apz-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 40px);
+  grid-template-rows: repeat(3, 34px);
+  gap: 4px;
+}
+
+.apz-dpad .apz-btn {
+  min-height: 34px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.apz-dpad-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+.apz-dpad-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+.apz-dpad-act {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 10px !important;
+}
+.apz-dpad-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+.apz-dpad-down {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.apz-log {
+  margin: 0;
+  padding: 5px 8px 5px 20px;
+  background: rgb(255 255 255 / 0.65);
+  box-shadow: var(--apz-bevel-in);
+  font-size: 10px;
+  color: var(--apz-muted);
+  max-height: 74px;
+  overflow-y: auto;
+}
+
+.apz-kbd-hint {
+  font-size: 10px;
+  color: var(--apz-muted);
+}
+
+/* ---------- Compact Mobile (320px–534px) ---------- */
+@media (max-width: 534px) {
+  .apz-root {
+    padding: 4px;
+    gap: 6px;
+  }
+
+  .apz-panel {
+    padding: 5px;
+  }
+
+  .apz-btn {
+    min-height: 30px;
+    padding: 4px 8px;
+  }
+
+  .apz-dpad {
+    grid-template-columns: repeat(3, 44px);
+    grid-template-rows: repeat(3, 36px);
+  }
+}
+
+/* ---------- Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .apz-root *,
+  .apz-root *::before,
+  .apz-root *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .apz-star-btn:hover,
+  .apz-btn:active:not(:disabled) {
+    transform: none !important;
+  }
+}

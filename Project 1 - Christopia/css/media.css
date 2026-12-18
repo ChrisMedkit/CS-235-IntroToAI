@@ -1,0 +1,232 @@
+/* Media Center shell (standalone & embedded glass-blue Win98 styles). */
+
+.media-layout {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1080px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+.media-window {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.media-window-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.media-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px 10px;
+  border-bottom: 1px solid #6ba4c7;
+  padding-bottom: 4px;
+}
+
+.media-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+
+.media-tab {
+  min-height: 28px;
+  padding: 4px 12px;
+  font: 700 12px var(--font-ui);
+  color: #0b3b59;
+  background: linear-gradient(180deg, rgb(235 247 255 / 0.92), rgb(199 229 248 / 0.88));
+  border: 1px solid #5c91b5;
+  border-bottom-color: #467899;
+  box-shadow: var(--bevel-out);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    filter 120ms ease;
+}
+
+.media-tab:hover {
+  filter: brightness(1.04);
+}
+
+.media-tab[aria-selected="true"] {
+  background: var(--title-bar);
+  color: var(--accent-text);
+  border-color: #084a73;
+  box-shadow: var(--bevel-in);
+}
+
+.media-tab:focus-visible,
+.media-motion-toggle:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.media-motion-toggle {
+  min-height: 26px;
+  padding: 3px 9px;
+  font: 11px var(--font-ui);
+  color: #082b42;
+  background: var(--gloss);
+  border: 1px solid #5c91b5;
+  box-shadow: var(--bevel-out);
+  cursor: pointer;
+}
+
+.media-motion-toggle[aria-pressed="true"] {
+  background: var(--pressed);
+  box-shadow: var(--bevel-in);
+  font-weight: 700;
+}
+
+.media-notify {
+  margin: 0;
+  padding: 5px 8px;
+  font: 12px/1.35 var(--font-ui);
+  background: rgb(225 242 252 / 0.9);
+  border: 1px solid #7aa3bd;
+  color: #082b42;
+}
+
+.media-notify[data-level="warn"] {
+  background: #fff6db;
+  border-color: #c9972c;
+  color: #4a3200;
+}
+
+.media-notify[data-level="error"] {
+  background: #ffe3e3;
+  border-color: #b83b3b;
+  color: #5c0000;
+}
+
+.media-notify[data-level="ok"] {
+  background: #dff7e7;
+  border-color: #1f7a42;
+  color: #0b3b1e;
+}
+
+.media-notify[hidden] {
+  display: none;
+}
+
+.media-panels {
+  background: rgb(244 250 254 / 0.88);
+  border: 1px solid #7aa3bd;
+  box-shadow: var(--bevel-in);
+  padding: 10px;
+  min-height: 320px;
+  min-width: 0;
+}
+
+.media-panel {
+  min-width: 0;
+}
+
+.media-panel[hidden] {
+  display: none;
+}
+
+.media-panel-state {
+  margin: 0;
+  padding: 14px 10px;
+  font: 12px/1.4 var(--font-ui);
+  color: var(--muted);
+  text-align: center;
+}
+
+.media-status-bar {
+  margin-top: 4px;
+}
+
+.media-status-msg {
+  flex: 1 1 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Embedded window layout (inside Home #desktop iframe) */
+html.embedded body {
+  height: 100vh;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+html.embedded .media-layout {
+  max-width: none;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+
+html.embedded .media-window {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+html.embedded .media-window > .title-bar {
+  display: none;
+}
+
+html.embedded .media-window-body {
+  padding-top: 0;
+  min-height: 0;
+  gap: 6px;
+}
+
+html.embedded .media-panels {
+  flex: 1 1 auto;
+  min-height: 200px;
+  overflow: auto;
+  padding: 8px;
+}
+
+/* Reduced motion support (OS preference or shell toggle) */
+@media (prefers-reduced-motion: reduce) {
+  .media-window *,
+  .media-window *::before,
+  .media-window *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (max-width: 600px) {
+  .media-toolbar {
+    align-items: stretch;
+  }
+
+  .media-tab {
+    flex: 1 1 auto;
+    min-height: 34px;
+    padding: 5px 8px;
+  }
+
+  .media-motion-toggle {
+    min-height: 34px;
+  }
+}

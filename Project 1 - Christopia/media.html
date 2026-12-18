@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Christopia: Media Center</title>
+    <script src="js/embedded.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="https://unpkg.com/98.css@0.1.21/dist/98.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/embedded.css" />
+    <link rel="stylesheet" href="css/media.css" />
+    <link rel="stylesheet" href="css/media-music.css" />
+    <link rel="stylesheet" href="css/media-tv.css" />
+    <link rel="stylesheet" href="css/media-gallery.css" />
+  </head>
+  <body data-root="">
+    <!-- Shared header: identical on every page except aria-current. -->
+    <header class="site-header">
+      <a class="brand" href="home.html">Christopia</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+        Menu
+      </button>
+      <nav id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="home.html">Home</a></li>
+          <li><a href="tools.html">Tools</a></li>
+          <li><a href="social/index.html">Social</a></li>
+          <li><a href="me.html">Me</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <div class="ticker" role="marquee" aria-label="Site news">
+      <p class="ticker-track">
+        Welcome to Christopia &#9733; Now in 98: windows, a Start menu and a Tools desktop &#9733;
+        Media Center: offline Music CDs, Retro TV &amp; local Gallery &#9733;
+      </p>
+    </div>
+
+    <nav class="address-bar" aria-label="Breadcrumb">
+      <span class="address-label" aria-hidden="true">Address</span>
+      <ol class="address">
+        <li><a href="home.html">Home</a></li>
+        <li aria-current="page">Media Center</li>
+      </ol>
+    </nav>
+
+    <main class="tool-layout media-layout">
+      <section class="window media-window" id="media-shell" aria-labelledby="media-heading">
+        <div class="title-bar">
+          <h1 class="title-bar-text" id="media-heading">
+            Media Center<span class="title-bar-program" aria-hidden="true"> - media.exe</span>
+          </h1>
+        </div>
+
+        <div class="window-body media-window-body">
+          <div class="media-toolbar">
+            <div class="media-tablist" role="tablist" aria-label="Media Center sections">
+              <button
+                type="button"
+                class="media-tab"
+                id="media-tab-music"
+                role="tab"
+                aria-selected="true"
+                aria-controls="media-panel-music"
+                tabindex="0"
+                data-tab="music"
+              >
+                Music
+              </button>
+              <button
+                type="button"
+                class="media-tab"
+                id="media-tab-tv"
+                role="tab"
+                aria-selected="false"
+                aria-controls="media-panel-tv"
+                tabindex="-1"
+                data-tab="tv"
+              >
+                Retro TV
+              </button>
+              <button
+                type="button"
+                class="media-tab"
+                id="media-tab-gallery"
+                role="tab"
+                aria-selected="false"
+                aria-controls="media-panel-gallery"
+                tabindex="-1"
+                data-tab="gallery"
+              >
+                Gallery
+              </button>
+            </div>
+            <button
+              type="button"
+              class="media-motion-toggle"
+              id="media-motion-toggle"
+              aria-pressed="false"
+              title="Toggle reduced motion"
+            >
+              Motion: Standard
+            </button>
+          </div>
+
+          <div
+            id="media-notify"
+            class="notice media-notify"
+            role="status"
+            aria-live="polite"
+            hidden
+          ></div>
+
+          <div class="media-panels">
+            <div
+              id="media-panel-music"
+              class="media-panel"
+              role="tabpanel"
+              aria-labelledby="media-tab-music"
+              data-panel="music"
+            ></div>
+            <div
+              id="media-panel-tv"
+              class="media-panel"
+              role="tabpanel"
+              aria-labelledby="media-tab-tv"
+              data-panel="tv"
+              hidden
+            ></div>
+            <div
+              id="media-panel-gallery"
+              class="media-panel"
+              role="tabpanel"
+              aria-labelledby="media-tab-gallery"
+              data-panel="gallery"
+              hidden
+            ></div>
+          </div>
+        </div>
+
+        <div class="status-bar media-status-bar">
+          <p class="status-bar-field" id="media-status-tab">Tab: Music</p>
+          <p class="status-bar-field" id="media-status-state">Loading…</p>
+          <p class="status-bar-field media-status-msg" id="media-status-message" aria-live="polite">
+            Offline · Local media ready
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
+      <ul class="badges" aria-label="Site badges">
+        <li><img src="images/badges/christopia.svg" alt="Christopia" width="88" height="31" /></li>
+        <li>
+          <img src="images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+        </li>
+        <li>
+          <img
+            src="images/badges/any-browser.svg"
+            alt="Best viewed in any browser"
+            width="88"
+            height="31"
+          />
+        </li>
+      </ul>
+      <p>
+        &copy; 2026 Christopia.
+        <a
+          href="https://github.com/ChrisMedkit/CS-235-IntroToAI/tree/main/Project%201%20-%20Christopia"
+          target="_blank"
+          rel="noopener noreferrer"
+          >GitHub</a
+        >
+      </p>
+    </footer>
+
+    <script type="module" src="js/script.js"></script>
+    <script type="module" src="js/media/shell.js"></script>
+  </body>
+</html>
