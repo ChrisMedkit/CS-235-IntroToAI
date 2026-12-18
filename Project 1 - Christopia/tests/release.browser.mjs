@@ -255,25 +255,70 @@ async function runAppSpecificCheck(page, win, frame, id, { touch = false } = {})
     }
 
     case "regex": {
+      const frameSel = `.app-window[data-app-id="regex"] iframe.app-frame`;
       await page.waitForFunction(
         (sel) => document.querySelector(sel)?.contentDocument?.getElementById("regex-count")?.textContent === "2",
-        `.app-window[data-app-id="regex"] iframe.app-frame`,
+        frameSel,
       );
       const pattern = frame.getByLabel("Pattern");
       const text = frame.getByLabel("Test string");
-      // Trigger catastrophic backtracking and verify cancellation / worker stop.
-      await pattern.fill("(a+)+$");
-      await text.fill(`${"a".repeat(28)}!`);
-      const cancelBtn = frame.getByRole("button", { name: /cancel|stop/i }).first();
-      if ((await cancelBtn.count()) > 0 && (await cancelBtn.isVisible().catch(() => false))) {
-        await press(cancelBtn, touch);
+      const restoreWorkerDelivery = async () => {
+        await page.evaluate((sel) => {
+          const win = document.querySelector(sel)?.contentWindow;
+          if (!win) return;
+          win.__releaseDelayWorker = false;
+          if (win.__releaseWorkerTimers) {
+            for (const id of win.__releaseWorkerTimers) win.clearTimeout(id);
+            win.__releaseWorkerTimers.clear();
+          }
+          if (win.__releaseOrigPostMessage && win.Worker) {
+            win.Worker.prototype.postMessage = win.__releaseOrigPostMessage;
+            delete win.__releaseOrigPostMessage;
+          }
+        }, frameSel);
+      };
+      // Delay worker delivery temporarily so cancellation/timeout is deterministic across JS engines.
+      await page.evaluate((sel) => {
+        const win = document.querySelector(sel)?.contentWindow;
+        if (!win || !win.Worker || win.__releaseOrigPostMessage) return;
+        const orig = win.Worker.prototype.postMessage;
+        const timers = new Set();
+        win.__releaseOrigPostMessage = orig;
+        win.__releaseWorkerTimers = timers;
+        win.__releaseDelayWorker = true;
+        win.Worker.prototype.postMessage = function (...args) {
+          if (!win.__releaseDelayWorker) {
+            return orig.apply(this, args);
+          }
+          const id = win.setTimeout(() => {
+            timers.delete(id);
+            try {
+              orig.apply(this, args);
+            } catch {
+              // Worker may already be terminated by app cancellation or timeout.
+            }
+          }, 2000);
+          timers.add(id);
+        };
+      }, frameSel);
+      try {
+        // Trigger catastrophic backtracking and verify real app cancellation / worker stop.
+        await pattern.fill("(a+)+$");
+        await text.fill(`${"a".repeat(28)}!`);
+        const cancelBtn = frame.getByRole("button", { name: /cancel|stop/i }).first();
+        await cancelBtn.waitFor({ state: "visible", timeout: 2000 }).catch(() => {});
+        if ((await cancelBtn.count()) > 0 && (await cancelBtn.isVisible().catch(() => false))) {
+          await press(cancelBtn, touch);
+        }
+        await frame.locator("#regex-error").filter({ hasText: /Stopped after|cancel/i }).waitFor({ timeout: 5000 });
+      } finally {
+        await restoreWorkerDelivery().catch(() => {});
       }
-      await frame.locator("#regex-error").filter({ hasText: /Stopped after|cancel/i }).waitFor({ timeout: 5000 });
       await pattern.fill("\\d+");
       await text.fill("Order 102 and 304");
       await page.waitForFunction(
         (sel) => document.querySelector(sel)?.contentDocument?.getElementById("regex-count")?.textContent === "2",
-        `.app-window[data-app-id="regex"] iframe.app-frame`,
+        frameSel,
       );
       return async () => {
         assert.equal(await pattern.inputValue(), "\\d+");
@@ -575,8 +620,36 @@ async function suiteWindowAndDesktopControls(runner, browser, base, fixtures) {
       await showDesktop.click();
     });
 
+async function waitForViewportLayout(page, width, height, locator) {
+  await page.waitForFunction(
+    ({ w, h }) => window.innerWidth === w && window.innerHeight === h,
+    { w: width, h: height },
+  );
+  await locator.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        let prev = el.getBoundingClientRect();
+        let stable = 0;
+        const step = () => {
+          const next = el.getBoundingClientRect();
+          const same =
+            Math.abs(next.x - prev.x) < 0.5 &&
+            Math.abs(next.y - prev.y) < 0.5 &&
+            Math.abs(next.width - prev.width) < 0.5 &&
+            Math.abs(next.height - prev.height) < 0.5;
+          prev = next;
+          stable = same ? stable + 1 : 0;
+          if (stable >= 2) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+}
+
     await runner.check("A3", "Keyboard/control snap & title-bar reachability on resize", async () => {
-      const snapBtn = mLaunch.win.locator(".title-bar").getByRole("button", { name: /snap/i }).first();
+      const titleBar = mLaunch.win.locator(".title-bar");
+      const snapBtn = titleBar.getByRole("button", { name: /snap/i }).first();
       if ((await snapBtn.count()) > 0) {
         await snapBtn.click();
       } else {
@@ -584,10 +657,11 @@ async function suiteWindowAndDesktopControls(runner, browser, base, fixtures) {
         await page.keyboard.press("Alt+ArrowLeft");
       }
       await page.setViewportSize({ width: 960, height: 640 });
-      await page.waitForTimeout(250);
-      const box = await mLaunch.win.locator(".title-bar").boundingBox();
+      await waitForViewportLayout(page, 960, 640, titleBar);
+      const box = await titleBar.boundingBox();
       assert.ok(box && box.y >= 0 && box.x >= 0 && box.x + box.width <= 960, "Title bar reachable after resize");
       await page.setViewportSize({ width: 1440, height: 900 });
+      await waitForViewportLayout(page, 1440, 900, titleBar);
     });
 
     await runner.check("A4", "Unsaved work warning on closing modified Matrix Lab", async () => {
@@ -888,13 +962,18 @@ async function suitePersistencePrivacyOffline(runner, browser, base, fixtures) {
         assert.equal(await driveUi.locator(".drive-list li").count(), 1);
         await driveUi.getByRole("button", { name: "Clear" }).click();
 
-        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").click();
+        const noteRow = driveUi.locator(".drive-list").getByText("Synthetic Drive Note");
+        await noteRow.click();
         await driveUi.getByRole("button", { name: "Delete" }).click();
         await driveUi.getByRole("button", { name: "Move to Recycle Bin" }).click();
-        await driveUi.getByRole("button", { name: "Recycle Bin", exact: true }).click();
-        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").click();
+        await noteRow.waitFor({ state: "detached" });
+        await driveUi.getByRole("button", { name: /^Recycle Bin \(\d+\)$/ }).click();
+        await noteRow.click();
         await driveUi.getByRole("button", { name: "Restore", exact: true }).click();
-        await driveUi.locator(".drive-list").getByText("Synthetic Drive Note").waitFor();
+        await driveUi.locator(".drive-list-head").getByText("My Drive", { exact: true }).waitFor();
+        await noteRow.waitFor();
+        const recycleBtn = driveUi.getByRole("button", { name: /^Recycle Bin(?: \(\d+\))?$/ });
+        assert.equal(await recycleBtn.getAttribute("aria-pressed"), "false", "Restore should exit Recycle Bin");
       } finally {
         const closeDriveBtn = driveUi.getByRole("button", { name: /close drive/i });
         if ((await closeDriveBtn.count()) > 0 && (await closeDriveBtn.isVisible().catch(() => false))) {

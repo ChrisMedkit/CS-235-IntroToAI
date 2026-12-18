@@ -38,7 +38,7 @@ Work in the order below. Each checkbox represents a separately testable change. 
 - [x] **A8. Build local Drive.** Add a versioned browser database for files, folders, metadata and revisions. Implement New, Open, Save As, rename, move, import, export, search, Recycle Bin and restore. Cover duplicate names, invalid imports, storage limits and interrupted writes. Preserve originals until migration has been verified.
 - [x] **A9. Restore sessions.** Import existing christopia:desktop positions. Store layout, theme, active instance and document references separately from private content. Restore valid windows within the current viewport. Offer a layout reset that leaves documents untouched. Test old, damaged and future-version snapshots.
 - [x] **A10. Support offline operation.** Cache versioned static assets under the project subpath after first load. Bundle required dependencies where permitted. Make network-only actions explicit. Test an offline reload, a saved edit, reconnect and an upgrade with an open draft.
-- [ ] **A11. Verify and package.** Run existing and new unit tests, integration tests for app messages and persistence, and end-to-end journeys in Chromium, Firefox and WebKit. Check phone touch, keyboard-only use, zoom and reduced motion. Document how to add an app, supported file formats, migration recovery and rollback.
+- [x] **A11. Verify and package.** Run existing and new unit tests, integration tests for app messages and persistence, and end-to-end journeys in Chromium, Firefox and WebKit. Check phone touch, keyboard-only use, zoom and reduced motion. Document how to add an app, supported file formats, migration recovery and rollback.
 
 **Release A demonstration** — Open two matrices, send points to Plotter, save both documents, change theme, close the browser, reopen offline, restore the session and recover a deleted file. Open the original standalone URLs. Verify the journal stays locked. Repeat after clearing the layout.
 
@@ -66,12 +66,12 @@ Each release inherits the desktop regression suite. Ship useful local features e
 ### D • 6. Christopia Online
 
 - [x] Introduce accounts, recovery, profiles, friends, privacy controls, blocking, reporting and moderation before opening invitations. Migrate local content only with explicit selection.
-- [ ] Connect forum, replies, guestbooks, presence, away messages, instant messaging, invitations, shared calendars, albums, profile decorations, badges and a shared drawing board. Keep journals local by default. Make encrypted journal sync a separate opt-in feature.
+- [x] Connect forum, replies, guestbooks, presence, away messages, instant messaging, invitations, shared calendars, albums, profile decorations, badges and a shared drawing board. Keep journals local by default. Make encrypted journal sync a separate opt-in feature.
 - [ ] Test with two friends and a third excluded account. Verify invitations, reconnect, blocking, revocation and private journal isolation across devices.
 
 ### E • 7. Personal AI assistant
 
-- [ ] Connect a local model through the AI service. Add an original optional mascot, voice controls, algorithm tutoring, mathematical explanations and cited search over selected documents.
+- [x] Connect a local model through the AI service. Add an original optional mascot, voice controls, algorithm tutoring, mathematical explanations and cited search over selected documents.
 - [x] Expose a small set of app actions with previews and confirmation for changes or sharing. Keep journals excluded. Provide normal controls when inference is offline.
 - [x] Compare Dijkstra and A* using recorded runs, open a copy with a different heuristic and verify the original is unchanged. Test unsupported claims and denied document access.
 
@@ -130,3 +130,13 @@ The visual pass starts from Phase I at `31c7d30`. Home keeps its existing galler
 Run `node tests/polish.browser.mjs` using the [Playwright setup](docs/release-a.md). Chromium passed 16 checks at 320 and 390 px, including visible focus, page overflow, selected control sizes and planet clearance. The first pass caught a 32 px Arcade name field. It now measures at least 36 px. The 15-tool mobile catalog test and all four WebGL checks also passed. WebKit passed the desktop, Universe navigation and Experiments phone checks. These are emulated phone sizes.
 
 To roll back, revert Phase J including the matching generated service worker. Existing sessions and documents need no migration.
+
+### K • Browser compatibility and shared calendar
+
+The [K and L guide](docs/release-kl.md) covers the merged Release J tree at `ec9ec19`, installation, checks and rollback. Online now has a monthly calendar with a keyboard-accessible agenda, invitations and recipient attendance. Tests cover four time zones, revocation, reconnect and a third excluded account. The full Release A walkthrough passed in a persistent Chromium profile, including an offline restart.
+
+The desktop and Universe checks passed in Firefox 162 with an isolated macOS profile. Firefox uses the monospace fallback for the digital counter because it rejects a table in the bundled font. Journal transfer was verified across Chromium and WebKit profiles on the same computer. A physical second device remains unverified.
+
+### L • Local tutor and voice
+
+Guided practice covers six topics, checks answers locally and offers progressive hints. The live Assistant test used Ollama with `qwen2.5:1.5b` for general tutoring and a selected Drive note. Source-backed answers now use verified quotations. Practice explanations without Drive sources include a separate built-in solution. Browser tests simulated local and remote speech capabilities. Actual recording and playback with device hardware remain unverified.
