@@ -363,6 +363,16 @@ function setupTestEnv({ reducedMotion = false, docReducedMotion } = {}) {
   };
 }
 
+async function waitFor(predicate, { timeoutMs = 10000, intervalMs = 10, description = "condition" } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  if (predicate()) return;
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}`);
+}
+
 test("formatTime and getVirtualCds produce valid deck metadata", () => {
   assert.equal(formatTime(0), "00:00");
   assert.equal(formatTime(65.9), "01:05");
@@ -379,9 +389,10 @@ test("formatTime and getVirtualCds produce valid deck metadata", () => {
 
 test("mount renders deck without autoplay or premature AudioContext", () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -404,15 +415,17 @@ test("mount renders deck without autoplay or premature AudioContext", () => {
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("user gesture play synthesizes track, activates AudioContext, and suspend/resume/destroy work cleanly", async () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -421,8 +434,10 @@ test("user gesture play synthesizes track, activates AudioContext, and suspend/r
     const playBtn = deck.querySelector('[data-action="play-pause"]');
     playBtn.click();
 
-    // Wait for async synthesis of the first track
-    await new Promise((r) => setTimeout(r, 1200));
+    // Wait for async synthesis of the first track to complete and start playback
+    await waitFor(() => deck.dataset.state === "playing", {
+      description: "first track synthesis and playback start",
+    });
 
     const audio = env.createdAudioInstances[0];
     assert.equal(env.audioCtxInstances.length, 1);
@@ -455,15 +470,17 @@ test("user gesture play synthesizes track, activates AudioContext, and suspend/r
     }
     assert.equal(env.root.innerHTML, "");
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("skin switching, mute/volume, and station selection work", () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -494,25 +511,32 @@ test("skin switching, mute/volume, and station selection work", () => {
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("stale synthesis is cancelled when switching tracks mid-flight", async () => {
   const env = setupTestEnv();
+  let handle;
   try {
-    const handle = mount({ root: env.root });
+    handle = mount({ root: env.root });
     const deck = env.root.children[0];
 
     const playBtn = deck.querySelector('[data-action="play-pause"]');
     const nextBtn = deck.querySelector('[data-action="next"]');
 
-    // Start synthesizing track 0, then immediately switch to track 1
+    // Start synthesizing track 0, wait until synthesis is in-flight, then switch to track 1
     playBtn.click();
-    await new Promise((r) => setTimeout(r, 15));
+    await waitFor(() => deck.dataset.state === "loading", {
+      timeoutMs: 5000,
+      description: "track 0 synthesis to enter loading state",
+    });
     nextBtn.click();
 
-    await new Promise((r) => setTimeout(r, 1400));
+    await waitFor(() => deck.dataset.state === "playing", {
+      description: "track 1 synthesis and playback start",
+    });
 
     const audio = env.createdAudioInstances[0];
     // Only the second track should have started playback; stale first synthesis was aborted
@@ -521,15 +545,17 @@ test("stale synthesis is cancelled when switching tracks mid-flight", async () =
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("local audio picker adds track to queue and revokes ObjectURL on destroy", async () => {
   const env = setupTestEnv();
+  let handle;
   try {
     const notices = [];
-    const handle = mount({
+    handle = mount({
       root: env.root,
       notify: (msg) => notices.push(msg),
     });
@@ -539,7 +565,10 @@ test("local audio picker adds track to queue and revokes ObjectURL on destroy", 
     fileInput.files = [{ name: "my-demo-song.mp3", type: "audio/mpeg", size: 1024 }];
     fileInput.dispatchEvent(new Event("change"));
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "local audio playback start",
+    });
 
     assert.equal(env.createdUrls.size, 1);
     assert.equal(env.createdAudioInstances[0].playCalls, 1);
@@ -550,20 +579,25 @@ test("local audio picker adds track to queue and revokes ObjectURL on destroy", 
       assert.ok(env.revokedUrls.has(url));
     }
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("respects documentElement.dataset.reducedMotion and live changes without stopping audio", async () => {
   const env = setupTestEnv({ reducedMotion: false, docReducedMotion: "true" });
+  let handle;
   try {
-    const handle = mount({ root: env.root });
+    handle = mount({ root: env.root });
     const deck = env.root.children[0];
     const fileInput = deck.querySelector('[data-role="file-input"]');
     fileInput.files = [{ name: "reduced-motion-demo.mp3", type: "audio/mpeg", size: 1024 }];
     fileInput.dispatchEvent(new Event("change"));
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "reduced-motion local audio playback start",
+    });
 
     const audio = env.createdAudioInstances[0];
     assert.equal(audio.playCalls, 1);
@@ -587,40 +621,50 @@ test("respects documentElement.dataset.reducedMotion and live changes without st
     assert.equal(env.observers.length, 1);
     assert.equal(env.observers[0].disconnected, true);
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("documentElement.dataset.reducedMotion='false' overrides system matchMedia", async () => {
   const env = setupTestEnv({ reducedMotion: true, docReducedMotion: "false" });
+  let handle;
   try {
-    const handle = mount({ root: env.root });
+    handle = mount({ root: env.root });
     const deck = env.root.children[0];
     const fileInput = deck.querySelector('[data-role="file-input"]');
     fileInput.files = [{ name: "override-demo.mp3", type: "audio/mpeg", size: 1024 }];
     fileInput.dispatchEvent(new Event("change"));
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "override local audio playback start",
+    });
 
     assert.equal(deck.dataset.state, "playing");
     assert.ok(env.activeRafs.size > 0);
 
     handle.destroy();
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
 
 test("falls back to system matchMedia in standalone mock and cleans up listeners on destroy", async () => {
   const env = setupTestEnv({ reducedMotion: true });
+  let handle;
   try {
-    const handle = mount({ root: env.root });
+    handle = mount({ root: env.root });
     const deck = env.root.children[0];
     const fileInput = deck.querySelector('[data-role="file-input"]');
     fileInput.files = [{ name: "fallback-demo.mp3", type: "audio/mpeg", size: 1024 }];
     fileInput.dispatchEvent(new Event("change"));
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => deck.dataset.state === "playing", {
+      timeoutMs: 5000,
+      description: "fallback local audio playback start",
+    });
 
     const audio = env.createdAudioInstances[0];
     assert.equal(audio.paused, false);
@@ -640,6 +684,7 @@ test("falls back to system matchMedia in standalone mock and cleans up listeners
     env.setMatchMediaReducedMotion(false);
     assert.equal(env.activeRafs.size, 0);
   } finally {
+    handle?.destroy();
     env.cleanup();
   }
 });
