@@ -127,8 +127,14 @@
 .os-textarea:focus-visible,
 .os-select:focus-visible,
 .os-swatch:focus-visible {
-  outline: 2px dotted var(--accent-strong, #0b5f8f);
+  outline: 2px solid #062538;
   outline-offset: 2px;
+}
+
+.os-btn-primary:focus-visible,
+.os-subtab.is-active:focus-visible,
+.os-friend-btn.is-active:focus-visible {
+  box-shadow: inset 0 0 0 2px #ffffff;
 }
 
 .os-btn:disabled {
@@ -619,5 +625,51 @@
 
   .os-photo-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .os-btn,
+  .os-subtab,
+  .os-friend-btn,
+  .os-input,
+  .os-select {
+    min-height: 38px;
+  }
+
+  .os-btn-danger {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+
+  .os-swatch {
+    width: 32px;
+    height: 32px;
+  }
+
+  .os-color-input {
+    width: 44px;
+    height: 34px;
+  }
+
+  .os-checkbox-row {
+    min-height: 36px;
+    align-items: center;
+  }
+
+  .os-checkbox-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .os-panel {
+    padding: 8px;
+  }
+
+  .os-friend-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

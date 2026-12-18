@@ -369,13 +369,53 @@ html.embedded #assistant-controls .window-body {
   }
 
   .button-row button,
-  .assistant-inline-actions button {
+  .assistant-inline-actions button,
+  .chat-actions button {
     flex: 1 1 auto;
   }
 }
 
-@media (pointer: coarse) {
+.assistant-layout button:focus-visible,
+.assistant-layout input:focus-visible,
+.assistant-layout select:focus-visible,
+.assistant-layout textarea:focus-visible,
+.assistant-layout a:focus-visible {
+  outline: 2px solid #062538;
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .assistant-layout button,
+  .assistant-layout input:not([type="checkbox"]),
+  .assistant-layout select {
+    min-height: 38px;
+  }
+
   .source-item {
-    min-height: 32px;
+    min-height: 38px;
+    padding: 4px 6px;
+  }
+
+  .source-item input[type="checkbox"],
+  .assistant-connect-form .field-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+
+  .assistant-connect-form .field-row {
+    align-items: center;
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 400px) {
+  .assistant-panel,
+  .cited-excerpts-panel {
+    padding: 6px 8px;
+  }
+
+  .chat-log {
+    padding: 8px;
   }
 }

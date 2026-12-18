@@ -115,6 +115,15 @@ dialog.universe-dialog::backdrop {
   font-weight: 700;
 }
 
+.universe-mode-btn:focus-visible,
+.universe-close-btn:focus-visible,
+.universe-retry-btn:focus-visible,
+.universe-mini-btn:focus-visible,
+.universe-filter-btn:focus-visible {
+  outline: 2px solid var(--accent-strong, #073d60);
+  outline-offset: -3px;
+}
+
 .universe-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
@@ -263,6 +272,8 @@ dialog.universe-dialog::backdrop {
 .universe-newtab-link:focus-visible {
   background: var(--select, #0b6fa4);
   color: #ffffff;
+  outline: 2px solid var(--accent-strong, #073d60);
+  outline-offset: 2px;
 }
 
 .universe-panel {
@@ -467,6 +478,30 @@ dialog.universe-dialog .universe-optin-checkbox:focus-visible {
 
   .universe-panel {
     overflow: visible;
+  }
+
+  .universe-mode-btn,
+  .universe-close-btn {
+    min-height: 36px;
+    padding: 4px 10px;
+  }
+
+  .universe-retry-btn,
+  .universe-mini-btn,
+  .universe-filter-btn,
+  .universe-newtab-link {
+    min-height: 44px;
+    padding: 4px 10px;
+  }
+
+  .universe-panel-item .universe-tool-link,
+  .universe-tool-card .universe-tool-link {
+    min-height: 44px;
+  }
+
+  .universe-optin-label {
+    align-items: center;
+    min-height: 44px;
   }
 }
 

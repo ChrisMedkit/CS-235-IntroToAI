@@ -13,6 +13,14 @@
   font-family: var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
 }
 
+.universe-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  overflow: hidden;
+}
+
 .universe-canvas {
   position: absolute;
   inset: 0;
@@ -70,8 +78,9 @@
 }
 
 .universe-planet-btn:focus-visible {
-  outline: 2px dotted #ffffff;
+  outline: 2px solid #ffffff;
   outline-offset: 4px;
+  box-shadow: 0 0 0 2px rgba(6, 13, 24, 0.85);
 }
 
 .universe-planet-badge {
@@ -83,21 +92,22 @@
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(8, 22, 38, 0.84);
-  color: #eef7ff;
+  border: 1px solid rgba(210, 236, 255, 0.68);
+  background: rgba(6, 18, 32, 0.92);
+  color: #ffffff;
   font: 700 11px/1.25 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
   white-space: nowrap;
   box-shadow:
     inset 1px 1px 0 rgba(255, 255, 255, 0.28),
-    0 2px 6px rgba(0, 0, 0, 0.45);
+    0 2px 6px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
   cursor: pointer;
 }
 
 .universe-planet-count {
   padding: 0 4px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
   font-weight: 400;
   font-size: 10px;
 }
@@ -112,12 +122,12 @@
   align-items: center;
   gap: 6px;
   min-width: 44px;
-  min-height: 36px;
+  min-height: 38px;
   max-width: 176px;
   padding: 4px 8px;
-  border: 1px solid var(--border, #6f94b0);
-  background: var(--glass, rgba(232, 245, 252, 0.92));
-  color: var(--text, #0b1e2d);
+  border: 1px solid var(--border, #4f7899);
+  background: var(--glass, rgba(240, 249, 255, 0.96));
+  color: var(--text, #081826);
   text-decoration: none;
   font: 600 11px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
   box-shadow:
@@ -134,8 +144,9 @@
 .universe-tool-anchor:focus-visible {
   background: var(--select, #0b6fa4);
   color: #ffffff;
-  outline: 2px dotted #ffffff;
+  outline: 2px solid #ffffff;
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px #062b45;
 }
 
 .universe-tool-icon {
@@ -157,8 +168,8 @@
   left: 0;
   top: 0;
   pointer-events: auto;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -226,7 +237,7 @@
 }
 
 .universe-ctrl-btn:focus-visible {
-  outline: 1px dotted #000000;
+  outline: 2px solid var(--accent-strong, #073d60);
   outline-offset: -3px;
 }
 
@@ -238,29 +249,56 @@
 }
 
 @media (max-width: 520px) {
-  .universe-controls {
-    bottom: 6px;
-    padding: 3px 4px;
-    gap: 3px;
+  .universe-scene {
+    display: flex;
+    flex-direction: column;
   }
 
-  .universe-ctrl-btn {
-    min-width: 28px;
-    min-height: 28px;
-    padding: 2px 6px;
-    font-size: 11px;
+  .universe-viewport {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 300px;
+  }
+
+  .universe-controls {
+    position: static;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 6px;
+    gap: 4px;
+    background: var(--glass, rgba(226, 242, 251, 0.98));
+    border: 0;
+    border-top: 1px solid var(--border, #6d91ad);
+    box-shadow: inset 0 1px 0 #ffffff;
+  }
+
+  .universe-ctrl-sep {
+    display: none;
+  }
+
+  .universe-controls .universe-ctrl-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 10px;
+    font-size: 12px;
   }
 
   .universe-tool-anchor {
+    min-height: 44px;
     max-width: 138px;
-    padding: 3px 6px;
-    font-size: 10px;
+    padding: 4px 7px;
+    font-size: 11px;
   }
 
   .universe-tool-icon {
-    width: 15px;
-    height: 15px;
-    flex-basis: 15px;
+    width: 16px;
+    height: 16px;
+    flex-basis: 16px;
   }
 
   .universe-planet-badge {
