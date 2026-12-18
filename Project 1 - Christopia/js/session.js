@@ -36,8 +36,15 @@ function parseVersion(value) {
   if (value === Infinity) return Infinity;
   if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
   if (typeof value === "string") {
-    const match = value.trim().match(/^v?(\d+(?:\.\d+)?)(?:\.\d+)*$/i);
-    return match ? Number(match[1]) : null;
+    const match = value.trim().match(/^v?(\d+(?:\.\d+)?)((?:\.\d+)*)$/i);
+    if (!match) return null;
+    const base = Number(match[1]);
+    if (!Number.isFinite(base)) return null;
+    const hasNonZeroSub = match[2] && /[1-9]/.test(match[2]);
+    if (hasNonZeroSub && base >= SESSION_VERSION) {
+      return base + Number.EPSILON;
+    }
+    return base;
   }
   return null;
 }

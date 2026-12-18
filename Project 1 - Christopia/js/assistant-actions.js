@@ -425,6 +425,9 @@ export function initAssistantActions(options) {
 
     const onLoad = async () => {
       if (destroyed || activeFrame !== iframe) return;
+      if (iframe.contentDocument?.location?.href === "about:blank") return;
+      iframe.removeEventListener("load", onLoad);
+      iframe.removeEventListener("error", onError);
       try {
         await writeCS("graphs", iframe.contentDocument, copyRecord);
         if (destroyed || activeFrame !== iframe) return;
@@ -440,19 +443,21 @@ export function initAssistantActions(options) {
 
     const onError = () => {
       if (destroyed || activeFrame !== iframe) return;
+      iframe.removeEventListener("load", onLoad);
+      iframe.removeEventListener("error", onError);
       setStatus("Failed to load interactive graphs frame.", true);
     };
 
-    iframe.addEventListener("load", onLoad, { once: true });
-    iframe.addEventListener("error", onError, { once: true });
+    iframe.addEventListener("load", onLoad);
+    iframe.addEventListener("error", onError);
     activeFrameCleanup = () => {
       iframe.removeEventListener("load", onLoad);
       iframe.removeEventListener("error", onError);
     };
 
+    iframe.src = GRAPH_EMBED_URL;
     iframePanel.append(header, iframe);
     iframePanel.hidden = false;
-    iframe.src = GRAPH_EMBED_URL;
   }
 
   async function confirmOpenGraph(action) {
