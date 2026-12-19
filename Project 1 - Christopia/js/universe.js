@@ -77,6 +77,8 @@ export function installUniverse(shell) {
   const btnList = document.getElementById("universe-list");
   const sceneRoot = document.getElementById("universe-scene-root");
   const listView = document.getElementById("universe-list-view");
+  const expeditionRoot = document.getElementById("universe-expedition");
+  const expeditionButtons = Array.from(dialog.querySelectorAll("[data-expedition-enter]"));
   const panelDirectorySection = document.getElementById("universe-panel-directory-section");
   const panelDirectory = document.getElementById("universe-panel-directory");
   const planetFiltersEl = document.getElementById("universe-planet-filters");
@@ -103,6 +105,11 @@ export function installUniverse(shell) {
   let selectedPlanetId = null;
   let scene = null;
   let sceneToken = 0;
+  let expedition = null;
+  let expeditionPlanetId = null;
+  let expeditionToken = 0;
+  let expeditionExitTimer = null;
+  let expeditionLauncherEl = null;
   let returnFocusOnClose = true;
 
   function isReducedMotion() {
@@ -120,6 +127,29 @@ export function installUniverse(shell) {
       } catch {
         // Ignore scene motion update failures.
       }
+    }
+    if (expedition && typeof expedition.setReducedMotion === "function") {
+      try {
+        expedition.setReducedMotion(reduced);
+      } catch {
+        // Ignore expedition motion update failures.
+      }
+    }
+  }
+
+  function getModeLabel() {
+    if (expeditionPlanetId) {
+      const activeDept = universe.find((d) => d.id === expeditionPlanetId);
+      return `${activeDept?.name ?? "Surface"} Surface`;
+    }
+    return mode === "3d" ? "3D View" : "List View";
+  }
+
+  function syncExpeditionButtons() {
+    for (const btn of expeditionButtons) {
+      const targetId = btn.dataset.expeditionEnter;
+      const isActive = Boolean(expeditionPlanetId && targetId === expeditionPlanetId);
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
     }
   }
 
@@ -151,6 +181,33 @@ export function installUniverse(shell) {
       scene = null;
     }
     sceneRoot.replaceChildren();
+  }
+
+  function clearExpeditionExitTimer() {
+    if (expeditionExitTimer !== null) {
+      clearTimeout(expeditionExitTimer);
+      expeditionExitTimer = null;
+    }
+  }
+
+  function destroyExpedition() {
+    clearExpeditionExitTimer();
+    if (expedition) {
+      try {
+        expedition.destroy?.();
+      } catch {
+        // Ignore errors from partial/failed expedition cleanup.
+      }
+      expedition = null;
+    }
+    expeditionPlanetId = null;
+    if (expeditionRoot) {
+      delete expeditionRoot.dataset.expeditionState;
+      expeditionRoot.hidden = true;
+      expeditionRoot.replaceChildren();
+    }
+    dialog.dataset.expeditionActive = "false";
+    syncExpeditionButtons();
   }
 
   function renderListView() {
@@ -277,7 +334,7 @@ export function installUniverse(shell) {
     const dept = validId ? universe.find((d) => d.id === validId) : null;
     setStatus(
       dept ? `Selected ${dept.name} (${dept.satellites.length} tools)` : `Showing all ${totalTools} tools`,
-      mode === "3d" ? "3D View" : "List View",
+      getModeLabel(),
     );
   }
 
@@ -290,7 +347,7 @@ export function installUniverse(shell) {
       secretMessageEl.textContent = message;
       secretMessageEl.hidden = false;
     }
-    setStatus(message, mode === "3d" ? "3D View" : "List View");
+    setStatus(message, getModeLabel());
     if (typeof shell?.notify === "function") {
       const awardNote = state.enabled ? " Discovery recorded." : "";
       shell.notify(`${message}${awardNote}`, { title: "Christopia Universe" });
@@ -348,8 +405,140 @@ export function installUniverse(shell) {
     }
   }
 
+  function handleExpeditionFailure(err) {
+    const returnTarget = expeditionLauncherEl;
+    destroyExpedition();
+    const reason = err?.message ? ` (${err.message})` : "";
+    setMode(mode, {
+      notice: `Surface expedition unavailable${reason}. Returned to ${mode === "3d" ? "3D" : "List"} view.`,
+      showRetry: false,
+    });
+    if (returnTarget?.isConnected && !returnTarget.closest("[hidden]")) {
+      returnTarget.focus({ preventScroll: true });
+    }
+  }
+
+  async function enterExpedition(planetId, { launcher } = {}) {
+    const dept = universe.find((d) => d.id === planetId);
+    if (!dept || !expeditionRoot) return;
+
+    if (expeditionPlanetId === dept.id && expedition) {
+      const firstFocusable = getFocusableElements(expeditionRoot)[0] ?? expeditionRoot;
+      firstFocusable?.focus?.({ preventScroll: true });
+      return;
+    }
+
+    const token = ++expeditionToken;
+    sceneToken += 1;
+    destroyScene();
+    destroyExpedition();
+
+    expeditionPlanetId = dept.id;
+    expeditionLauncherEl =
+      launcher ?? expeditionButtons.find((btn) => btn.dataset.expeditionEnter === dept.id) ?? null;
+    selectedPlanetId = dept.id;
+
+    if (btn3d) btn3d.setAttribute("aria-pressed", "false");
+    if (btnList) btnList.setAttribute("aria-pressed", "false");
+    sceneRoot.hidden = true;
+    listView.hidden = true;
+    if (panelDirectorySection) panelDirectorySection.hidden = false;
+    renderPanelDirectory();
+    setNotice(null);
+    syncExpeditionButtons();
+    dialog.dataset.expeditionActive = "true";
+
+    expeditionRoot.hidden = false;
+    expeditionRoot.dataset.expeditionState = isReducedMotion() ? "active" : "entering";
+    expeditionRoot.replaceChildren(
+      el("p", {
+        className: "universe-expedition-loading",
+        textContent: `Loading ${dept.name} surface…`,
+      }),
+    );
+    setStatus(`Exploring ${dept.name}…`, `${dept.name} Surface`);
+
+    try {
+      const mod = await import("./universe-expedition.js");
+      if (token !== expeditionToken || !dialog.open) {
+        return;
+      }
+      const createExpedition = mod?.createExpedition;
+      if (typeof createExpedition !== "function") {
+        throw new Error("Expedition module unavailable");
+      }
+      expeditionRoot.replaceChildren();
+      const instance = createExpedition({
+        root: expeditionRoot,
+        planet: {
+          id: dept.id,
+          name: dept.name,
+          satellites: [...dept.satellites],
+        },
+        reducedMotion: isReducedMotion(),
+        onExit: () => {
+          if (token !== expeditionToken) return;
+          exitExpedition({ restoreFocus: true });
+        },
+        onSecret: handleSecret,
+      });
+      if (token !== expeditionToken || !dialog.open) {
+        try {
+          instance?.destroy?.();
+        } catch {
+          // Ignore stale teardown error.
+        }
+        expeditionRoot.replaceChildren();
+        return;
+      }
+      if (!instance || typeof instance.destroy !== "function") {
+        throw new Error("Invalid expedition instance");
+      }
+      expedition = instance;
+      expeditionRoot.dataset.expeditionState = "active";
+      setStatus(`Exploring ${dept.name} (${dept.satellites.length} tools)`, `${dept.name} Surface`);
+
+      const firstFocusable = getFocusableElements(expeditionRoot)[0] ?? expeditionRoot;
+      firstFocusable?.focus?.({ preventScroll: true });
+    } catch (error) {
+      if (token !== expeditionToken) return;
+      handleExpeditionFailure(error);
+    }
+  }
+
+  function exitExpedition({ restoreFocus = true, nextMode = mode } = {}) {
+    if (!expeditionPlanetId && (!expeditionRoot || expeditionRoot.hidden)) {
+      return;
+    }
+    const token = ++expeditionToken;
+    const focusTarget = restoreFocus ? expeditionLauncherEl : null;
+
+    const finishExit = () => {
+      expeditionExitTimer = null;
+      if (token !== expeditionToken || !dialog.open) return;
+      destroyExpedition();
+      setMode(nextMode);
+      if (focusTarget?.isConnected && !focusTarget.closest("[hidden]")) {
+        focusTarget.focus({ preventScroll: true });
+      } else if (restoreFocus) {
+        (nextMode === "list" ? btnList : btn3d)?.focus?.({ preventScroll: true });
+      }
+    };
+
+    if (isReducedMotion() || !expeditionRoot || expeditionRoot.hidden) {
+      finishExit();
+      return;
+    }
+
+    expeditionRoot.dataset.expeditionState = "exiting";
+    clearExpeditionExitTimer();
+    expeditionExitTimer = setTimeout(finishExit, 180);
+  }
+
   function setMode(nextMode, { notice = null, showRetry = false } = {}) {
     const token = ++sceneToken;
+    expeditionToken += 1;
+    destroyExpedition();
     destroyScene();
     mode = nextMode === "3d" ? "3d" : "list";
 
@@ -395,10 +584,10 @@ export function installUniverse(shell) {
     initialFocus?.focus?.({ preventScroll: true });
   }
 
-  function getFocusableElements() {
+  function getFocusableElements(container = dialog) {
     const selector =
       'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-    return Array.from(dialog.querySelectorAll(selector)).filter((node) => {
+    return Array.from(container.querySelectorAll(selector)).filter((node) => {
       if (node.disabled || node.closest("[hidden], [inert]")) return false;
       const style = window.getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden") return false;
@@ -408,9 +597,11 @@ export function installUniverse(shell) {
 
   function closeDialog({ restoreFocus = true } = {}) {
     sceneToken += 1;
+    expeditionToken += 1;
     // Prevent the async native `close` event from restoring focus after we
     // have already handled it (or after `onLaunch` focuses the tool window).
     returnFocusOnClose = false;
+    destroyExpedition();
     destroyScene();
     if (dialog.open) {
       dialog.close();
@@ -452,6 +643,11 @@ export function installUniverse(shell) {
   dialog.addEventListener(
     "click",
     (e) => {
+      const expeditionBtn = e.target?.closest?.("[data-expedition-enter]");
+      if (expeditionBtn) {
+        void enterExpedition(expeditionBtn.dataset.expeditionEnter, { launcher: expeditionBtn });
+        return;
+      }
       const secretBtn = e.target?.closest?.("[data-universe-secret]");
       if (secretBtn) {
         handleSecret(secretBtn.dataset.universeSecret);
@@ -484,6 +680,10 @@ export function installUniverse(shell) {
       if (!dialog.open) return;
       if (e.key === "Escape") {
         e.preventDefault();
+        if (expeditionPlanetId || (expeditionRoot && !expeditionRoot.hidden)) {
+          exitExpedition({ restoreFocus: true });
+          return;
+        }
         closeDialog({ restoreFocus: true });
         return;
       }
@@ -513,6 +713,10 @@ export function installUniverse(shell) {
     "cancel",
     (e) => {
       e.preventDefault();
+      if (expeditionPlanetId || (expeditionRoot && !expeditionRoot.hidden)) {
+        exitExpedition({ restoreFocus: true });
+        return;
+      }
       closeDialog({ restoreFocus: true });
     },
     { signal },
@@ -522,6 +726,8 @@ export function installUniverse(shell) {
     "close",
     () => {
       sceneToken += 1;
+      expeditionToken += 1;
+      destroyExpedition();
       destroyScene();
       const shouldRestore = returnFocusOnClose;
       returnFocusOnClose = true;

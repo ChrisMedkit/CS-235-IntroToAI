@@ -66,21 +66,20 @@ export function validateState(data) {
 }
 
 /**
- * Atomically write JSON data to `filePath` using write -> fsync -> rename.
+ * Atomically write raw string or Buffer data to `filePath` using write -> fsync -> rename.
  * @param {string} filePath
- * @param {unknown} data
+ * @param {string | Buffer} payload
  */
-export async function atomicWriteJson(filePath, data) {
+export async function atomicWriteRaw(filePath, payload) {
   const dir = path.dirname(filePath);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
 
   const tmpPath = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${crypto.randomUUID()}`);
-  const payload = JSON.stringify(data, null, 2) + "\n";
 
   let fh;
   try {
     fh = await fs.open(tmpPath, "w", 0o600);
-    await fh.writeFile(payload, "utf8");
+    await fh.writeFile(payload, typeof payload === "string" ? "utf8" : undefined);
     await fh.sync();
     await fh.close();
     fh = undefined;
@@ -113,6 +112,16 @@ export async function atomicWriteJson(filePath, data) {
     }
     throw err;
   }
+}
+
+/**
+ * Atomically write JSON data to `filePath` using write -> fsync -> rename.
+ * @param {string} filePath
+ * @param {unknown} data
+ */
+export async function atomicWriteJson(filePath, data) {
+  const payload = JSON.stringify(data, null, 2) + "\n";
+  await atomicWriteRaw(filePath, payload);
 }
 
 export function isPlainObject(value) {

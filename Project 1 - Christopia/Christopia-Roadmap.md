@@ -140,3 +140,11 @@ The desktop and Universe checks passed in Firefox 162 with an isolated macOS pro
 ### L • Local tutor and voice
 
 Guided practice covers six topics, checks answers locally and offers progressive hints. The live Assistant test used Ollama with `qwen2.5:1.5b` for general tutoring and a selected Drive note. Source-backed answers now use verified quotations. Practice explanations without Drive sources include a separate built-in solution. Browser tests simulated local and remote speech capabilities. Actual recording and playback with device hardware remain unverified.
+
+### M • Planet expeditions
+
+Open Tools → Universe → Explore Surface from either List or 3D. The three walkable maps connect to all 15 desktop tools. Each has a hidden location. Motion settings apply to landings and ambient animation. Discovery tracking remains optional.
+
+### N • Release and recovery
+
+The [M and N guide](docs/release-mn.md) covers startup measurements, verification, static packaging and private server recovery. The public package includes vendor notices. The server now backs up Home and Online together, and each site path maintains its own offline cache.

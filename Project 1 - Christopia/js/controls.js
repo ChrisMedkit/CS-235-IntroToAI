@@ -2,7 +2,7 @@
 // reduced motion, optional startup/shutdown sequences, notifications, shortcuts,
 // bundled catalog toggles, and Task Manager.
 import { TOOLS } from "./tools.js";
-import { HOME_SERVICES } from "./services.js";
+import { HOME_SERVICES } from "./service-catalog.js";
 import { el } from "./dom.js";
 
 export const PREFS_KEY = "christopia:controls:v1";

@@ -7,11 +7,11 @@ import {
   convertRecord,
   validateRecord,
 } from "./records.js";
-import { labs as MATH_LABS } from "./labs/math.js";
+import { MATH_LAB_IDS as KNOWN_MATH_LAB_IDS } from "./labs/ids.js";
 
 export const MATH_APPS = MATH_APP_IDS;
 
-const MATH_LAB_IDS = new Set(MATH_LABS.map((lab) => lab.id));
+const MATH_LAB_IDS = new Set(KNOWN_MATH_LAB_IDS);
 const LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const LAB_CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;

@@ -127,20 +127,27 @@ Creates or updates an opaque client Drive item (including `trashed` state) with 
 
 ## Local CLI Backup & Restore
 
-Backup and restore are local-only CLI operations (never exposed over HTTP). Stop the server before running backup/restore against a live data directory.
+Backup and restore are local-only CLI operations (never exposed over HTTP). There are no automatic or scheduled backups. Stop the server before running backup/restore against a live data directory.
 
 ```bash
 cd christopia-server
 
-# Create a SHA-256 checksummed backup (updates lastBackupAt in state.json)
-node src/cli.mjs backup --out /path/to/outside-repo/christopia-backup.json
+# Create a SHA-256 checksummed v2 backup of state.json and (if present) online.json
+node src/cli.mjs backup --out /path/to/outside-repo/christopia-backup.json [--data-dir /path/to/outside-repo/data]
 
-# Restore into a clean data directory
+# Restore into a clean data directory (supports both v2 and existing v1 backups)
 node src/cli.mjs restore --in /path/to/outside-repo/christopia-backup.json --data-dir /path/to/outside-repo/clean-data
 
-# Overwrite an existing state.json (requires --force)
+# Overwrite an existing state.json or online.json (requires --force)
 node src/cli.mjs restore --in /path/to/outside-repo/christopia-backup.json --force
 ```
+
+### Included Data, Security Exclusions & Limitations
+
+- **Included**: `state.json` (Drive files, jobs, metrics, idempotency records, `lastBackupAt`) and, if present, `online.json` (accounts, friends/requests/blocks, reports, social items, encrypted journal vaults, arcade boards, experiments, and used invite-code audit records).
+- **Excluded on backup & restore**: Active `sessions` and unused/active `inviteCodes` are stripped for security. Restored users must sign in again, and previously unredeemed signup codes cannot be used after restore.
+- **Validation & failure safety**: Backups are validated and SHA-256 verified before acquiring locks or writing. Both `.christopia.lock` and `.christopia-online.lock` are acquired to coordinate with online writes. If a restore fails mid-way (including partial writes), previous `state.json` and `online.json` are rolled back. Restoring into a non-empty target (`state.json` or `online.json` present) is refused without `--force`. With `--force`, a `v2` backup without `online.json` removes any stale `online.json` for a clean full-snapshot restore, whereas legacy `v1` backups are Home-only and never remove or overwrite an existing `online.json`.
+- **Limitations**: Backup files must be written outside both `CHRISTOPIA_DATA_DIR` and the repository. `createBackup` requires `state.json` to exist and refuses to run while `christopia-server` is live.
 
 ## Running Tests
 
