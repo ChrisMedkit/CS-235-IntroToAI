@@ -253,7 +253,7 @@ test("rejects broken HTML, CSS, JS, and escaping references", (t) => {
   }
 });
 
-test("includes all seven allowlisted vendor license and notice files while excluding others", (t) => {
+test("includes all allowlisted vendor license and notice files while excluding others", (t) => {
   const { root, siteRoot } = createTempSite(t);
   const allowlistedNotices = [
     "vendor/98.css/LICENSE",
@@ -263,6 +263,10 @@ test("includes all seven allowlisted vendor license and notice files while exclu
     "vendor/mathjs/LICENSE",
     "vendor/plotly/LICENSE",
     "vendor/tesseract/LICENSE.md",
+    "vendor/tesseract/lang/LICENSE",
+    "vendor/tesseract/tesseract-core-LICENSE",
+    "vendor/tesseract/tesseract.min.js.LICENSE.txt",
+    "vendor/tesseract/worker.min.js.LICENSE.txt",
   ];
   for (const relPath of allowlistedNotices) {
     const absPath = join(siteRoot, relPath);

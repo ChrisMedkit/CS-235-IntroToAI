@@ -1,10 +1,32 @@
-// Notes Scanner page. Uses the Tesseract global from the CDN script (runs fully in the browser).
+// Notes Scanner page. Uses the bundled same-origin Tesseract 5.1.1 engine (runs fully offline in the browser).
 import { cleanOcrText, SCAN_STORAGE_KEY } from "./utils.js";
 import { download } from "./dom.js";
 
 const SCAN_HANDOFF_KEY = "christopia:openLastScan";
 const $ = (id) => document.getElementById(id);
 const isEmbedded = () => document.documentElement.classList.contains("embedded");
+
+/** Resolve a bundled Tesseract asset URL against the same origin and subpath. */
+export function resolveTesseractAsset(relFromVendor) {
+  const base =
+    typeof import.meta !== "undefined" && /^https?:/i.test(import.meta.url)
+      ? import.meta.url
+      : typeof window !== "undefined" && window.location?.href
+        ? new URL("../js/scanner.js", window.location.href).href
+        : import.meta.url;
+  return new URL(`../vendor/tesseract/${relFromVendor}`, base).href;
+}
+
+/** Build explicit same-origin Tesseract worker options with no CDN fallbacks. */
+export function getTesseractOptions(logger) {
+  return {
+    workerPath: resolveTesseractAsset("worker.min.js"),
+    corePath: resolveTesseractAsset("tesseract-core-lstm.js"),
+    langPath: resolveTesseractAsset("lang"),
+    workerBlobURL: false,
+    ...(logger ? { logger } : {}),
+  };
+}
 
 let previewUrl = null;
 let selectedFile = null;
@@ -159,9 +181,13 @@ function saveScan(text) {
  */
 async function scan(file, lang) {
   if (scanning || disposed) return;
+  const targetLang = lang || "eng";
+  if (targetLang !== "eng") {
+    $("scan-status").textContent = "Only English (eng) OCR is bundled for offline use.";
+    return;
+  }
   if (typeof Tesseract === "undefined") {
-    $("scan-status").textContent =
-      "OCR engine didn't load. Check your connection and reload to scan.";
+    $("scan-status").textContent = "OCR engine didn't load. Reload the page to try again.";
     return;
   }
   scanning = true;
@@ -173,9 +199,14 @@ async function scan(file, lang) {
     const logger = (m) => {
       if (!disposed) updateProgress(m);
     };
+    const tesseractOptions = getTesseractOptions(logger);
     let data;
     if (typeof Tesseract.createWorker === "function") {
-      const worker = await Tesseract.createWorker(lang, Tesseract.OEM?.LSTM_ONLY ?? 1, { logger });
+      const worker = await Tesseract.createWorker(
+        targetLang,
+        Tesseract.OEM?.LSTM_ONLY ?? 1,
+        tesseractOptions,
+      );
       if (disposed) {
         await Promise.resolve(worker.terminate?.()).catch(() => {});
         return;
@@ -183,7 +214,7 @@ async function scan(file, lang) {
       activeWorker = worker;
       ({ data } = await worker.recognize(file));
     } else {
-      ({ data } = await Tesseract.recognize(file, lang, { logger }));
+      ({ data } = await Tesseract.recognize(file, targetLang, tesseractOptions));
     }
     if (disposed) return;
     const text = cleanOcrText(data.text);
@@ -196,7 +227,7 @@ async function scan(file, lang) {
   } catch (err) {
     if (disposed) return;
     $("scan-status").textContent =
-      `Scan failed: ${err?.message ?? err}. Check your image and connection (the first scan downloads language data) and try again.`;
+      `Scan failed: ${err?.message ?? err}. Check your image and try again.`;
   } finally {
     scanning = false;
     if (activeWorker) {

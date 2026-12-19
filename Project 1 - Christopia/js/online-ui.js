@@ -221,7 +221,7 @@ export function initOnlineUi() {
         client,
         notify,
         refresh,
-        getBaseUrl: () => serverUrlInput.value,
+        getBaseUrl: () => client.getBaseUrl(),
       })
     : null;
 

@@ -1,11 +1,11 @@
 // Christopia offline Service Worker (A10).
 // Scoped to the project subpath (`./`); never intercepts sibling paths, external pages,
-// personal data endpoints, or Tesseract OCR runtime downloads (worker/WASM/traineddata).
+// personal data endpoints, or unbundled external OCR downloads.
 
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-e8975183a020";
+const CACHE_VERSION = "christopia-offline-9a910d54af8f";
 const PRECACHE_ASSETS = [
   "arcade.html",
   "assistant.html",
@@ -125,6 +125,7 @@ const PRECACHE_ASSETS = [
   "js/events.js",
   "js/experiment-editor.js",
   "js/experiment-records.js",
+  "js/experiment-recovery.js",
   "js/experiment-report-ui.js",
   "js/experiment-report.js",
   "js/experiment-sync.js",
@@ -250,7 +251,11 @@ const PRECACHE_ASSETS = [
   "vendor/katex/katex.min.js",
   "vendor/mathjs/math.min.js",
   "vendor/plotly/plotly-2.35.2.min.js",
+  "vendor/tesseract/lang/eng.traineddata.gz",
+  "vendor/tesseract/tesseract-core-lstm.js",
+  "vendor/tesseract/tesseract-core-lstm.wasm",
   "vendor/tesseract/tesseract.min.js",
+  "vendor/tesseract/worker.min.js",
 ];
 // END GENERATED MANIFEST
 
@@ -650,7 +655,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // External pages and dynamic OCR worker/WASM/language downloads are never cached.
+  // External pages and unbundled external OCR downloads are never cached.
   if (request.mode === "navigate") return;
   const alias = Object.hasOwn(CDN_ALIASES, url.href) ? CDN_ALIASES[url.href] : null;
   if (!alias) return;
