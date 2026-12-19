@@ -55,6 +55,10 @@ const RUNTIME_EXTENSIONS = new Set([
   ".woff2",
 ]);
 
+const ALLOWED_EXACT_PATHS = new Set([
+  "vendor/tesseract/lang/eng.traineddata.gz",
+]);
+
 function toPosix(relPath) {
   return relPath.split("\\").join("/");
 }
@@ -79,9 +83,10 @@ export function collectPrecacheAssets(siteRoot = SITE_ROOT) {
       if (!entry.isFile()) continue;
       if (EXCLUDED_FILES.has(entry.name) || entry.name.startsWith(".")) continue;
       if (/\.(?:md|docx|pdf)$/i.test(entry.name)) continue;
+      const normalizedRelPath = posix.normalize(relPath);
       const ext = extname(entry.name).toLowerCase();
-      if (!RUNTIME_EXTENSIONS.has(ext)) continue;
-      assets.push(posix.normalize(relPath));
+      if (!ALLOWED_EXACT_PATHS.has(normalizedRelPath) && !RUNTIME_EXTENSIONS.has(ext)) continue;
+      assets.push(normalizedRelPath);
     }
   }
 

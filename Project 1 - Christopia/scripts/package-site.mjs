@@ -45,6 +45,10 @@ const ALLOWED_NOTICE_FILES = [
   "vendor/mathjs/LICENSE",
   "vendor/plotly/LICENSE",
   "vendor/tesseract/LICENSE.md",
+  "vendor/tesseract/lang/LICENSE",
+  "vendor/tesseract/tesseract-core-LICENSE",
+  "vendor/tesseract/tesseract.min.js.LICENSE.txt",
+  "vendor/tesseract/worker.min.js.LICENSE.txt",
 ];
 const ALLOWED_NOTICE_SET = new Set(ALLOWED_NOTICE_FILES);
 

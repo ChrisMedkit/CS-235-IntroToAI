@@ -148,3 +148,11 @@ Open Tools → Universe → Explore Surface from either List or 3D. The three wa
 ### N • Release and recovery
 
 The [M and N guide](docs/release-mn.md) covers startup measurements, verification, static packaging and private server recovery. The public package includes vendor notices. The server now backs up Home and Online together, and each site path maintains its own offline cache.
+
+### O • Deployment and privacy verification
+
+On December 19, 2026, all 245 live runtime files including the worker matched the merged M/N baseline at `f542898`. Synthetic profiles verified live editing, offline reconnect, report export, friendship revocation and encrypted Journal transfer between Chromium and WebKit. WebKit started and stopped a local speech voice. Device audio, microphone transcription, a physical second machine and a human pair session remain unverified. The experiment server address now follows the active connection even while the address field is being edited.
+
+### P • Christopia 2.0.0
+
+The [installation and recovery guide](docs/release-op.md) covers offline English scanning, opt-in experiment recovery, server setup, the two-person rehearsal and rollback. The release workflow targets the verified merge commit. Local recovery stores unsent edits on the device and requires an explicit restore before publication.

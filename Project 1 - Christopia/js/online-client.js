@@ -162,6 +162,10 @@ export function createOnlineClient({ fetchImpl } = {}) {
     baseUrl = DEFAULT_ONLINE_BASE_URL;
   }
 
+  function getBaseUrl() {
+    return baseUrl;
+  }
+
   function isSignedIn() {
     return typeof token === "string" && token.length > 0;
   }
@@ -271,6 +275,7 @@ export function createOnlineClient({ fetchImpl } = {}) {
     connect,
     request,
     disconnect,
+    getBaseUrl,
     isSignedIn,
   };
 }

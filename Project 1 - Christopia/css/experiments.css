@@ -35,6 +35,7 @@
 
 .exp-panel[hidden],
 .exp-conflict-banner[hidden],
+.exp-recovery-banner[hidden],
 .exp-section[hidden] {
   display: none;
 }
@@ -110,6 +111,7 @@
 
 .exp-input:focus-visible,
 .exp-select:focus-visible,
+.exp-checkbox:focus-visible,
 .exp-btn:focus-visible {
   outline: 2px solid #062538;
   outline-offset: 2px;
@@ -254,6 +256,59 @@
   background: #fff3cd;
   color: #5c4300;
   border: 1px solid #d39e00;
+}
+
+.exp-recovery-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(11 111 164 / 0.2);
+}
+
+.exp-recovery-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui, "Pixelated MS Sans Serif", Arial, sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exp-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent, #0b6fa4);
+  cursor: pointer;
+}
+
+.exp-checkbox:disabled {
+  cursor: not-allowed;
+}
+
+.exp-recovery-privacy {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.exp-recovery-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #e6f4fb;
+  color: #062538;
+  border: 1px solid var(--accent, #0b6fa4);
+}
+
+.exp-recovery-message {
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .exp-split {

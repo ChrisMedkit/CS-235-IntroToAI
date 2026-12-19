@@ -1,14 +1,13 @@
 // Offline support (A10): scoped Service Worker registration, upgrade draft protection,
-// tray offline/update status, and explicit network-only OCR guidance via #scan-status.
+// tray offline/update status, and offline OCR readiness guidance via #scan-status.
 
 export const OCR_ONLINE_MSG =
-  "OCR is network-only: scanning requires an internet connection to load the Tesseract worker, engine, and language data.";
+  "Ready to scan: bundled English OCR runs locally in your browser (works offline too).";
 export const OCR_OFFLINE_MSG =
-  "Offline: OCR is network-only and requires an internet connection (Tesseract worker, engine, and language data are not cached offline). You can still edit, copy, download, or send existing text to LaTeX.";
+  "Offline: bundled English OCR is ready to scan locally. You can still edit, copy, download, or send text to LaTeX.";
 export const OCR_RECONNECTED_MSG =
-  "Back online: OCR is network-only and ready to scan (requires downloading the Tesseract worker, engine, and language data if not yet loaded).";
+  "Back online: bundled English OCR is ready to scan (works offline too).";
 
-const OCR_SUFFIX = " (Offline: new OCR scans require a network connection.)";
 const FILTER_IDS = new Set(["forum-search", "forum-filter", "forum-sort", "page-search"]);
 const NON_DRAFT_INPUT_TYPES = new Set(["button", "submit", "reset", "image", "hidden"]);
 const MANAGED_OCR_MESSAGES = new Set([OCR_ONLINE_MSG, OCR_OFFLINE_MSG, OCR_RECONNECTED_MSG]);
@@ -207,7 +206,7 @@ function initBrowserOffline() {
     trayPill = document.createElement("span");
     trayPill.className = "offline-pill";
     trayPill.setAttribute("role", "status");
-    trayPill.title = "Offline mode: cached pages and local tools work; OCR requires network.";
+    trayPill.title = "Offline mode: cached pages, local tools, and bundled English OCR work offline.";
     Object.assign(trayPill.style, {
       marginRight: "6px",
       padding: "0 5px",
@@ -242,21 +241,16 @@ function initBrowserOffline() {
 
   function initScannerStatus() {
     const statusEl = document.getElementById("scan-status");
-    const formEl = document.getElementById("scan-form");
-    if (!statusEl || !formEl) return;
+    if (!statusEl) return;
 
     const updateOcrNotice = () => {
       const text = statusEl.textContent.trim();
       if (!navigator.onLine) {
-        if (!text || MANAGED_OCR_MESSAGES.has(text) || text.startsWith("Scan failed:")) {
+        if (!text || MANAGED_OCR_MESSAGES.has(text)) {
           statusEl.textContent = OCR_OFFLINE_MSG;
-        } else if (!text.endsWith(OCR_SUFFIX)) {
-          statusEl.textContent = text + OCR_SUFFIX;
         }
       } else if (text === OCR_OFFLINE_MSG) {
         statusEl.textContent = OCR_RECONNECTED_MSG;
-      } else if (text.endsWith(OCR_SUFFIX)) {
-        statusEl.textContent = text.slice(0, -OCR_SUFFIX.length);
       } else if (!text) {
         statusEl.textContent = OCR_ONLINE_MSG;
       }
@@ -265,24 +259,6 @@ function initBrowserOffline() {
     updateOcrNotice();
     window.addEventListener("online", updateOcrNotice);
     window.addEventListener("offline", updateOcrNotice);
-    document.getElementById("scan-file")?.addEventListener("change", () => {
-      queueMicrotask(() => {
-        if (!navigator.onLine && !statusEl.textContent.trim()) {
-          updateOcrNotice();
-        }
-      });
-    });
-
-    formEl.addEventListener(
-      "submit",
-      (event) => {
-        if (navigator.onLine) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        statusEl.textContent = OCR_OFFLINE_MSG;
-      },
-      true,
-    );
   }
 
   function notifyWaiting(reg) {
