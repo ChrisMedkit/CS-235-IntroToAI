@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"tests/**/*.test.js\"",
-    "test:desktop": "node tests/desktop.browser.mjs"
+    "test:desktop": "node tests/desktop.browser.mjs",
+    "manifest:check": "node scripts/generate-offline-manifest.mjs --check",
+    "package": "node scripts/package-site.mjs"
   }
 }

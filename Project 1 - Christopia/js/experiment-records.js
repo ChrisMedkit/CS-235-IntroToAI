@@ -8,8 +8,7 @@ import {
   create as createDriveItem,
 } from "./drive-store.js";
 import { validateRecord, LIMITS } from "./records.js";
-import { labs as mathLabs } from "./labs/math.js";
-import { labs as csLabs } from "./labs/cs.js";
+import { MATH_LAB_IDS, CS_LAB_IDS } from "./labs/ids.js";
 
 const SUPPORTED_SHARED_TYPES = new Set(["matrix", "note", "experiment"]);
 const SUPPORTED_EXPERIMENT_APPS = Object.freeze({
@@ -17,8 +16,8 @@ const SUPPORTED_EXPERIMENT_APPS = Object.freeze({
   "cs-lab": "cs",
 });
 const LAB_IDS_BY_CATEGORY = Object.freeze({
-  math: new Set(mathLabs.map((lab) => lab.id)),
-  cs: new Set(csLabs.map((lab) => lab.id)),
+  math: new Set(MATH_LAB_IDS),
+  cs: new Set(CS_LAB_IDS),
 });
 const LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
 // Control characters other than tab, LF, CR.

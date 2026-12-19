@@ -10,11 +10,11 @@ import {
   fitComplexity,
   explainRegex,
 } from "./cs-lib.js";
-import { labs as CS_LABS } from "./labs/cs.js";
+import { CS_LAB_IDS as KNOWN_CS_LAB_IDS } from "./labs/ids.js";
 
 export const CS_ADAPTER_SYMBOL = Symbol.for("christopia.csAdapter");
 export const CS_APP_IDS = Object.freeze(["sorting", "structures", "graphs", "bigo", "regex", "cs-lab"]);
-const CS_LAB_IDS = new Set(CS_LABS.map((lab) => lab.id));
+const CS_LAB_IDS = new Set(KNOWN_CS_LAB_IDS);
 const CS_LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
 const CS_LAB_MAX_INPUT = 64 * 1024;
 

@@ -1,0 +1,45 @@
+name: Christopia Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  christopia-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run Christopia site tests
+        working-directory: Project 1 - Christopia
+        run: npm test
+
+      - name: Run Christopia server tests
+        working-directory: christopia-server
+        run: npm test
+
+      - name: Check offline manifest
+        working-directory: Project 1 - Christopia
+        run: npm run manifest:check
+
+      - name: Package and verify public static site
+        working-directory: Project 1 - Christopia
+        run: |
+          node scripts/package-site.mjs "${{ runner.temp }}/christopia-site" --report "${{ runner.temp }}/christopia-package-report.json"
+          node scripts/package-site.mjs --verify "${{ runner.temp }}/christopia-site"
+
+      - name: Upload public static site artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: christopia-public-site
+          path: ${{ runner.temp }}/christopia-site
+          if-no-files-found: error

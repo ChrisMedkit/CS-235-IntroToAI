@@ -3,7 +3,6 @@
 import { el, toolLink } from "./dom.js";
 import { TOOLS, toolsFor } from "./tools.js";
 import { STICKERS } from "./stickers.js";
-import { initServicesRack } from "./services.js";
 
 // Load optional offline support if available without letting a missing module break the site.
 import("./offline.js").catch(() => {});
@@ -364,8 +363,15 @@ function initHitCounter() {
 /* ---------------- Home: services control panel ---------------- */
 
 /** Home's control panel: hydrate the 6-bay glass-blue services rack if present on this page. */
-function renderServices() {
-  initServicesRack();
+async function renderServices() {
+  const container = document.getElementById("services");
+  if (!container) return;
+  try {
+    const { initServicesRack } = await import("./services.js");
+    initServicesRack({ container });
+  } catch {
+    // Keep the static HTML fallback inside #services if services.js fails to load.
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

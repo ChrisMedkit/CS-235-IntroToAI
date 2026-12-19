@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-66c538f286ba";
+const CACHE_VERSION = "christopia-offline-e8975183a020";
 const PRECACHE_ASSETS = [
   "arcade.html",
   "assistant.html",
@@ -38,6 +38,7 @@ const PRECACHE_ASSETS = [
   "css/online.css",
   "css/services.css",
   "css/style.css",
+  "css/universe-expedition.css",
   "css/universe-scene.css",
   "css/universe.css",
   "css/windows.css",
@@ -135,6 +136,7 @@ const PRECACHE_ASSETS = [
   "js/graphs.js",
   "js/journal.js",
   "js/labs/cs.js",
+  "js/labs/ids.js",
   "js/labs/math.js",
   "js/labs/playback.js",
   "js/labs/render.js",
@@ -159,6 +161,7 @@ const PRECACHE_ASSETS = [
   "js/regex.js",
   "js/scanner.js",
   "js/script.js",
+  "js/service-catalog.js",
   "js/service-windows.js",
   "js/services.js",
   "js/session.js",
@@ -168,6 +171,7 @@ const PRECACHE_ASSETS = [
   "js/storage.js",
   "js/structures.js",
   "js/tools.js",
+  "js/universe-expedition.js",
   "js/universe-model.js",
   "js/universe-navigation.js",
   "js/universe-renderer.js",
@@ -506,12 +510,22 @@ function buildPrecacheMap(scopeUrl) {
   return map;
 }
 
+function buildScopeCacheSuffix(scopeUrl) {
+  return `::${encodeURIComponent(scopeUrl.pathname)}`;
+}
+
+function isOwnedPreviousCacheKey(key) {
+  return key.startsWith(CACHE_PREFIX) && key.endsWith(SCOPE_CACHE_SUFFIX) && key !== CACHE_NAME;
+}
+
 const SCOPE_URL = getScopeUrl();
+const SCOPE_CACHE_SUFFIX = buildScopeCacheSuffix(SCOPE_URL);
+const CACHE_NAME = `${CACHE_VERSION}${SCOPE_CACHE_SUFFIX}`;
 const SW_PATH = new URL("sw.js", SCOPE_URL).pathname;
 const PRECACHE_PATH_MAP = buildPrecacheMap(SCOPE_URL);
 
 async function precacheAll() {
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await caches.open(CACHE_NAME);
   const urls = PRECACHE_ASSETS.map((rel) => new URL(rel, SCOPE_URL).href);
   const batchSize = 8;
   for (let i = 0; i < urls.length; i += batchSize) {
@@ -538,7 +552,7 @@ function cleanCachedResponse(response) {
 }
 
 async function servePrecached(canonicalUrl, request) {
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(canonicalUrl);
   if (cached) return cleanCachedResponse(cached);
 
@@ -552,7 +566,7 @@ async function servePrecached(canonicalUrl, request) {
 
 async function serveVendoredCdn(alias, request) {
   const vendorUrl = new URL(alias.vendorPath, SCOPE_URL).href;
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await caches.open(CACHE_NAME);
   let cached = await cache.match(vendorUrl);
   if (!cached) {
     try {
@@ -590,11 +604,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(
-        keys
-          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
-          .map((key) => caches.delete(key)),
-      );
+      await Promise.all(keys.filter(isOwnedPreviousCacheKey).map((key) => caches.delete(key)));
       await self.clients.claim();
     })(),
   );

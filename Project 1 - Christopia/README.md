@@ -13,7 +13,7 @@ Static site, no build. Open `index.html` (the splash) with VS Code Live Preview,
 python3 -m http.server 8124
 ```
 
-Tests (Node 18+, nothing to install): `npm test`
+Run `npm test` with Node 24. See the [release guide](docs/release-mn.md) for packaging and recovery.
 
 ## Try the Astra desktop
 
@@ -24,7 +24,7 @@ The Start menu on Tools also opens these two apps in windows.
 
 **Open in new tab** starts a fresh copy of the standalone page. The original
 bookmarks and Home links still work. Edits stay in the open window until you
-close it or leave Tools. There is no desktop autosave in this version.
+close it or leave Tools. Tools restores window layout and saved file references. Save edits to Drive before leaving.
 
 See the [desktop checks and screenshots](tests/astra/README.md) for the optional
 Playwright journey.
@@ -49,7 +49,7 @@ Playwright journey.
 
 The catalog supplies default, minimum and maximum window dimensions in CSS pixels.
 `fileTypes` describes inputs the app understands. An empty list has no file association.
-Matrix and function describe the editors' data. Drive import and export are future work.
+Matrix and function describe the editors' data. Use the File menu to save and reopen supported documents in Drive.
 
 Ordinary pages use browser navigation. Set `launch` to `"window"` only for apps with a
 compact embedded view. Each launch keeps its original link and gets an instance ID from
@@ -104,7 +104,7 @@ cut each one out (transparent PNG), save it in `images/me/`, and change that obj
   (`body.math-bg::before`) on plain paper.
 
 ## Look
-Windows, buttons, inputs and scrollbars come from [98.css](https://github.com/jdan/98.css) 0.1.21 (MIT, pinned on unpkg, loaded before `css/style.css`). Wrap new content in its markup:
+Windows, buttons, inputs and scrollbars come from [98.css](https://github.com/jdan/98.css) 0.1.21 (MIT, bundled locally, loaded before `css/style.css`). Wrap new content in its markup:
 
 ```html
 <section class="window" aria-labelledby="my-heading">
@@ -122,7 +122,7 @@ Panels inside windows use 98's sunken look: `box-shadow: var(--bevel-in)` on a w
 The glass and blue are overrides on top of 98.css, set by tokens at the top of `css/style.css`: `--sky` (page background), `--glass` (window face), `--title-bar`, `--gloss` (buttons), `--pressed`, `--select` and `--accent`. Change a token to recolor the whole site; keep white text on blue at 4.5:1 contrast or better.
 
 ## Fonts and credits
-- [98.css](https://github.com/jdan/98.css) by Jordan Scales (MIT), including its Pixelated MS Sans Serif font, loaded from unpkg.
+- [98.css](https://github.com/jdan/98.css) by Jordan Scales (MIT), including its Pixelated MS Sans Serif font, served from `vendor/`.
 
 Self-hosted in `fonts/`, declared at the top of `css/style.css`:
 - Rocket Pop + Rocket Pop Italic (Daniel Zadorozny / Iconian, via cufonfonts Y2K collection): free for personal use.
