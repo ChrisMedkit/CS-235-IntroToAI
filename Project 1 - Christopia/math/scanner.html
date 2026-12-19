@@ -56,8 +56,8 @@
         <div class="window-body">
           <p>
             Turns a photo of your notes into text you can edit, copy or send to the LaTeX editor.
-            Runs in your browser with Tesseract.js, so images never leave your device. Works best on
-            clear, printed or neat handwriting; math symbols usually need fixing by hand.
+            Runs offline in your browser with Tesseract.js, so images never leave your device. Works
+            best on clear, printed or neat handwriting; math symbols usually need fixing by hand.
           </p>
 
           <form id="scan-form" novalidate>
@@ -141,7 +141,7 @@
       </p>
     </footer>
 
-    <!-- Tesseract core is bundled locally; OCR worker, WASM, and traineddata remain network-only. -->
+    <!-- Tesseract entry, worker, portable LSTM WASM core, and English data are bundled locally for offline OCR. -->
     <script src="../vendor/tesseract/tesseract.min.js"></script>
     <script type="module" src="../js/script.js"></script>
     <script type="module" src="../js/scanner.js"></script>

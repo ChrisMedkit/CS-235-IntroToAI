@@ -375,3 +375,36 @@ test("localChoices returns migration previews from forum, guestbook, events with
     globalThis.fetch = origFetch;
   }
 });
+
+test("client.getBaseUrl() exposes connected normalized baseUrl across normalization, failed changes, and disconnect", async () => {
+  const client = createOnlineClient({
+    fetchImpl: async () => jsonResponse({ token: "tok-1" }),
+  });
+
+  // Defaults to DEFAULT_ONLINE_BASE_URL before explicit connect().
+  assert.equal(client.getBaseUrl(), DEFAULT_ONLINE_BASE_URL);
+  assert.equal("setBaseUrl" in client, false);
+
+  // Normalizes trailing slashes / casing on connect().
+  const normalized = client.connect("https://LOCALHOST:8443/");
+  assert.equal(normalized, "https://localhost:8443");
+  assert.equal(client.getBaseUrl(), "https://localhost:8443");
+
+  await client.request("login", { username: "ada", password: "pw" });
+  assert.equal(client.isSignedIn(), true);
+
+  // Failed connect() preserves previous connected baseUrl and session.
+  assert.throws(() => client.connect("http://example.com:8787"), /loopback/);
+  assert.throws(() => client.connect(""), /non-empty/);
+  assert.equal(client.getBaseUrl(), "https://localhost:8443");
+  assert.equal(client.isSignedIn(), true);
+
+  // Another valid connect() updates normalized baseUrl and clears auth.
+  assert.equal(client.connect("http://127.0.0.1:9001/"), "http://127.0.0.1:9001");
+  assert.equal(client.getBaseUrl(), "http://127.0.0.1:9001");
+  assert.equal(client.isSignedIn(), false);
+
+  // disconnect() resets baseUrl back to DEFAULT_ONLINE_BASE_URL.
+  client.disconnect();
+  assert.equal(client.getBaseUrl(), DEFAULT_ONLINE_BASE_URL);
+});

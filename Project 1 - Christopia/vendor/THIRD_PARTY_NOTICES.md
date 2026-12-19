@@ -9,9 +9,11 @@ These pinned open-source dependencies are bundled under `vendor/` so the Service
 | mathjs | 13.2.0 | Apache-2.0 | `https://cdnjs.cloudflare.com/ajax/libs/mathjs/13.2.0/math.min.js` | [vendor/mathjs/LICENSE](mathjs/LICENSE) |
 | Plotly.js | 2.35.2 | MIT | `https://cdn.plot.ly/plotly-2.35.2.min.js` | [vendor/plotly/LICENSE](plotly/LICENSE) |
 | KaTeX | 0.16.11 | MIT | `https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/` | [vendor/katex/LICENSE](katex/LICENSE) |
-| Tesseract.js (main entry only) | 5.1.1 | Apache-2.0 | `https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js` | [vendor/tesseract/LICENSE.md](tesseract/LICENSE.md) |
+| Tesseract.js (`tesseract.min.js`, `worker.min.js`) | 5.1.1 | Apache-2.0 | `https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/` | [vendor/tesseract/LICENSE.md](tesseract/LICENSE.md), [tesseract.min.js.LICENSE.txt](tesseract/tesseract.min.js.LICENSE.txt), [worker.min.js.LICENSE.txt](tesseract/worker.min.js.LICENSE.txt) |
+| Tesseract.js Core (`tesseract-core-lstm.js`, `tesseract-core-lstm.wasm`) | 5.1.1 | Apache-2.0 | `https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/` | [vendor/tesseract/tesseract-core-LICENSE](tesseract/tesseract-core-LICENSE) |
+| Tesseract English Data (`4.0.0_best_int/eng.traineddata.gz`) | @tesseract.js-data/eng 1.0.0 | MIT / Apache-2.0 | `https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz` | [vendor/tesseract/lang/LICENSE](tesseract/lang/LICENSE) |
 
 ## Notes & Limitations
 
 - **Fonts**: Only `latin`, `latin-ext`, `greek`, and UI glyph subsets (`←`, `→`, `↔`, `▲`, `▼`, `★`, `☆`, `≈`, `⌘`) of `M PLUS Rounded 1c` are bundled as WOFF2; KaTeX bundles `.woff2` math fonts (`.woff`/`.ttf` legacy fallbacks are omitted).
-- **Notes Scanner OCR**: Only `tesseract.min.js` is bundled so the Notes Scanner page loads cleanly offline and local text editing/copy/export/LaTeX handoff continue to work. Tesseract's dynamic worker (`worker.min.js`), WASM core (`tesseract-core*`), and trained language data (`@tesseract.js-data/*`) remain **network-only** and are never cached offline.
+- **Notes Scanner OCR**: English (`eng`) OCR runs fully offline using the bundled Tesseract.js 5.1.1 worker (`worker.min.js`), the CPU portable LSTM-only WASM core (`tesseract-core-lstm.js` + `tesseract-core-lstm.wasm`), and `4.0.0_best_int/eng.traineddata.gz`. SIMD/legacy core variants and non-English language packs are omitted to keep the offline package small.

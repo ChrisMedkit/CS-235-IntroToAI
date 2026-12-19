@@ -102,7 +102,7 @@ test("tool and social pages reference expected bundled vendor libraries", () => 
       "../vendor/katex/katex.min.css",
       "../vendor/katex/katex.min.js",
     ],
-    // Tesseract core is bundled locally; OCR worker, WASM, and traineddata remain network-only.
+    // Tesseract entry, worker, portable LSTM WASM core, and English data are bundled locally.
     "math/scanner.html": ["../vendor/tesseract/tesseract.min.js"],
   };
 
@@ -146,6 +146,53 @@ test("bundled 98.css and KaTeX stylesheets resolve their relative font files loc
     assert.ok(
       existsSync(resolve(dirname(katexPath), fontUrl)),
       `KaTeX missing font file: ${fontUrl}`,
+    );
+  }
+});
+
+test("bundled Tesseract 5.1.1 offline assets and licenses exist without obsolete network-only claims", () => {
+  const requiredFiles = [
+    "vendor/tesseract/tesseract.min.js",
+    "vendor/tesseract/tesseract.min.js.LICENSE.txt",
+    "vendor/tesseract/worker.min.js",
+    "vendor/tesseract/worker.min.js.LICENSE.txt",
+    "vendor/tesseract/LICENSE.md",
+    "vendor/tesseract/tesseract-core-lstm.js",
+    "vendor/tesseract/tesseract-core-lstm.wasm",
+    "vendor/tesseract/tesseract-core-LICENSE",
+    "vendor/tesseract/lang/eng.traineddata.gz",
+    "vendor/tesseract/lang/LICENSE",
+  ];
+  for (const relPath of requiredFiles) {
+    assert.ok(existsSync(resolve(SITE_ROOT, relPath)), `Missing bundled Tesseract asset: ${relPath}`);
+  }
+
+  const scannerHtml = readFileSync(resolve(SITE_ROOT, "math/scanner.html"), "utf8");
+  assert.doesNotMatch(scannerHtml, /network-only/i);
+
+  const notices = readFileSync(resolve(SITE_ROOT, "vendor/THIRD_PARTY_NOTICES.md"), "utf8");
+  assert.doesNotMatch(notices, /network-only/i);
+  assert.match(notices, /tesseract-core-lstm\.js/);
+  assert.match(notices, /eng\.traineddata\.gz/);
+});
+
+test("bundled m-plus-rounded-1c.css uses only local relative woff2 font srcs and all files exist", () => {
+  const mplusPath = resolve(SITE_ROOT, "vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css");
+  const mplusCss = readFileSync(mplusPath, "utf8");
+  const mplusUrls = [...mplusCss.matchAll(/url\(([^)]+)\)/g)].map((m) =>
+    m[1].replace(/^["']|["']$/g, ""),
+  );
+
+  assert.equal(mplusUrls.length, 27, "m-plus-rounded-1c.css should reference all 27 woff2 fonts");
+  for (const fontUrl of mplusUrls) {
+    assert.ok(!/^https?:\/\//i.test(fontUrl), `m-plus-rounded-1c.css font URL should be local: ${fontUrl}`);
+    assert.ok(
+      !/fonts\.gstatic\.com|fonts\.googleapis\.com/i.test(fontUrl),
+      `m-plus-rounded-1c.css should not reference Google Fonts: ${fontUrl}`,
+    );
+    assert.ok(
+      existsSync(resolve(dirname(mplusPath), fontUrl)),
+      `m-plus-rounded-1c.css missing font file: ${fontUrl}`,
     );
   }
 });

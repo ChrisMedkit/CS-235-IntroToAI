@@ -5,6 +5,7 @@
 import { createExperimentEditor } from "./experiment-editor.js";
 import { createExperimentReport } from "./experiment-report-ui.js";
 import { createExperimentSync } from "./experiment-sync.js";
+import { createExperimentRecovery, normalizeServerOrigin } from "./experiment-recovery.js";
 import {
   listDriveExperiments,
   readDriveExperiment,
@@ -98,9 +99,10 @@ function formatTimestamp(value) {
  *   notify?: (message: string) => void,
  *   refresh?: () => Promise<any> | any,
  *   getBaseUrl?: () => string,
+ *   recoveryStorage?: Storage | null,
  * }} options
  */
-export function createExperiments({ root, client, notify, refresh, getBaseUrl } = {}) {
+export function createExperiments({ root, client, notify, refresh, getBaseUrl, recoveryStorage } = {}) {
   if (!root || typeof root.append !== "function") {
     throw new TypeError("createExperiments requires a valid root element.");
   }
@@ -134,10 +136,20 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   let lastEditorId = null;
   let lastReportedRevision = null;
   let lastReportedId = null;
+  let lastSharedId = null;
+  let pendingRecovery = null;
+  let recoveryError = "";
+  let lastNotifiedRecoveryError = "";
 
   let sync = null;
+  const recovery = createExperimentRecovery({ storage: recoveryStorage });
   const listenerController = new AbortController();
   const { signal } = listenerController;
+
+  function getServerOrigin() {
+    const raw = typeof getBaseUrl === "function" ? getBaseUrl() : "";
+    return normalizeServerOrigin(raw);
+  }
 
   function safeNotify(msg) {
     if (destroyed || typeof notify !== "function") return;
@@ -210,11 +222,61 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     presenceGroup,
   );
 
+  const recoveryCheckbox = el("input", {
+    id: "exp-recovery-enable",
+    type: "checkbox",
+    className: "exp-checkbox",
+    disabled: true,
+  });
+  const recoveryLabel = el(
+    "label",
+    { className: "exp-recovery-label", for: "exp-recovery-enable" },
+    recoveryCheckbox,
+    "Save unsent drafts on this device",
+  );
+  const recoveryPrivacyEl = el(
+    "p",
+    { className: "exp-muted exp-recovery-privacy" },
+    "Privacy: When enabled, unsaved edits are stored unencrypted in this browser's localStorage (scoped by server, user, and experiment; no auth tokens are saved). Do not enable on shared or public browsers.",
+  );
+  const recoveryErrorEl = el(
+    "p",
+    { id: "exp-recovery-error", className: "exp-recovery-error", role: "alert", hidden: true },
+    "",
+  );
+  const recoveryControls = el(
+    "div",
+    { className: "exp-recovery-controls" },
+    recoveryLabel,
+    recoveryPrivacyEl,
+    recoveryErrorEl,
+  );
+
   headerPanel.append(
     heading,
     el("div", { className: "exp-row" }, titleField),
     draftActions,
     statusBar,
+    recoveryControls,
+  );
+
+  // Recovery Offer Banner
+  const recoveryMessageEl = el("span", { className: "exp-recovery-message" }, "");
+  const recoveryRestoreBtn = el(
+    "button",
+    { id: "exp-recovery-restore", type: "button", className: "exp-btn exp-btn--primary exp-btn--sm" },
+    "Restore Draft",
+  );
+  const recoveryDiscardBtn = el(
+    "button",
+    { id: "exp-recovery-discard", type: "button", className: "exp-btn exp-btn--sm" },
+    "Discard Draft",
+  );
+  const recoveryBanner = el(
+    "div",
+    { id: "exp-recovery-banner", className: "exp-recovery-banner", hidden: true },
+    recoveryMessageEl,
+    el("div", { className: "exp-row" }, recoveryRestoreBtn, recoveryDiscardBtn),
   );
 
   // Conflict Resolution Banner
@@ -367,16 +429,102 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
   );
   const splitGrid = el("div", { className: "exp-split" }, sidebar, workspace);
 
-  container.append(headerPanel, conflictBanner, splitGrid);
+  container.append(headerPanel, recoveryBanner, conflictBanner, splitGrid);
   root.append(container);
+
+  function reportRecoveryFailure(message) {
+    recoveryError = message;
+    if (lastNotifiedRecoveryError !== message) {
+      lastNotifiedRecoveryError = message;
+      safeNotify(message);
+    }
+  }
+
+  function clearRecoveryFailure() {
+    recoveryError = "";
+    lastNotifiedRecoveryError = "";
+  }
+
+  function formatSaveDraftError(reason) {
+    if (reason === "STORAGE_ERROR") {
+      return "Local draft recovery failed: browser storage is full or unavailable. Unsent edits remain in the editor only.";
+    }
+    if (reason === "INVALID_TITLE") {
+      return "Local draft recovery failed: title is invalid or too long. Unsent edits remain in the editor only.";
+    }
+    return `Local draft recovery failed (${reason || "error"}). Unsent edits remain in the editor only.`;
+  }
+
+  function persistCurrentDraft() {
+    if (destroyed || !currentUsername || !isDirty) return false;
+    const origin = getServerOrigin();
+    if (!recovery.isOptedIn({ origin, username: currentUsername })) return false;
+    let record;
+    try {
+      record = validateSharedRecord(editor.getRecord());
+    } catch {
+      return false;
+    }
+    let result;
+    if (mode === "shared") {
+      const snap = sync?.getState()?.snapshot;
+      const expId = snap?.id || lastSharedId;
+      if (!expId || snap?.role === "viewer") return false;
+      const baseRev = editBaseRevision !== null ? editBaseRevision : snap?.revision;
+      if (!Number.isSafeInteger(baseRev) || baseRev < 1) return false;
+      result = recovery.saveDraft({
+        origin,
+        username: currentUsername,
+        kind: "shared",
+        experimentId: expId,
+        title: titleInput.value,
+        record,
+        editBaseRevision: baseRev,
+      });
+    } else {
+      result = recovery.saveDraft({
+        origin,
+        username: currentUsername,
+        kind: "local",
+        experimentId: "local",
+        title: titleInput.value,
+        record,
+        editBaseRevision: null,
+      });
+    }
+    if (!result?.ok) {
+      reportRecoveryFailure(formatSaveDraftError(result?.reason));
+      return false;
+    }
+    clearRecoveryFailure();
+    return true;
+  }
+
+  function checkLocalRecoveryOffer() {
+    pendingRecovery = null;
+    if (destroyed || !currentUsername || mode !== "draft" || isDirty) return;
+    const origin = getServerOrigin();
+    if (!recovery.isOptedIn({ origin, username: currentUsername })) return;
+    const draft = recovery.loadDraft({
+      origin,
+      username: currentUsername,
+      kind: "local",
+      experimentId: "local",
+    });
+    if (draft) {
+      pendingRecovery = { kind: "local", experimentId: "local", draft };
+    }
+  }
 
   // ---------- Child Modules ----------
   const editor = createExperimentEditor({
     root: editorHost,
     onDirty() {
       if (destroyed) return;
+      pendingRecovery = null;
       editGen += 1;
       isDirty = true;
+      persistCurrentDraft();
       renderStatusAndControls();
     },
     notify: safeNotify,
@@ -406,15 +554,25 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     const snap = syncState?.snapshot || null;
 
     if (syncState.status === "revoked") {
+      if (lastSharedId && currentUsername) {
+        recovery.clearDraft({
+          origin: getServerOrigin(),
+          username: currentUsername,
+          kind: "shared",
+          experimentId: lastSharedId,
+        });
+      }
       docGen += 1;
       historyGen += 1;
       mode = "draft";
       isDirty = false;
       hadPending = false;
       pendingSaveMeta = null;
+      pendingRecovery = null;
       editBaseRevision = null;
       lastEditorRevision = null;
       lastEditorId = null;
+      lastSharedId = null;
       lastReportedRevision = null;
       lastReportedId = null;
       historyItems = [];
@@ -430,6 +588,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
 
     if (snap) {
       mode = "shared";
+      lastSharedId = snap.id;
       editor.setReadOnly(snap.role === "viewer");
 
       // Update title if user is not actively editing dirty state or input is empty.
@@ -472,6 +631,16 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
         if (!hasNewerEdits) {
           isDirty = false;
           editor.setRecord(snap.record);
+          if (currentUsername) {
+            recovery.clearDraft({
+              origin: getServerOrigin(),
+              username: currentUsername,
+              kind: "shared",
+              experimentId: snap.id,
+            });
+          }
+        } else {
+          persistCurrentDraft();
         }
         if (activeSaveDepth === 0) {
           safeNotify(
@@ -513,12 +682,15 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       const parts = [`Rev ${snap.revision}`, `Status: ${status}`, `Role: ${snap.role}`];
       if (syncState?.pending) parts.push("pending sync");
       if (isDirty) parts.push("unsaved edits");
+      if (recoveryError) parts.push("recovery unavailable");
       if (syncState?.error) parts.push(syncState.error);
       statusTextEl.textContent = parts.join(" · ");
       if (status === "offline") statusTextEl.classList.add("exp-status-text--offline");
       if (status === "conflict") statusTextEl.classList.add("exp-status-text--conflict");
     } else {
-      statusTextEl.textContent = isDirty ? "Local draft · unsaved edits" : "Local draft";
+      const parts = [isDirty ? "Local draft · unsaved edits" : "Local draft"];
+      if (recoveryError) parts.push("recovery unavailable");
+      statusTextEl.textContent = parts.join(" · ");
     }
 
     // Presence pills
@@ -548,8 +720,30 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
         : "Revision conflict detected. Choose how to resolve your pending changes:";
     }
 
-    // Button states
+    // Recovery controls & offer banner
     const isSignedIn = Boolean(currentUsername);
+    const optedIn = isSignedIn && recovery.isOptedIn({ origin: getServerOrigin(), username: currentUsername });
+    recoveryCheckbox.disabled = !isSignedIn;
+    recoveryCheckbox.checked = optedIn;
+    recoveryErrorEl.textContent = recoveryError;
+    recoveryErrorEl.hidden = !recoveryError;
+
+    const showRecovery = Boolean(isSignedIn && optedIn && pendingRecovery);
+    recoveryBanner.hidden = !showRecovery;
+    recoveryRestoreBtn.disabled = !showRecovery;
+    recoveryDiscardBtn.disabled = !showRecovery;
+    if (showRecovery) {
+      const when = pendingRecovery.draft.savedAt
+        ? ` from ${formatTimestamp(pendingRecovery.draft.savedAt)}`
+        : "";
+      const baseNote =
+        pendingRecovery.kind === "shared" && pendingRecovery.draft.editBaseRevision !== null
+          ? ` (based on rev ${pendingRecovery.draft.editBaseRevision})`
+          : "";
+      recoveryMessageEl.textContent = `Unsent ${pendingRecovery.kind === "shared" ? "shared" : "local"} draft found${when}${baseNote}. Restore into editor or discard?`;
+    }
+
+    // Button states
     const isViewer = Boolean(snap && snap.role === "viewer");
     const isOwner = Boolean(snap && snap.role === "owner");
     const hasFriend = Boolean(friendSelect.value);
@@ -675,9 +869,11 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
         restoreBtn.addEventListener(
           "click",
           () => {
+            pendingRecovery = null;
             editor.setRecord(entry.record);
             editGen += 1;
             isDirty = true;
+            persistCurrentDraft();
             renderStatusAndControls();
             safeNotify(`Loaded revision ${entry.revision} into editor. Save Shared to commit.`);
           },
@@ -734,9 +930,12 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     isDirty = false;
     hadPending = false;
     pendingSaveMeta = null;
+    pendingRecovery = null;
+    clearRecoveryFailure();
     editBaseRevision = null;
     lastEditorRevision = null;
     lastEditorId = null;
+    lastSharedId = null;
     lastReportedRevision = null;
     lastReportedId = null;
     historyItems = [];
@@ -768,10 +967,21 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     if (destroyed) return;
     const title = titleInput.value.trim() || "Untitled Experiment";
     const mySessionGen = sessionGen;
+    const myDocGen = docGen;
+    const myEditGen = editGen;
+    const wasDraft = mode === "draft";
     try {
       const record = validateSharedRecord(editor.getRecord());
       const created = await saveDriveCopy(title, record);
       if (destroyed || mySessionGen !== sessionGen) return;
+      if (wasDraft && myDocGen === docGen && editGen === myEditGen && currentUsername) {
+        recovery.clearDraft({
+          origin: getServerOrigin(),
+          username: currentUsername,
+          kind: "local",
+          experimentId: "local",
+        });
+      }
       safeNotify(`Saved copy "${created.name}" to Drive.`);
       await loadDriveList();
     } catch (err) {
@@ -810,14 +1020,25 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       const created = await activeSync.create(title, record);
       if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       mode = "shared";
+      pendingRecovery = null;
+      lastSharedId = created.id;
       if (editGen === myEditGen) {
         isDirty = false;
+        recovery.clearDraft({
+          origin: getServerOrigin(),
+          username: currentUsername,
+          kind: "local",
+          experimentId: "local",
+        });
       }
       editBaseRevision = created.revision;
       lastEditorId = created.id;
       lastEditorRevision = created.revision;
       lastReportedId = created.id;
       lastReportedRevision = created.revision;
+      if (editGen !== myEditGen) {
+        persistCurrentDraft();
+      }
       editor.setReadOnly(created.role === "viewer");
       reportUi.setSnapshot(created);
       historyItems = [];
@@ -873,6 +1094,18 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       lastEditorRevision = saved.revision;
       lastReportedId = saved.id;
       lastReportedRevision = saved.revision;
+      if (currentUsername) {
+        if (!hasNewerEdits) {
+          recovery.clearDraft({
+            origin: getServerOrigin(),
+            username: currentUsername,
+            kind: "shared",
+            experimentId: saved.id,
+          });
+        } else {
+          persistCurrentDraft();
+        }
+      }
       reportUi.setSnapshot(saved);
       renderStatusAndControls();
       safeNotify(
@@ -925,12 +1158,22 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       const resolved = await activeSync.resolve(choice);
       if (destroyed || mySessionGen !== sessionGen || myDocGen !== docGen) return;
       pendingSaveMeta = null;
+      pendingRecovery = null;
       isDirty = false;
       editBaseRevision = resolved.revision;
       lastEditorId = resolved.id;
       lastEditorRevision = resolved.revision;
+      lastSharedId = resolved.id;
       lastReportedId = resolved.id;
       lastReportedRevision = resolved.revision;
+      if (currentUsername) {
+        recovery.clearDraft({
+          origin: getServerOrigin(),
+          username: currentUsername,
+          kind: "shared",
+          experimentId: resolved.id,
+        });
+      }
       editor.setRecord(resolved.record);
       reportUi.setSnapshot(resolved);
       renderStatusAndControls();
@@ -1053,7 +1296,97 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     }
   }
 
+  function handleRecoveryToggle() {
+    if (destroyed) return;
+    if (!currentUsername) {
+      recoveryCheckbox.checked = false;
+      renderStatusAndControls();
+      return;
+    }
+    const enabled = Boolean(recoveryCheckbox.checked);
+    const origin = getServerOrigin();
+    const ok = recovery.setOptIn({ origin, username: currentUsername, enabled });
+    if (!ok) {
+      const actualOptedIn = recovery.isOptedIn({ origin, username: currentUsername });
+      recoveryCheckbox.checked = actualOptedIn;
+      const msg = enabled
+        ? "Could not enable local draft recovery: browser storage is unavailable or full. Edits remain in the editor only."
+        : "Could not disable local draft recovery: browser storage is unavailable.";
+      reportRecoveryFailure(msg);
+      renderStatusAndControls();
+      return;
+    }
+    clearRecoveryFailure();
+    if (enabled) {
+      if (isDirty) {
+        persistCurrentDraft();
+      }
+    } else {
+      pendingRecovery = null;
+    }
+    renderStatusAndControls();
+  }
+
+  function handleRestoreRecovery() {
+    if (destroyed || !pendingRecovery || !currentUsername) return;
+    const { kind, experimentId, draft } = pendingRecovery;
+    if (kind === "shared") {
+      const snap = sync?.getState()?.snapshot;
+      if (!snap || snap.id !== experimentId) return;
+      if (snap.role !== "owner" && snap.role !== "editor") return;
+      editBaseRevision = draft.editBaseRevision ?? snap.revision;
+    } else {
+      if (mode !== "draft") return;
+      editBaseRevision = null;
+    }
+    pendingRecovery = null;
+    editGen += 1;
+    isDirty = true;
+    if (draft.title) {
+      titleInput.value = draft.title;
+    }
+    editor.setRecord(draft.record);
+    persistCurrentDraft();
+    renderStatusAndControls();
+    safeNotify("Restored unsent local draft into editor. Review and save when ready.");
+  }
+
+  function handleDiscardRecovery() {
+    if (destroyed || !pendingRecovery || !currentUsername) return;
+    const { kind, experimentId } = pendingRecovery;
+    pendingRecovery = null;
+    clearRecoveryFailure();
+    recovery.clearDraft({
+      origin: getServerOrigin(),
+      username: currentUsername,
+      kind,
+      experimentId,
+    });
+    renderStatusAndControls();
+    safeNotify("Discarded saved recovery draft.");
+  }
+
   // ---------- Event Listeners ----------
+  titleInput.addEventListener(
+    "input",
+    () => {
+      if (destroyed) return;
+      if (mode === "draft") {
+        pendingRecovery = null;
+        editGen += 1;
+        isDirty = true;
+        persistCurrentDraft();
+        renderStatusAndControls();
+      } else if (isDirty) {
+        persistCurrentDraft();
+        renderStatusAndControls();
+      }
+    },
+    { signal },
+  );
+  recoveryCheckbox.addEventListener("change", handleRecoveryToggle, { signal });
+  recoveryRestoreBtn.addEventListener("click", handleRestoreRecovery, { signal });
+  recoveryDiscardBtn.addEventListener("click", handleDiscardRecovery, { signal });
   newLabBtn.addEventListener("click", () => startNewDraft(createDefaultLabDraft), { signal });
   newMatrixBtn.addEventListener("click", () => startNewDraft(createDefaultMatrixDraft), { signal });
   newNoteBtn.addEventListener("click", () => startNewDraft(createDefaultNoteDraft), { signal });
@@ -1105,6 +1438,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     if (userChanged) {
       clear();
       currentUsername = nextUsername;
+      checkLocalRecoveryOffer();
     }
 
     friends = Array.isArray(state?.friends)
@@ -1127,6 +1461,7 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     const myOpenGen = ++openGen;
     historyGen += 1;
     pendingSaveMeta = null;
+    pendingRecovery = null;
     hadPending = false;
     const activeSync = ensureSync();
     try {
@@ -1143,21 +1478,52 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
       isDirty = false;
       hadPending = false;
       pendingSaveMeta = null;
+      pendingRecovery = null;
+      clearRecoveryFailure();
       titleInput.value = snap.title;
       editBaseRevision = snap.revision;
       lastEditorId = snap.id;
       lastEditorRevision = snap.revision;
+      lastSharedId = snap.id;
       lastReportedId = snap.id;
       lastReportedRevision = snap.revision;
       editor.setReadOnly(snap.role === "viewer");
       editor.setRecord(snap.record);
       reportUi.setSnapshot(snap);
       historyItems = [];
+      if (currentUsername && (snap.role === "owner" || snap.role === "editor")) {
+        const origin = getServerOrigin();
+        if (recovery.isOptedIn({ origin, username: currentUsername })) {
+          const draft = recovery.loadDraft({
+            origin,
+            username: currentUsername,
+            kind: "shared",
+            experimentId: snap.id,
+          });
+          if (draft) {
+            pendingRecovery = { kind: "shared", experimentId: snap.id, draft };
+          }
+        }
+      }
       renderHistoryList();
       renderSharedList();
       renderStatusAndControls();
       return snap;
     } catch (err) {
+      if (
+        currentUsername &&
+        !destroyed &&
+        mySessionGen === sessionGen &&
+        myOpenGen === openGen &&
+        (err?.status === 403 || err?.status === 404)
+      ) {
+        recovery.clearDraft({
+          origin: getServerOrigin(),
+          username: currentUsername,
+          kind: "shared",
+          experimentId: id,
+        });
+      }
       if (
         destroyed ||
         mySessionGen !== sessionGen ||
@@ -1196,9 +1562,12 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl } 
     isDirty = false;
     hadPending = false;
     pendingSaveMeta = null;
+    pendingRecovery = null;
+    clearRecoveryFailure();
     editBaseRevision = null;
     lastEditorRevision = null;
     lastEditorId = null;
+    lastSharedId = null;
     lastReportedRevision = null;
     lastReportedId = null;
 
