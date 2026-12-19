@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="css/style.css" />
     <link rel="stylesheet" href="css/windows.css" />
     <link rel="stylesheet" href="css/universe-scene.css" />
+    <link rel="stylesheet" href="css/universe-expedition.css" />
     <link rel="stylesheet" href="css/universe.css" />
   </head>
   <body data-root="">
@@ -243,6 +244,12 @@
         <section class="universe-stage" aria-label="Universe explorer">
           <div id="universe-scene-root" class="universe-scene-root"></div>
           <div id="universe-list-view" class="universe-list-view" hidden></div>
+          <div
+            id="universe-expedition"
+            class="universe-expedition"
+            tabindex="-1"
+            hidden
+          ></div>
         </section>
 
         <aside class="universe-panel" aria-label="Universe directory and discoveries">
@@ -252,6 +259,45 @@
               Retry 3D
             </button>
           </div>
+
+          <section
+            id="universe-panel-expeditions"
+            class="universe-panel-section universe-expeditions-section"
+          >
+            <div class="universe-panel-header">
+              <h3 class="universe-panel-heading">Explore Surface</h3>
+            </div>
+            <div
+              class="universe-expedition-actions"
+              role="group"
+              aria-label="Explore planet surfaces"
+            >
+              <button
+                type="button"
+                class="universe-expedition-btn"
+                data-expedition-enter="math"
+                aria-pressed="false"
+              >
+                Explore Math
+              </button>
+              <button
+                type="button"
+                class="universe-expedition-btn"
+                data-expedition-enter="cs"
+                aria-pressed="false"
+              >
+                Explore CS
+              </button>
+              <button
+                type="button"
+                class="universe-expedition-btn"
+                data-expedition-enter="social"
+                aria-pressed="false"
+              >
+                Explore Social
+              </button>
+            </div>
+          </section>
 
           <section id="universe-panel-directory-section" class="universe-panel-section">
             <div class="universe-panel-header">

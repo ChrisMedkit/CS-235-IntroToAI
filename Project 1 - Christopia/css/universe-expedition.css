@@ -1,0 +1,520 @@
+/* Scoped styles for the Tools Universe Planet Expedition environments. */
+
+.expedition-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #060d18;
+  color: var(--text, #0b1e2d);
+  font-family: var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+}
+
+.expedition-scene[data-planet="math"] {
+  background: #041a24;
+}
+
+.expedition-scene[data-planet="cs"] {
+  background: #0b0d17;
+}
+
+.expedition-scene[data-planet="social"] {
+  background: #100820;
+}
+
+/* Win98 Expedition Header Bar */
+.expedition-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--glass, rgba(226, 242, 251, 0.96));
+  border-bottom: 1px solid var(--border, #6d91ad);
+  box-shadow: inset 0 1px 0 #ffffff;
+  z-index: 30;
+}
+
+.expedition-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.expedition-planet-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font: 700 11px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: #ffffff;
+  background: #0b6fa4;
+  border: 1px solid #063d5c;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.3);
+  white-space: nowrap;
+}
+
+.expedition-scene[data-planet="math"] .expedition-planet-badge {
+  background: #0d7a82;
+  border-color: #064449;
+}
+
+.expedition-scene[data-planet="cs"] .expedition-planet-badge {
+  background: #b56514;
+  border-color: #6b3906;
+}
+
+.expedition-scene[data-planet="social"] .expedition-planet-badge {
+  background: #6b389e;
+  border-color: #3f1c63;
+}
+
+.expedition-biome-name {
+  font: 600 11px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: var(--text, #0b1e2d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expedition-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.expedition-status-pill {
+  padding: 2px 6px;
+  font: 400 10px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: var(--text, #0b1e2d);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--border, #7c9fb9);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
+}
+
+.expedition-exit-btn,
+.expedition-ctrl-btn,
+.expedition-secret-action-btn,
+.expedition-secret-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 0;
+  background: var(
+    --gloss,
+    linear-gradient(180deg, #ffffff 0%, #e7f4fb 50%, #d1e9f7 52%, #eef8fd 100%)
+  );
+  color: var(--text, #0b1e2d);
+  font: 600 11px/1 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  cursor: pointer;
+  box-shadow: var(
+    --bevel-out,
+    inset -1px -1px #4b6c86,
+    inset 1px 1px #ffffff,
+    inset -2px -2px #9ebcd1,
+    inset 2px 2px #f7fcff
+  );
+}
+
+.expedition-exit-btn:hover,
+.expedition-ctrl-btn:hover,
+.expedition-secret-action-btn:hover,
+.expedition-secret-close-btn:hover {
+  filter: brightness(1.03);
+}
+
+.expedition-exit-btn:active,
+.expedition-ctrl-btn:active,
+.expedition-ctrl-btn[aria-pressed="true"],
+.expedition-secret-action-btn:active,
+.expedition-secret-close-btn:active {
+  background: var(--pressed, #c5e2f2);
+  box-shadow: var(
+    --bevel-in,
+    inset -1px -1px #ffffff,
+    inset 1px 1px #4b6c86,
+    inset -2px -2px #dceef8,
+    inset 2px 2px #84a7c0
+  );
+}
+
+.expedition-exit-btn:focus-visible,
+.expedition-ctrl-btn:focus-visible,
+.expedition-secret-action-btn:focus-visible,
+.expedition-secret-close-btn:focus-visible {
+  outline: 2px solid var(--accent-strong, #073d60);
+  outline-offset: -3px;
+}
+
+/* Main Explorable Viewport */
+.expedition-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 280px;
+  overflow: hidden;
+}
+
+.expedition-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.expedition-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Labeled Clickable Tool Landmarks (Real <a> anchors) */
+.expedition-landmark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 36px;
+  max-width: 168px;
+  padding: 4px 8px;
+  border: 1px solid var(--border, #4f7899);
+  background: var(--glass, rgba(240, 249, 255, 0.94));
+  color: var(--text, #081826);
+  text-decoration: none;
+  font: 600 11px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  box-shadow:
+    var(--bevel-out, inset -1px -1px #3a5c78, inset 1px 1px #ffffff),
+    0 3px 10px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.expedition-landmark:hover,
+.expedition-landmark:focus-visible,
+.expedition-landmark.is-nearby {
+  background: var(--select, #0b6fa4);
+  color: #ffffff;
+  border-color: #ffffff;
+}
+
+.expedition-landmark:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #062b45;
+}
+
+.expedition-landmark-glyph {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.expedition-scene[data-planet="math"] .expedition-landmark-glyph {
+  background: #2ad4cc;
+}
+
+.expedition-scene[data-planet="cs"] .expedition-landmark-glyph {
+  background: #ffaa2b;
+}
+
+.expedition-scene[data-planet="social"] .expedition-landmark-glyph {
+  background: #b983ff;
+}
+
+.expedition-landmark-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Discoverable Hidden Destination Trigger */
+.expedition-secret-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px dashed rgba(255, 244, 178, 0.72);
+  border-radius: 4px;
+  background: rgba(12, 22, 36, 0.62);
+  color: #fff5c0;
+  font: 700 10px/1.15 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 12px rgba(255, 232, 130, 0.25);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.expedition-secret-btn:hover,
+.expedition-secret-btn:focus-visible,
+.expedition-secret-btn.is-nearby {
+  background: rgba(19, 44, 72, 0.92);
+  border-style: solid;
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.expedition-secret-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.expedition-secret-btn.is-discovered {
+  border-style: solid;
+  border-color: #7bf5c7;
+  color: #d6fff0;
+}
+
+/* Interactive Secret Destination Scene (Win98 Sub-Window) */
+.expedition-secret-scene {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--glass, #e2f2fb);
+  border: 2px solid var(--border, #4f7899);
+  box-shadow:
+    var(--bevel-out, inset -1px -1px #3a5c78, inset 1px 1px #ffffff),
+    0 10px 28px rgba(0, 0, 0, 0.68);
+  z-index: 45;
+  overflow: hidden;
+}
+
+.expedition-secret-scene[hidden] {
+  display: none;
+}
+
+.expedition-secret-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  background: linear-gradient(90deg, #0a3c6e 0%, #1676b3 100%);
+  color: #ffffff;
+  font: 700 11px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+}
+
+.expedition-secret-close-btn {
+  min-width: 22px;
+  min-height: 20px;
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.expedition-secret-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.expedition-secret-canvas {
+  display: block;
+  width: 100%;
+  height: 112px;
+  background: #07131f;
+  border: 1px solid var(--border, #4f7899);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.35);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.expedition-secret-desc {
+  margin: 0;
+  font: 400 11px/1.35 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: var(--text, #0b1e2d);
+}
+
+.expedition-secret-reward {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #ffffff;
+  border: 1px solid var(--border, #7c9fb9);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.08);
+  font: 700 11px/1.2 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: #0b4f3a;
+}
+
+.expedition-secret-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Bottom Win98 Movement & Status Controls */
+.expedition-controls {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--glass, rgba(226, 242, 251, 0.96));
+  border-top: 1px solid var(--border, #6d91ad);
+  box-shadow: inset 0 1px 0 #ffffff;
+  z-index: 30;
+}
+
+.expedition-dpad {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.expedition-hint {
+  margin: 0;
+  font: 400 11px/1.25 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: var(--text, #0b1e2d);
+}
+
+/* Compact numbered/icon markers on narrow viewports (<520px) */
+.expedition-scene[data-compact="true"] .expedition-landmark {
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+.expedition-scene[data-compact="true"] .expedition-landmark-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font: 700 12px/1 var(--font-ui, "Tahoma", "MS Sans Serif", sans-serif);
+  color: #081826;
+}
+
+.expedition-scene[data-compact="true"] .expedition-secret-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.expedition-scene[data-compact="true"] .expedition-landmark-label,
+.expedition-scene[data-compact="true"] .expedition-secret-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Responsive Stacked Phone Layout */
+@media (max-width: 520px) {
+  .expedition-scene {
+    min-height: 320px;
+  }
+
+  .expedition-header {
+    padding: 6px;
+  }
+
+  .expedition-biome-name {
+    display: none;
+  }
+
+  .expedition-exit-btn,
+  .expedition-ctrl-btn,
+  .expedition-secret-action-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  .expedition-landmark {
+    min-height: 44px;
+    max-width: 136px;
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  .expedition-controls {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 6px;
+  }
+
+  .expedition-dpad {
+    justify-content: center;
+  }
+
+  .expedition-hint {
+    text-align: center;
+  }
+}
+
+.expedition-scene[data-reduced-motion="true"] .expedition-landmark,
+.expedition-scene[data-reduced-motion="true"] .expedition-secret-btn {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expedition-landmark,
+  .expedition-secret-btn {
+    transition: none;
+  }
+}
