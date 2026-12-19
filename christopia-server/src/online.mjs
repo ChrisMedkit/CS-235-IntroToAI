@@ -65,7 +65,7 @@ export function createEmptyOnlineDb() {
   };
 }
 
-function validateOnlineDb(data) {
+export function validateOnlineDb(data) {
   if (!isPlainObject(data)) {
     throw new Error("Invalid online state: root must be an object.");
   }
