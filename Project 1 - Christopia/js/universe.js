@@ -1,5 +1,16 @@
 import { buildUniverse, createDiscoveries } from "./universe-model.js";
 import { preferList, prefersReducedMotion, bindUniverseLinks } from "./universe-navigation.js";
+import { loadStylesheetOnce } from "./vendor-loader.js";
+
+const UNIVERSE_CSS_URLS = [
+  new URL("../css/universe-scene.css", import.meta.url).href,
+  new URL("../css/universe-expedition.css", import.meta.url).href,
+  new URL("../css/universe.css", import.meta.url).href,
+];
+
+function ensureUniverseStyles() {
+  return Promise.all(UNIVERSE_CSS_URLS.map((u) => loadStylesheetOnce(u)));
+}
 
 const SECRET_MESSAGES = {
   comet: "Comet Halley-98 streaked past the Math Nebula — its tail is made of pure eigenvectors!",
@@ -753,6 +764,8 @@ export function installUniverse(shell) {
   // Reveal the launcher only after everything is wired up.
   if (bar) bar.hidden = false;
   openBtn.hidden = false;
+  openBtn.dataset.universeWired = "true";
+  void ensureUniverseStyles();
   renderAchievements();
   syncReducedMotion();
 

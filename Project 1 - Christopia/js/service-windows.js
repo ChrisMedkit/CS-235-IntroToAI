@@ -528,6 +528,10 @@ export function createServiceWindowManager({
       className: "app-frame",
       title,
       src: cleanHref,
+      allow:
+        id === "ai"
+          ? "camera 'none'; microphone 'self'; geolocation 'none'; payment 'none'; usb 'none'"
+          : "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'",
     });
 
     const winEl = makeEl(

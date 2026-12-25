@@ -2,11 +2,53 @@
 // for non-social desktop app windows. Social tools are strictly excluded.
 import { TOOLS } from "./tools.js";
 import { el } from "./dom.js";
-import { installDrive } from "./drive-ui.js";
-import { get as driveGet, create as driveCreate, update as driveUpdate } from "./drive-store.js";
 import { validateRecord, destinations, convertRecord } from "./records.js";
-import { readMath, writeMath } from "./math-documents.js";
-import { readCS, writeCS } from "./cs-documents.js";
+
+let driveStorePromise = null;
+function ensureDriveStore() {
+  if (!driveStorePromise) {
+    driveStorePromise = import("./drive-store.js").catch((err) => {
+      driveStorePromise = null;
+      throw err;
+    });
+  }
+  return driveStorePromise;
+}
+const driveGet = (...args) => ensureDriveStore().then((m) => m.get(...args));
+const driveCreate = (...args) => ensureDriveStore().then((m) => m.create(...args));
+const driveUpdate = (...args) => ensureDriveStore().then((m) => m.update(...args));
+
+let mathDocsMod = null;
+let mathDocsPromise = null;
+let csDocsMod = null;
+let csDocsPromise = null;
+
+function ensureMathDocs() {
+  if (mathDocsMod) return Promise.resolve(mathDocsMod);
+  if (!mathDocsPromise) {
+    mathDocsPromise = import("./math-documents.js").then((mod) => {
+      mathDocsMod = mod;
+      return mod;
+    });
+  }
+  return mathDocsPromise;
+}
+
+function ensureCSDocs() {
+  if (csDocsMod) return Promise.resolve(csDocsMod);
+  if (!csDocsPromise) {
+    csDocsPromise = import("./cs-documents.js").then((mod) => {
+      csDocsMod = mod;
+      return mod;
+    });
+  }
+  return csDocsPromise;
+}
+
+function preloadDocsForCategory(category) {
+  if (category === "math") void ensureMathDocs();
+  else if (category === "cs") void ensureCSDocs();
+}
 
 const MAX_TRANSFER_BYTES = 2 * 1024 * 1024 + 64 * 1024; // allows max 2 MiB image + envelope
 const TRANSFER_MIME = "application/x-christopia-record";
@@ -147,7 +189,16 @@ function readSyncFromDoc(appId, doc) {
   if (!tool || tool.category === "social") {
     throw new Error("Social documents cannot be accessed.");
   }
-  return tool.category === "math" ? readMath(appId, doc) : readCS(appId, doc);
+  if (tool.category === "math") {
+    if (!mathDocsMod) {
+      return ensureMathDocs().then((mod) => mod.readMath(appId, doc));
+    }
+    return mathDocsMod.readMath(appId, doc);
+  }
+  if (!csDocsMod) {
+    return ensureCSDocs().then((mod) => mod.readCS(appId, doc));
+  }
+  return csDocsMod.readCS(appId, doc);
 }
 
 function readWindowRecordSync(win) {
@@ -214,7 +265,6 @@ export function installFiles(shell) {
     throw new TypeError("installFiles(shell) requires shell.apps() and shell.open(appId).");
   }
   cleanupInstall?.();
-  injectStylesheet();
 
   const notify = (text) => {
     if (typeof shell.notify === "function") shell.notify(String(text));
@@ -327,8 +377,10 @@ export function installFiles(shell) {
     }
     try {
       if (tool.category === "math") {
+        const { writeMath } = await ensureMathDocs();
         await writeMath(appId, doc, validated);
       } else {
+        const { writeCS } = await ensureCSDocs();
         await writeCS(appId, doc, validated);
       }
     } finally {
@@ -457,6 +509,7 @@ export function installFiles(shell) {
   }
 
   function showDialog({ title, build }) {
+    injectStylesheet();
     dismissDialog(null);
     closeMenus();
     return new Promise((resolve) => {
@@ -1335,14 +1388,37 @@ export function installFiles(shell) {
 
   shell.loadFile = loadFile;
 
-  const showDrive = installDrive(shell, openFile);
-
-  function openDriveBrowser() {
-    if (typeof showDrive === "function") {
-      showDrive();
-    } else {
-      notify("Drive is unavailable.");
+  let showDrivePromise = null;
+  function ensureShowDrive() {
+    if (!showDrivePromise) {
+      showDrivePromise = import("./drive-ui.js")
+        .then(({ installDrive }) => {
+          const proxyShell = Object.assign(Object.create(shell), { addUtility() {} });
+          return installDrive(proxyShell, openFile);
+        })
+        .catch((err) => {
+          showDrivePromise = null;
+          throw err;
+        });
     }
+    return showDrivePromise;
+  }
+
+  function openDriveBrowser(options) {
+    return ensureShowDrive()
+      .then((showDrive) => {
+        if (typeof showDrive === "function") return showDrive(options);
+        notify("Drive is unavailable.");
+        return null;
+      })
+      .catch((err) => {
+        notify(err?.message || "Drive is unavailable.");
+        return null;
+      });
+  }
+
+  if (typeof shell?.addUtility === "function") {
+    shell.addUtility("Drive", (options) => openDriveBrowser(options));
   }
 
   /* ---------------- Window Menubar & Frame Lifecycle ---------------- */
@@ -1457,6 +1533,7 @@ export function installFiles(shell) {
     const frame = win.querySelector("iframe.app-frame");
     if (!frame) return;
 
+    injectStylesheet();
     mountedWindows.add(win);
     registerInstance(win);
 
@@ -1611,6 +1688,8 @@ export function installFiles(shell) {
     const win =
       e.detail?.win ??
       (typeof Element !== "undefined" && e.detail instanceof Element ? e.detail : null);
+    const openTool = win ? getTool(win.dataset?.appId) : null;
+    if (openTool) preloadDocsForCategory(openTool.category);
     mountWindow(win);
   };
   const onDocPointerDown = (e) => {

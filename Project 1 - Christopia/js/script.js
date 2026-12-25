@@ -2,10 +2,23 @@
 // Tool pages add their own module (plotter.js, ...) for page-specific behavior.
 import { el, toolLink } from "./dom.js";
 import { TOOLS, toolsFor } from "./tools.js";
-import { STICKERS } from "./stickers.js";
 
-// Load optional offline support if available without letting a missing module break the site.
-import("./offline.js").catch(() => {});
+const STICKER_PAGES = new Set(["index", "home", "tools"]);
+
+// Load optional offline support after window.load so SW registration and full-site precaching
+// never contend with critical-path page rendering, while remaining active within <1s.
+function scheduleOfflineSupport() {
+  const isEmbedded = document.documentElement.classList.contains("embedded");
+  if (isEmbedded && !document.getElementById("scan-status")) return;
+  const load = () => {
+    import("./offline.js").catch(() => {});
+  };
+  if (typeof window === "undefined" || document.readyState === "complete") {
+    setTimeout(load, 0);
+  } else {
+    window.addEventListener("load", () => setTimeout(load, 0), { once: true });
+  }
+}
 
 const root = () => document.body.dataset.root ?? ""; // "" at the site root, "../" in section folders
 
@@ -48,14 +61,38 @@ function initMenus() {
 }
 
 /**
- * Home and section overview pages: re-render #tool-gallery from TOOLS (replacing the static
- * fallback cards). data-section="math|cs|social" on the list limits it to that section.
+ * Home and section overview pages: hydrate #tool-gallery from TOOLS.
+ * Reuses matching static fallback cards in-place to avoid DOM teardown and duplicate image fetches.
  */
 function renderToolGallery() {
   const gallery = document.getElementById("tool-gallery");
   if (!gallery) return; // not a gallery page
   const section = gallery.dataset.section;
-  const cards = toolsFor(section).map((tool) => {
+  const items = toolsFor(section);
+  const existingCards = [...gallery.querySelectorAll(":scope > li.tool-card")];
+  if (existingCards.length === items.length) {
+    let matches = true;
+    for (let i = 0; i < items.length; i++) {
+      const a = existingCards[i].querySelector("a");
+      if (!a || a.getAttribute("href") !== root() + items[i].href) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      for (let i = 0; i < items.length; i++) {
+        const a = existingCards[i].querySelector("a");
+        if (a) a.dataset.appId = items[i].id;
+        const img = existingCards[i].querySelector("img");
+        if (img) {
+          img.loading = "lazy";
+          img.decoding = "async";
+        }
+      }
+      return;
+    }
+  }
+  const cards = items.map((tool) => {
     const img = document.createElement("img");
     Object.assign(img, {
       src: root() + tool.preview,
@@ -63,6 +100,7 @@ function renderToolGallery() {
       width: 640,
       height: 360,
       loading: "lazy",
+      decoding: "async",
     });
     const name = document.createElement("h3");
     name.textContent = tool.name; // textContent, never innerHTML
@@ -217,9 +255,16 @@ function stickerLayer(name) {
   return layer;
 }
 
-function initStickers() {
+async function initStickers() {
   const key = pageKey();
-  const mine = STICKERS.filter((s) => [].concat(s.page).some((p) => p === "*" || p === key));
+  if (!STICKER_PAGES.has(key)) return;
+  let stickers;
+  try {
+    ({ STICKERS: stickers } = await import("./stickers.js"));
+  } catch {
+    return;
+  }
+  const mine = stickers.filter((s) => [].concat(s.page).some((p) => p === "*" || p === key));
   if (!mine.length) return;
   const layers = { behind: stickerLayer("behind"), front: stickerLayer("front") };
   for (const s of mine) {
@@ -375,10 +420,11 @@ async function renderServices() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  scheduleOfflineSupport();
   // The parent desktop already owns the clock, menus, effects and visitor counter.
   if (document.documentElement.classList.contains("embedded")) return;
   initTaskbar(); // before initSounds and initMenus: they wire its buttons
-  initStickers();
+  void initStickers();
   renderToolGallery();
   renderServices();
   initSplash();

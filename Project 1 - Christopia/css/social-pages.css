@@ -1,0 +1,117 @@
+/* ---------- Forum ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: var(--space) 0;
+}
+.thread-list,
+.reply-list,
+.event-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.thread-list > li,
+.reply-list > li,
+.event-list > li {
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  padding: 0.75rem;
+}
+.thread-list > li:hover {
+  outline: 1px dotted var(--select);
+  outline-offset: -4px;
+}
+#new-thread summary {
+  list-style: none;
+  margin-top: var(--space);
+}
+#new-thread summary::-webkit-details-marker {
+  display: none;
+}
+.vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.vote button {
+  padding: 0.1rem 0.6rem;
+}
+.post-body {
+  white-space: pre-wrap;
+}
+/* Thread titles are buttons that read like links. */
+.thread-link {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font: 700 1rem var(--font);
+  color: var(--accent-strong);
+  text-shadow: none;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.thread-link[aria-current="true"] {
+  color: var(--text);
+  text-decoration: none;
+}
+.thread-list .meta,
+.event-list .meta {
+  margin: 0.2rem 0 0;
+}
+.event-list h3 {
+  margin: 0 0 0.2rem;
+}
+.rsvp-counts {
+  font-weight: 700;
+}
+.event-list button[aria-pressed="true"],
+.vote button[aria-pressed="true"] {
+  background: var(--pressed);
+  box-shadow: var(--bevel-in);
+}
+
+/* ---------- Friends page (social/friends.html) ---------- */
+.window-stack {
+  display: grid;
+  gap: calc(var(--space) * 1.25);
+  align-content: start;
+  min-width: 0;
+}
+.friend-list {
+  margin: 0.5rem 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.pixel-button {
+  display: block;
+  image-rendering: pixelated;
+}
+.gb-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.gb-entries > li:not(.empty-state) {
+  padding: 6px 10px;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+}
+.gb-meta {
+  margin: 0;
+  font: 11px var(--font-ui);
+}
+.gb-message {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap; /* keep the visitor's line breaks without trusting any HTML */
+  overflow-wrap: anywhere;
+}

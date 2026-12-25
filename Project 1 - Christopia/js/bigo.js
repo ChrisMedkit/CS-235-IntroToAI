@@ -1,6 +1,23 @@
-// Big-O page: growth curves (Plotly global from the CDN) and a benchmark that times real code.
+// Big-O page: growth curves (fast local 2D SVG chart, or global Plotly when present) and a benchmark that times real code.
 import { GROWTH, fitComplexity } from "./cs-lib.js";
 import { registerCSAdapter, validateCSState } from "./cs-documents.js";
+import { renderChart2D, resizeChart2D } from "./chart2d.js";
+
+function renderPlot(id, traces, layout) {
+  if (typeof globalThis.Plotly?.react === "function") {
+    globalThis.Plotly.react(id, traces, layout, CONFIG);
+  } else {
+    renderChart2D(id, traces, layout);
+  }
+}
+
+function resizePlot(el) {
+  if (typeof globalThis.Plotly?.Plots?.resize === "function") {
+    globalThis.Plotly.Plots.resize(el);
+  } else {
+    resizeChart2D(el);
+  }
+}
 
 const PRETTY = {
   1: "O(1)",
@@ -85,7 +102,7 @@ const CONFIG = { responsive: true, displaylogo: false };
 
 /** Redraw the checked growth curves for n = 1..nMax. */
 function drawCurves() {
-  if (state.closed || state.suspended || typeof Plotly === "undefined" || !$("bigo-plot")) return;
+  if (state.closed || state.suspended || !$("bigo-plot")) return;
   const nMax = Number($("bigo-n").value);
   const log = $("bigo-log").checked;
   const checked = [...$("bigo-classes").querySelectorAll("input:checked")].map((box) => box.value);
@@ -110,7 +127,7 @@ function drawCurves() {
     ? Math.max(...tame.map((name) => GROWTH[name](nMax)), 1)
     : Math.max(...checked.map((name) => GROWTH[name](Math.min(nMax, 20))), 1);
   const { gridcolor, ...base } = theme();
-  Plotly.react(
+  renderPlot(
     "bigo-plot",
     traces,
     {
@@ -126,7 +143,6 @@ function drawCurves() {
           }
         : { title: { text: "steps" }, range: [0, yMax * 1.05], gridcolor },
     },
-    CONFIG,
   );
 }
 
@@ -423,7 +439,7 @@ function showResults(name, sizes, times) {
 }
 
 function drawBench() {
-  if (state.closed || state.suspended || !state.lastBench || typeof Plotly === "undefined") return;
+  if (state.closed || state.suspended || !state.lastBench || !$("bench-plot")) return;
   const { sizes, times, fit } = state.lastBench;
   const lo = sizes[0];
   const hi = sizes.at(-1);
@@ -431,7 +447,7 @@ function drawBench() {
   const { gridcolor, ...base } = theme();
   $("bench-plot-heading").hidden = false;
   $("bench-plot").hidden = false;
-  Plotly.react(
+  renderPlot(
     "bench-plot",
     [
       { x: sizes, y: times, mode: "markers", name: "measured", marker: { size: 11 } },
@@ -447,7 +463,6 @@ function drawBench() {
       xaxis: { title: { text: "n (input size)" }, gridcolor },
       yaxis: { title: { text: "time per run (ms)" }, rangemode: "tozero", gridcolor },
     },
-    CONFIG,
   );
 }
 
@@ -526,7 +541,7 @@ function resume() {
   if (state.lastBench) drawBench();
   for (const id of ["bigo-plot", "bench-plot"]) {
     const el = $(id);
-    if (el && !el.hidden && el.data) globalThis.Plotly?.Plots?.resize?.(el);
+    if (el && !el.hidden && el.data) resizePlot(el);
   }
 }
 
@@ -611,7 +626,7 @@ function init() {
         const prev = lastSizes.get(target);
         if (w === 0 || h === 0 || (prev && prev.w === w && prev.h === h)) continue;
         lastSizes.set(target, { w, h });
-        if (target.data && !target.hidden) globalThis.Plotly?.Plots?.resize?.(target);
+        if (target.data && !target.hidden) resizePlot(target);
       }
     });
     if ($("bigo-plot")) resizeObserver.observe($("bigo-plot"));

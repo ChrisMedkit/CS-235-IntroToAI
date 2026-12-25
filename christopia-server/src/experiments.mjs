@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import { LIMITS, validateRecord } from "../../Project 1 - Christopia/js/records.js";
-import { labs as MATH_LABS } from "../../Project 1 - Christopia/js/labs/math.js";
-import { labs as CS_LABS } from "../../Project 1 - Christopia/js/labs/cs.js";
+import {
+  MATH_LAB_IDS as MATH_LAB_ID_LIST,
+  CS_LAB_IDS as CS_LAB_ID_LIST,
+} from "../../Project 1 - Christopia/js/labs/ids.js";
 import { isPlainObject } from "./store.mjs";
 
 const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
@@ -21,8 +23,8 @@ const ALLOWED_RECORD_TYPES = new Set(["matrix", "note", "experiment"]);
 const ALLOWED_EXPERIMENT_APPS = new Set(["math-lab", "cs-lab"]);
 const ALLOWED_GRANT_ROLES = new Set(["viewer", "editor"]);
 const LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
-const MATH_LAB_IDS = new Set(MATH_LABS.map((lab) => lab.id));
-const CS_LAB_IDS = new Set(CS_LABS.map((lab) => lab.id));
+const MATH_LAB_IDS = new Set(MATH_LAB_ID_LIST);
+const CS_LAB_IDS = new Set(CS_LAB_ID_LIST);
 
 export class ExperimentsError extends Error {
   /**
@@ -335,7 +337,7 @@ function formatSnapshot(exp, role, now, override = null) {
 
 function requireAccessibleExperiment(ctx, store, rawId) {
   const id = validateId(rawId);
-  const exp = store.items[id];
+  const exp = Object.hasOwn(store.items, id) ? store.items[id] : null;
   const role = getCallerRole(ctx, exp);
   if (!role) {
     throw new ExperimentsError(403, "forbidden", "You do not have access to this experiment.");
@@ -345,7 +347,7 @@ function requireAccessibleExperiment(ctx, store, rawId) {
 
 function requireOwnedExperiment(ctx, store, rawId) {
   const id = validateId(rawId);
-  const exp = store.items[id];
+  const exp = Object.hasOwn(store.items, id) ? store.items[id] : null;
   if (!isPlainObject(exp) || exp.owner !== ctx.username) {
     throw new ExperimentsError(403, "forbidden", "Only the experiment owner can perform this action.");
   }

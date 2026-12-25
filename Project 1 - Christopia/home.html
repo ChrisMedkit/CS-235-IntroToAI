@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Home</title>
+    <link rel="modulepreload" href="js/script.js" />
     <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="vendor/98.css/98.css" />
     <link rel="stylesheet" href="css/style.css" />
@@ -80,13 +83,18 @@
             </div>
             <div class="window-body">
               <!-- TODO: your welcome, in your words: who you are, what this place is, what to try first. -->
-              <img
-                class="welcome-image"
-                src="images/hero.jpg"
-                alt="Sunset over a lake from a stone shoreline path, with two friends in silhouette, one taking a photo with a small camera"
-                width="640"
-                height="360"
-              />
+              <picture>
+                <source srcset="images/hero.webp" type="image/webp" />
+                <img
+                  class="welcome-image"
+                  src="images/hero.jpg"
+                  alt="Sunset over a lake from a stone shoreline path, with two friends in silhouette, one taking a photo with a small camera"
+                  width="640"
+                  height="360"
+                  fetchpriority="high"
+                  decoding="async"
+                />
+              </picture>
               <p>
                 Welcome all, embrace and enjoy this AI generated interactive space. With the use of
                 Claude Opus 5.5, online research, and my own education and interests, this website
@@ -113,8 +121,7 @@
                       src="images/plotter.svg"
                       alt="Function Plotter preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Function Plotter</h3>
                     <p>Graph y = f(x) in 2D and z = f(x, y) in 3D.</p>
                   </a>
@@ -125,8 +132,7 @@
                       src="images/matrix.svg"
                       alt="Matrix Lab preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Matrix Lab</h3>
                     <p>RREF with row steps, determinant, inverse, eigenvalues.</p>
                   </a>
@@ -137,8 +143,7 @@
                       src="images/latex.svg"
                       alt="LaTeX Scratchpad preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>LaTeX Scratchpad</h3>
                     <p>Write math, see it rendered, export .tex.</p>
                   </a>
@@ -149,8 +154,7 @@
                       src="images/scanner.svg"
                       alt="Notes Scanner preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Notes Scanner</h3>
                     <p>Photo of your notes in, typed text out.</p>
                   </a>
@@ -161,8 +165,7 @@
                       src="images/math-lab.svg"
                       alt="Math Lab preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Math Lab</h3>
                     <p>Interactive 3D surfaces, linear transforms, ODEs, fractals and chaos.</p>
                   </a>
@@ -173,8 +176,7 @@
                       src="images/sorting.svg"
                       alt="Sorting Visualizer preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Sorting Visualizer</h3>
                     <p>Watch six sorting algorithms compare and swap, step by step.</p>
                   </a>
@@ -185,8 +187,7 @@
                       src="images/structures.svg"
                       alt="Data Structures preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Data Structures</h3>
                     <p>Stacks, queues, linked lists, BSTs, heaps and hash tables, animated.</p>
                   </a>
@@ -197,8 +198,7 @@
                       src="images/graphs.svg"
                       alt="Graphs &amp; Pathfinding preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Graphs &amp; Pathfinding</h3>
                     <p>BFS, DFS, Dijkstra and A* on a grid you draw.</p>
                   </a>
@@ -209,8 +209,7 @@
                       src="images/bigo.svg"
                       alt="Big-O Playground preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Big-O Playground</h3>
                     <p>Compare growth rates and benchmark real algorithms.</p>
                   </a>
@@ -221,8 +220,7 @@
                       src="images/regex.svg"
                       alt="Regex Builder preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Regex Builder</h3>
                     <p>Build a regular expression from blocks, see it explained and matched.</p>
                   </a>
@@ -233,22 +231,21 @@
                       src="images/cs-lab.svg"
                       alt="CS Lab preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>CS Lab</h3>
                     <p>Interactive automata, CPU, scheduling, SQL, Git DAG and neural net labs.</p>
                   </a>
                 </li>
                 <li class="tool-card">
                   <a href="social/forum.html">
-                    <img src="images/forum.svg" alt="Forum preview" width="640" height="360" />
+                    <img src="images/forum.svg" alt="Forum preview" width="640" height="360" loading="lazy" decoding="async" />
                     <h3>Forum</h3>
                     <p>Threads and replies for classes, projects and anything else.</p>
                   </a>
                 </li>
                 <li class="tool-card">
                   <a href="social/events.html">
-                    <img src="images/events.svg" alt="Events preview" width="640" height="360" />
+                    <img src="images/events.svg" alt="Events preview" width="640" height="360" loading="lazy" decoding="async" />
                     <h3>Events</h3>
                     <p>Create events, RSVP, and add them to your calendar.</p>
                   </a>
@@ -259,15 +256,14 @@
                       src="images/journal.svg"
                       alt="Private Journal preview"
                       width="640"
-                      height="360"
-                    />
+                      height="360" loading="lazy" decoding="async" />
                     <h3>Private Journal</h3>
                     <p>Password-locked, encrypted notes with a Notion-style editor.</p>
                   </a>
                 </li>
                 <li class="tool-card">
                   <a href="social/friends.html">
-                    <img src="images/friends.svg" alt="Friends preview" width="640" height="360" />
+                    <img src="images/friends.svg" alt="Friends preview" width="640" height="360" loading="lazy" decoding="async" />
                     <h3>Friends</h3>
                     <p>Friends' buttons, neighbor sites and a guestbook.</p>
                   </a>
@@ -351,17 +347,16 @@
     <footer class="site-footer">
       <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
       <ul class="badges" aria-label="Site badges">
-        <li><img src="images/badges/christopia.svg" alt="Christopia" width="88" height="31" /></li>
+        <li><img src="images/badges/christopia.svg" alt="Christopia" width="88" height="31" loading="lazy" decoding="async" /></li>
         <li>
-          <img src="images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+          <img src="images/badges/math-inside.svg" alt="Math inside" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
           <img
             src="images/badges/any-browser.svg"
             alt="Best viewed in any browser"
             width="88"
-            height="31"
-          />
+            height="31" loading="lazy" decoding="async" />
         </li>
       </ul>
       <p>

@@ -1,5 +1,13 @@
-// Function Plotter page. Uses globals from CDN scripts: math (math.js), Plotly.
+// Function Plotter page. Fast 2D rendering via expr2d.js + chart2d.js; lazily loads
+// bundled vendor/mathjs/math.min.js for advanced expressions and vendor/plotly/plotly-2.35.2.min.js for 3D mode.
 import { sample2D, sampleSurface } from "./utils.js";
+import { compileFastExpression, UnsupportedExpressionError } from "./expr2d.js";
+import { renderChart2D, resizeChart2D } from "./chart2d.js";
+import { loadScriptOnce } from "./vendor-loader.js";
+
+const MATHJS_URL = new URL("../vendor/mathjs/math.min.js", import.meta.url).href;
+const PLOTLY_URL = new URL("../vendor/plotly/plotly-2.35.2.min.js", import.meta.url).href;
+let redrawEpoch = 0;
 
 const POINTS_2D = 1000;
 const POINTS_3D = 60; // per axis; 60x60 = 3600 evaluations, keeps rotation smooth
@@ -122,15 +130,25 @@ function readWindow() {
 }
 
 /**
- * Compile one expression with math.js.
+ * Compile one expression using the fast local parser, falling back to math.js for advanced syntax.
  * 2D: scope {x}; 3D: scope {x, y}. Throw a readable Error for bad syntax.
  * @param {string} expr
  * @param {"2d"|"3d"} mode
- * @returns {Function}
+ * @returns {Promise<Function>}
  */
-function compileExpression(expr, mode) {
+async function compileExpression(expr, mode) {
+  try {
+    return compileFastExpression(expr, mode);
+  } catch (err) {
+    if (!(err instanceof UnsupportedExpressionError)) {
+      throw err;
+    }
+  }
+  if (typeof globalThis.math === "undefined") {
+    await loadScriptOnce(MATHJS_URL);
+  }
   // Desmos habit: accept "y = ...", "f(x) = ...", "z = ...".
-  const code = math.compile(expr.replace(/^\s*[a-z]\s*(\([^)]*\))?\s*=(?!=)/i, ""));
+  const code = globalThis.math.compile(expr.replace(/^\s*[a-z]\s*(\([^)]*\))?\s*=(?!=)/i, ""));
   const f = mode === "2d" ? (x) => code.evaluate({ x }) : (x, y) => code.evaluate({ x, y });
   f(0.5, 0.5); // a typo like "sinx" only fails when evaluated: surface "Undefined symbol sinx" now
   return f;
@@ -181,26 +199,31 @@ function layout(mode, win) {
   };
 }
 
-/** Read all rows, sample each with sample2D / sampleSurface, and Plotly.react into #plot. */
-function redraw() {
+/** Read all rows, sample each with sample2D / sampleSurface, and render into #plot. */
+async function redraw() {
+  const epoch = ++redrawEpoch;
   const mode = document.querySelector('[name="mode"]:checked').value;
   $("plot-error").textContent = "";
   const win = readWindow();
   if (!win) return;
   const errors = [];
   const traces = [];
-  document.querySelectorAll(".expression-row input").forEach((input, i) => {
+  const inputs = [...document.querySelectorAll(".expression-row input")];
+  for (let i = 0; i < inputs.length; i++) {
+    const input = inputs[i];
     const expr = input.value.trim();
     input.removeAttribute("aria-invalid");
-    if (!expr) return;
+    if (!expr) continue;
     let f;
     try {
-      f = compileExpression(expr, mode);
+      f = await compileExpression(expr, mode);
     } catch (err) {
+      if (epoch !== redrawEpoch) return;
       input.setAttribute("aria-invalid", "true");
       errors.push(`f${i + 1}: ${err.message}`);
-      return;
+      continue;
     }
+    if (epoch !== redrawEpoch) return;
     const name = `f${i + 1}: ${expr}`;
     if (mode === "2d") {
       const { x, y } = sample2D(f, win.xMin, win.xMax, POINTS_2D);
@@ -220,7 +243,7 @@ function redraw() {
         ...surface,
       });
     }
-  });
+  }
   const points = parsePlotPoints($("plot")?.dataset?.points);
   const pointTrace = points ? buildPointTrace(points, mode) : null;
   if (pointTrace) traces.push(pointTrace);
@@ -228,7 +251,30 @@ function redraw() {
     errors.push(`Stored ${points[0].length}D points cannot be shown in ${mode.toUpperCase()} mode.`);
   }
   $("plot-error").textContent = errors.join(" ");
-  Plotly.react("plot", traces, layout(mode, win), { responsive: true, displaylogo: false });
+  const chartLayout = layout(mode, win);
+
+  if (mode === "2d" && typeof globalThis.Plotly === "undefined") {
+    renderChart2D("plot", traces, chartLayout);
+    return;
+  }
+
+  if (typeof globalThis.Plotly === "undefined") {
+    $("plot-error").textContent = errors.length
+      ? `${errors.join(" ")} Loading 3D renderer…`
+      : "Loading 3D renderer…";
+    try {
+      await loadScriptOnce(PLOTLY_URL);
+    } catch {
+      if (epoch === redrawEpoch) {
+        $("plot-error").textContent = "Couldn't load the 3D renderer.";
+      }
+      return;
+    }
+    if (epoch !== redrawEpoch) return;
+    $("plot-error").textContent = errors.join(" ");
+  }
+
+  globalThis.Plotly.react("plot", traces, chartLayout, { responsive: true, displaylogo: false });
 }
 
 let timer = null;
@@ -260,7 +306,10 @@ if (typeof document !== "undefined") {
         if (w === 0 || h === 0 || (w === lastW && h === lastH)) return;
         lastW = w;
         lastH = h;
-        if (plotEl.data) globalThis.Plotly?.Plots?.resize?.(plotEl);
+        if (plotEl.data) {
+          if (globalThis.Plotly?.Plots?.resize) globalThis.Plotly.Plots.resize(plotEl);
+          else resizeChart2D(plotEl);
+        }
       });
       resizeObserver.observe(plotEl);
     }

@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-9a910d54af8f";
+const CACHE_VERSION = "christopia-offline-d01cf26dc032";
 const PRECACHE_ASSETS = [
   "arcade.html",
   "assistant.html",
@@ -23,13 +23,16 @@ const PRECACHE_ASSETS = [
   "css/assistant-actions.css",
   "css/assistant.css",
   "css/controls.css",
+  "css/cs-tools.css",
   "css/drive.css",
   "css/embedded.css",
   "css/experiment-editor.css",
   "css/experiment-report.css",
   "css/experiments.css",
   "css/files.css",
+  "css/journal.css",
   "css/labs.css",
+  "css/me.css",
   "css/media-gallery.css",
   "css/media-music.css",
   "css/media-tv.css",
@@ -37,6 +40,7 @@ const PRECACHE_ASSETS = [
   "css/online-sharing.css",
   "css/online.css",
   "css/services.css",
+  "css/social-pages.css",
   "css/style.css",
   "css/universe-expedition.css",
   "css/universe-scene.css",
@@ -59,6 +63,7 @@ const PRECACHE_ASSETS = [
   "images/friends.svg",
   "images/graphs.svg",
   "images/hero.jpg",
+  "images/hero.webp",
   "images/icons/bigo.svg",
   "images/icons/cs-lab.svg",
   "images/icons/folder.svg",
@@ -78,11 +83,13 @@ const PRECACHE_ASSETS = [
   "images/me/calculator.svg",
   "images/me/headphones.svg",
   "images/me/me.jpg",
+  "images/me/me.webp",
   "images/me/notebook.svg",
   "images/me/phone.svg",
   "images/me/polaroid.svg",
   "images/plotter.svg",
   "images/real-analysis-bg.png",
+  "images/real-analysis-bg.webp",
   "images/regex.svg",
   "images/scanner.svg",
   "images/sorting.svg",
@@ -113,6 +120,7 @@ const PRECACHE_ASSETS = [
   "js/assistant-tutor.js",
   "js/assistant-ui.js",
   "js/bigo.js",
+  "js/chart2d.js",
   "js/controls.js",
   "js/cs-documents.js",
   "js/cs-lib.js",
@@ -130,6 +138,7 @@ const PRECACHE_ASSETS = [
   "js/experiment-report.js",
   "js/experiment-sync.js",
   "js/experiments.js",
+  "js/expr2d.js",
   "js/files.js",
   "js/forum.js",
   "js/friends-page.js",
@@ -179,6 +188,7 @@ const PRECACHE_ASSETS = [
   "js/universe-scene.js",
   "js/universe.js",
   "js/utils.js",
+  "js/vendor-loader.js",
   "math/lab.html",
   "math/latex.html",
   "math/matrix.html",
@@ -529,10 +539,28 @@ const CACHE_NAME = `${CACHE_VERSION}${SCOPE_CACHE_SUFFIX}`;
 const SW_PATH = new URL("sw.js", SCOPE_URL).pathname;
 const PRECACHE_PATH_MAP = buildPrecacheMap(SCOPE_URL);
 
+let openCachePromise = null;
+function getCache() {
+  if (!openCachePromise) {
+    openCachePromise = caches.open(CACHE_NAME).catch((err) => {
+      openCachePromise = null;
+      throw err;
+    });
+  }
+  return openCachePromise;
+}
+
+const HEAVY_VENDOR_RE = /^vendor\/(?:plotly|tesseract)\//;
+
 async function precacheAll() {
-  const cache = await caches.open(CACHE_NAME);
-  const urls = PRECACHE_ASSETS.map((rel) => new URL(rel, SCOPE_URL).href);
-  const batchSize = 8;
+  const cache = await getCache();
+  // Precache core HTML/CSS/JS/fonts before multi-MB vendor blobs so app shell is ready fastest.
+  const ordered = [
+    ...PRECACHE_ASSETS.filter((rel) => !HEAVY_VENDOR_RE.test(rel)),
+    ...PRECACHE_ASSETS.filter((rel) => HEAVY_VENDOR_RE.test(rel)),
+  ];
+  const urls = ordered.map((rel) => new URL(rel, SCOPE_URL).href);
+  const batchSize = 16;
   for (let i = 0; i < urls.length; i += batchSize) {
     const batch = urls.slice(i, i + batchSize);
     await Promise.all(
@@ -557,7 +585,7 @@ function cleanCachedResponse(response) {
 }
 
 async function servePrecached(canonicalUrl, request) {
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await getCache();
   const cached = await cache.match(canonicalUrl);
   if (cached) return cleanCachedResponse(cached);
 
@@ -571,7 +599,7 @@ async function servePrecached(canonicalUrl, request) {
 
 async function serveVendoredCdn(alias, request) {
   const vendorUrl = new URL(alias.vendorPath, SCOPE_URL).href;
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await getCache();
   let cached = await cache.match(vendorUrl);
   if (!cached) {
     try {
@@ -616,6 +644,16 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+  if (event.source?.url) {
+    try {
+      const srcUrl = new URL(event.source.url);
+      if (srcUrl.origin !== SCOPE_URL.origin || !srcUrl.pathname.startsWith(SCOPE_URL.pathname)) {
+        return;
+      }
+    } catch {
+      return;
+    }
+  }
   const data = event.data;
   if (!data || typeof data !== "object") return;
   if (data.type === "SKIP_WAITING") {

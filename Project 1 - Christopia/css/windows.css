@@ -606,3 +606,42 @@ dialog.desktop-dialog .button-row {
     outline: 2px solid Highlight;
   }
 }
+
+/* Universe launcher button styling kept lightweight here; full modal/3D CSS loads on demand. */
+.universe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.universe-bar[hidden],
+.universe-open-btn[hidden] {
+  display: none;
+}
+.universe-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 10px;
+  background: var(--gloss, linear-gradient(180deg, #ffffff 0%, #f1f8fc 48%, #dceef8 52%, #f4fafd 100%));
+  box-shadow: var(--bevel-out);
+  color: var(--text, #000000);
+  font: 700 12px var(--font-ui, Arial, sans-serif);
+  cursor: pointer;
+}
+.universe-open-btn:hover,
+.universe-open-btn:focus-visible {
+  background: linear-gradient(180deg, #ffffff 0%, #e5f5ff 50%, #cde9fa 100%);
+  outline: 1px dotted var(--accent-strong, #0b5f8f);
+  outline-offset: -3px;
+}
+.universe-open-btn:active {
+  box-shadow: var(--bevel-in);
+  background: var(--pressed, #cfe8f7);
+}
+.universe-planet-icon {
+  flex: none;
+  display: block;
+}

@@ -421,6 +421,7 @@ export function initAssistantActions(options) {
 
     const iframe = el("iframe", "aa-graph-frame");
     iframe.title = `Interactive Graphs Copy (${heuristic})`;
+    iframe.allow = "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'";
     activeFrame = iframe;
 
     const onLoad = async () => {

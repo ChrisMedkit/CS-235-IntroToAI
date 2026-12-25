@@ -5,8 +5,14 @@ import {
   uploadVault,
   validateOnlineBaseUrl,
 } from "./online-client.js";
-import { createSharing } from "./online-sharing.js";
-import { createExperiments } from "./experiments.js";
+import { loadStylesheetOnce } from "./vendor-loader.js";
+
+const SHARING_CSS_URL = new URL("../css/online-sharing.css", import.meta.url).href;
+const EXPERIMENTS_CSS_URLS = [
+  new URL("../css/experiments.css", import.meta.url).href,
+  new URL("../css/experiment-editor.css", import.meta.url).href,
+  new URL("../css/experiment-report.css", import.meta.url).href,
+];
 
 const PRESENCE_LABELS = {
   online: "Online",
@@ -202,6 +208,82 @@ export function initOnlineUi() {
     }
   }
 
+  let experimentsCtrl = null;
+  let experimentsLoadPromise = null;
+  let sharingCtrl = null;
+  let sharingLoadPromise = null;
+
+  function ensureSharing() {
+    if (destroyed) return Promise.resolve(null);
+    if (sharingCtrl) return Promise.resolve(sharingCtrl);
+    if (!sharingLoadPromise) {
+      sharingLoadPromise = Promise.all([
+        loadStylesheetOnce(SHARING_CSS_URL),
+        import("./online-sharing.js"),
+      ])
+        .then(([, mod]) => {
+          if (destroyed) return null;
+          sharingCtrl = mod.createSharing({
+            client,
+            messages: messagesRoot,
+            sharing: sharingRoot,
+            refresh,
+            notify,
+            onOpenExperiment(id) {
+              if (destroyed || !id) return;
+              if (experimentsTab) {
+                activateTab(experimentsTab);
+              }
+              void ensureExperiments().then((ctrl) => {
+                if (!destroyed) ctrl?.open?.(id);
+              });
+            },
+          });
+          if (currentState) sharingCtrl.render?.(currentState);
+          else sharingCtrl.clear?.();
+          return sharingCtrl;
+        })
+        .catch((err) => {
+          sharingLoadPromise = null;
+          if (!destroyed) showError(err);
+          return null;
+        });
+    }
+    return sharingLoadPromise;
+  }
+
+  function ensureExperiments() {
+    if (destroyed || !experimentsRoot) return Promise.resolve(null);
+    if (experimentsCtrl) return Promise.resolve(experimentsCtrl);
+    if (!experimentsLoadPromise) {
+      experimentsLoadPromise = Promise.all([
+        ...EXPERIMENTS_CSS_URLS.map((u) => loadStylesheetOnce(u)),
+        import("./experiments.js"),
+      ])
+        .then((results) => {
+          if (destroyed) return null;
+          const mod = results[results.length - 1];
+          experimentsCtrl = mod.createExperiments({
+            root: experimentsRoot,
+            client,
+            notify,
+            refresh,
+            getBaseUrl: () => client.getBaseUrl(),
+          });
+          if (currentState) experimentsCtrl.render?.(currentState);
+          else experimentsCtrl.clear?.();
+          syncExperimentsLifecycle();
+          return experimentsCtrl;
+        })
+        .catch((err) => {
+          experimentsLoadPromise = null;
+          if (!destroyed) showError(err);
+          return null;
+        });
+    }
+    return experimentsLoadPromise;
+  }
+
   function activateTab(targetTab, { focus = false } = {}) {
     for (const tab of tabs) {
       const selected = tab === targetTab;
@@ -212,33 +294,14 @@ export function initOnlineUi() {
       if (panel) panel.hidden = !selected;
     }
     if (focus) targetTab.focus();
+    const tabId = targetTab?.id || "";
+    if (tabId === "tab-messages" || tabId === "tab-sharing") {
+      void ensureSharing();
+    } else if (tabId === "tab-experiments") {
+      void ensureExperiments();
+    }
     syncExperimentsLifecycle();
   }
-
-  const experimentsCtrl = experimentsRoot
-    ? createExperiments({
-        root: experimentsRoot,
-        client,
-        notify,
-        refresh,
-        getBaseUrl: () => client.getBaseUrl(),
-      })
-    : null;
-
-  const sharingCtrl = createSharing({
-    client,
-    messages: messagesRoot,
-    sharing: sharingRoot,
-    refresh,
-    notify,
-    onOpenExperiment(id) {
-      if (destroyed || !id) return;
-      if (experimentsTab) {
-        activateTab(experimentsTab);
-      }
-      experimentsCtrl?.open?.(id);
-    },
-  });
 
   function scrubPrivateState({ preserveRecovery = false } = {}) {
     currentState = null;
@@ -532,8 +595,10 @@ export function initOnlineUi() {
     renderBlocked(state.blocked);
     renderReports(state.reports, isMod);
 
-    sharingCtrl?.render?.(state);
-    experimentsCtrl?.render?.(state);
+    if (sharingCtrl) sharingCtrl.render?.(state);
+    else void ensureSharing();
+    if (experimentsCtrl) experimentsCtrl.render?.(state);
+    else if (isExperimentsTabActive()) void ensureExperiments();
   }
 
   async function refresh() {

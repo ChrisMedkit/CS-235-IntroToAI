@@ -1,6 +1,7 @@
-// Notes Scanner page. Uses the bundled same-origin Tesseract 5.1.1 engine (runs fully offline in the browser).
+// Notes Scanner page. Lazily loads the bundled same-origin Tesseract 5.1.1 engine on demand (runs fully offline in the browser).
 import { cleanOcrText, SCAN_STORAGE_KEY } from "./utils.js";
 import { download } from "./dom.js";
+import { loadScriptOnce } from "./vendor-loader.js";
 
 const SCAN_HANDOFF_KEY = "christopia:openLastScan";
 const $ = (id) => document.getElementById(id);
@@ -186,7 +187,15 @@ async function scan(file, lang) {
     $("scan-status").textContent = "Only English (eng) OCR is bundled for offline use.";
     return;
   }
-  if (typeof Tesseract === "undefined") {
+  if (typeof globalThis.Tesseract === "undefined") {
+    try {
+      await loadScriptOnce(resolveTesseractAsset("tesseract.min.js"));
+    } catch {
+      /* handled below */
+    }
+    if (disposed) return;
+  }
+  if (typeof globalThis.Tesseract === "undefined") {
     $("scan-status").textContent = "OCR engine didn't load. Reload the page to try again.";
     return;
   }
@@ -299,7 +308,7 @@ function sendToLatex() {
   } catch {
     /* cross-origin or unavailable parent: fall back below */
   }
-  const win = window.open("latex.html?from=scanner", "_blank", "noopener");
+  const win = window.open("latex.html?from=scanner", "_blank", "noopener,noreferrer");
   $("scan-status").textContent = win
     ? "Opened your scan in a new LaTeX Scratchpad tab."
     : 'Saved! Open LaTeX Scratchpad and click "Load last scan".';

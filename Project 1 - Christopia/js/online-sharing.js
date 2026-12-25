@@ -2063,6 +2063,8 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
                 alt: photo.title || photo.text || `Photo from ${photo.from}`,
                 className: "os-photo-img",
                 loading: "lazy",
+                decoding: "async",
+                referrerPolicy: "no-referrer",
               }),
             );
           } else {
