@@ -1,3 +1,5 @@
+> Historical guide for 2.0. The one-time publisher has been retired. See the [3.0 release guide](release-yz.md) for the current workflow.
+
 # Christopia 2.0.0 • Installation and recovery
 
 ## Run the static site

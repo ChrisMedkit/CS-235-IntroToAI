@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-e97016d93e4e";
+const CACHE_VERSION = "christopia-offline-df7aec78ec1b";
 const PRECACHE_ASSETS = [
   "arcade.html",
   "assistant.html",
@@ -125,6 +125,7 @@ const PRECACHE_ASSETS = [
   "js/assistant-ui.js",
   "js/bigo.js",
   "js/chart2d.js",
+  "js/command-palette.js",
   "js/controls.js",
   "js/cs-documents.js",
   "js/cs-lib.js",
@@ -324,7 +325,7 @@ const PRECACHE_HASHES = {
   "css/universe.css": "8f641eeadf01518ef59a7dc3683bfe91ca1c66e766f5f0592bee343a7dd88769",
   "css/widgets.css": "0a23a958235dab0b7a2637c2cfb320c2b0de1bc42c8fb716aae6b5a3d7c0d27d",
   "css/windows.css": "70614827e09a800d0385a8bd7af3258b8736d4fbc344056617af3933704aaa59",
-  "css/workspaces.css": "1934dafeb17b0989e42605ba9f5638aeba089a8e17b3b8e119712264427c7b08",
+  "css/workspaces.css": "c441586de79709bc322a45c0950061f3cfa58b749201a6815ac68c328117d9fe",
   "fonts/digit-lo-fi.woff": "a65f5cae98bd6870de497f3bd16457a42804c4881ebec12c78320563479c6155",
   "fonts/minecraft.ttf": "bd47314d301e50ff4d109bff28dfcf637cb7eb13945480259878b848875acc65",
   "fonts/rocketpop.woff": "30c18b0c72567ac5f9d080bbfec76c74aaad1c670c0620b3b3e79cec15b99532",
@@ -400,10 +401,11 @@ const PRECACHE_HASHES = {
   "js/assistant-ui.js": "6d036bf61f2668565d2be4a4689a707c0708fcfb1601fdfa8d6ce7a7f5d0a369",
   "js/bigo.js": "6de24c335e28e1f24b5f1a14969e6a06e786ec6dc3ce10fbd4f0364a11236fa3",
   "js/chart2d.js": "371a8cb1aaab70574a9e6f603fb6f4b6fbac330ef4c2fd0a17574ea32f6b0234",
-  "js/controls.js": "5639814ec890646b7ff859f5cf255aaffedfce3b46e0bd30d670faecaeb2a430",
+  "js/command-palette.js": "2929d906991723294caabe535c31d2c6ef5b9ff2509516ee58f81622f4be790b",
+  "js/controls.js": "280591ffcfb06da2e94201282e5df35abee6a175c44aa82951647a6bf01a31b8",
   "js/cs-documents.js": "bb881839a8f5c43947ebbe2e464c2d9ca1a26f97bd71b3ef2c4d4f0f580f87a8",
   "js/cs-lib.js": "1b5defcda04cd792da6ba7a3cbea147738ace8e121a06b889fb0390897c07859",
-  "js/desktop.js": "32993c82b6d6e35d98d6b1bfac39d4dd64495d9df96a80643bffd6952e73f3f7",
+  "js/desktop.js": "ae99e44232125af059d5768318c198d44814cfbb622edb55d6fd22243e500ae3",
   "js/dom.js": "c92b298021c9140c19f9569b4f495523b4bf60a8f8da11eee2b04acc9470add7",
   "js/drive-import.js": "513f2ab67479354730bdb8c531945cb2f50cb95ec8a7f99e98cfea214df06bb3",
   "js/drive-preview.js": "48fa7fbce7a3938e4c3f959f9c86870f333df04845ba9459b631899f7b220b88",
@@ -421,7 +423,7 @@ const PRECACHE_HASHES = {
   "js/experiment-sync.js": "d5b30bd097487d0e858ec0ea20c6327acd2816dd7e88dbbabed242c9c42238a5",
   "js/experiments.js": "0c1cf52606611a5aed2aecb91e80b472001271db27a1da4df8de1e99cd6db5f1",
   "js/expr2d.js": "65b0601f3e0685fe735106b051e0946291235188cf7bd9282efccfdeb7e79d02",
-  "js/files.js": "5fb923e06b5ae8e71804b54c8b957ffe5f8d895dcdc7c5e34dd79cfba7425c21",
+  "js/files.js": "b85754ec51fa6bfb1e687e35e271f4ceff7b526e66a2f6af35aebe72cf10ef85",
   "js/forum.js": "890fa6a03a9a978b58cbfe0c02fbaa6bf032d1bef2a41b6159fe6fa08542cb91",
   "js/friends-page.js": "f6713e6f5de8ac6ef9af412a79398b95f833f19305c1b5b8e9376a03375ce1f3",
   "js/friends.js": "e552d7b9bf4d42f41314d8ee7d2d2dc5cf416bcd0292e3bd0c3296331b3f7f35",

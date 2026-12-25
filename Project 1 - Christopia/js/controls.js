@@ -44,6 +44,7 @@ export const SHORTCUTS = [
   { id: "task-manager", keys: "Alt + Shift + M", label: "Open Task Manager" },
   { id: "catalog", keys: "Alt + Shift + C", label: "Open Bundled Apps Catalog" },
   { id: "notifications", keys: "Alt + Shift + K", label: "Open Notifications" },
+  { id: "commands", keys: "Alt + Shift + F", label: "Search desktop commands" },
   { id: "shortcuts", keys: "Alt + Shift + / (or ?)", label: "Open Keyboard Shortcuts" },
   { id: "dismiss", keys: "Escape", label: "Close active controls dialog, Start menu, or sequence" },
 ];
@@ -155,6 +156,7 @@ const CODE_SHORTCUTS = new Map([
   ["BracketLeft", "prev-window"],
   ["KeyW", "close-window"],
   ["KeyS", "start-menu"],
+  ["KeyF", "commands"],
   ["KeyP", "preferences"],
   ["KeyM", "task-manager"],
   ["KeyC", "catalog"],
@@ -169,6 +171,7 @@ const KEY_SHORTCUTS = new Map([
   ["{", "prev-window"],
   ["w", "close-window"],
   ["s", "start-menu"],
+  ["f", "commands"],
   ["p", "preferences"],
   ["m", "task-manager"],
   ["c", "catalog"],
@@ -1968,6 +1971,9 @@ export function installControls(shell, options = {}) {
       case "notifications":
         dialogs.notifications.open(doc.activeElement);
         break;
+      case "commands":
+        if (!activeDialog && !activeSequence) doc.getElementById("workspace-commands")?.click();
+        break;
       case "shortcuts":
         dialogs.shortcuts.open(doc.activeElement);
         break;
@@ -1975,6 +1981,7 @@ export function installControls(shell, options = {}) {
   }
 
   on(doc, "keydown", (e) => {
+    if (doc.querySelector?.(".command-palette[open]")) return;
     const matched = matchShortcut(e, { inFrame: false });
     if (!matched) return;
     if (matched.action === "dismiss") {

@@ -246,3 +246,23 @@ dialog.named-layouts {
 @media (pointer: coarse), (max-width: 640px) {
   #workspace-layouts, .named-layouts button, .named-layouts input { min-height: 40px }
 }
+
+dialog.command-palette {
+  border: 0;
+  padding: 4px;
+  width: min(490px, 95vw);
+  max-height: 90dvh;
+  color: var(--text);
+  background: var(--surface, #e2f0ff);
+}
+.command-palette::backdrop { background: #06253855 }
+.command-palette input[type="search"] { box-sizing: border-box; width: 100%; min-height: 38px; font-size: 16px; padding: 6px }
+#command-results { margin: 8px 0; max-height: 48dvh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border) }
+#command-results [role="option"] { display: grid; grid-template-columns: 64px 1fr; align-items: center; padding: 4px 8px; min-height: 36px; cursor: pointer; overflow-wrap: anywhere }
+#command-results [aria-selected="true"] { background: var(--select, #0b6fa4); color: white }
+#command-results [role="option"]:hover { outline: 1px dotted currentColor; outline-offset: -3px }
+.command-status { font-size: .84rem }
+@media (pointer: coarse), (max-width: 640px) {
+  #workspace-commands, .command-palette button { min-height: 40px }
+  #command-results [role="option"] { min-height: 44px }
+}
