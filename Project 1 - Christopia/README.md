@@ -1,5 +1,7 @@
 # Christopia
 
+[Personalize the desktop and find files in Drive](docs/release-qr.md)
+
 [Install Christopia 2.0, use offline scanning and recover drafts](docs/release-op.md)
 
 An indie-web home for an applied math + CS major and their friends, dressed as a Windows 98 desktop: a Tools desktop (Math and CS tools), Social (forum, events, journal, friends + guestbook), a Me desk, and a Services control panel on Home for what's next.

@@ -2,8 +2,57 @@
 // Injects css/drive.css dynamically and integrates with ./drive-store.js and ./records.js.
 import { list, get, create, update, history } from "./drive-store.js";
 import { validateRecord, destinations } from "./records.js";
+import { filterAndSearchItems } from "./drive-search.js";
 import { el, download } from "./dom.js";
 import { TOOLS } from "./tools.js";
+
+const PINNED_STORAGE_KEY = "christopia:drive:pinned-folders:v1";
+const MAX_PINNED_FOLDERS = 20;
+
+let previewModulePromise = null;
+let loadedCreateDrivePreview = null;
+
+function loadDrivePreview() {
+  if (!previewModulePromise) {
+    previewModulePromise = import("./drive-preview.js")
+      .then((mod) => {
+        if (typeof mod?.createDrivePreview === "function") {
+          loadedCreateDrivePreview = mod.createDrivePreview;
+        }
+        return loadedCreateDrivePreview;
+      })
+      .catch(() => null);
+  }
+  return previewModulePromise;
+}
+
+function readPinnedFolderIds() {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((id) => typeof id === "string" && id))].slice(
+      0,
+      MAX_PINNED_FOLDERS,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writePinnedFolderIds(ids) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(
+      PINNED_STORAGE_KEY,
+      JSON.stringify(ids.slice(0, MAX_PINNED_FOLDERS)),
+    );
+  } catch {
+    /* ignore storage write failures */
+  }
+}
 
 const MAX_IMPORT_BYTES = 512 * 1024;
 const MAX_EXPORT_BYTES = 512 * 1024;
@@ -392,25 +441,6 @@ export function formatRecordPreview(record) {
   return JSON.stringify(record, null, 2);
 }
 
-function itemSearchText(item) {
-  const parts = [item.name];
-  if (!item.record) {
-    parts.push("folder");
-  } else {
-    parts.push(item.record.type);
-    const data = item.record.data || {};
-    if (typeof data.text === "string") parts.push(data.text);
-    if (Array.isArray(data.expressions)) parts.push(data.expressions.join(" "));
-    if (typeof data.appId === "string") {
-      parts.push(data.appId);
-      const tool = TOOL_MAP.get(data.appId);
-      if (tool?.name) parts.push(tool.name);
-    }
-    if (typeof data.state?.labId === "string") parts.push(data.state.labId);
-  }
-  return parts.join(" ").toLowerCase();
-}
-
 function normalizeHistoryEntry(entry, index, fallbackItem) {
   const snapshot = entry?.snapshot ?? entry?.item ?? entry;
   const revision = entry?.revision ?? entry?.rev ?? snapshot?.revision ?? index + 1;
@@ -445,6 +475,11 @@ export function installDrive(shell, openFile) {
     selectedId: null,
     recycleBin: false,
     search: "",
+    searchScope: "all", // "all" | "subtree"
+    typeFilter: "all", // "all" | "folder" | "matrix" | "function" | "table" | "note" | "image" | "experiment"
+    sortBy: "name", // "name" | "modified" | "type"
+    sortDir: "asc", // "asc" | "desc"
+    pinnedIds: readPinnedFolderIds(),
     mode: "inspect", // "inspect" | "new-folder" | "new-doc" | "import"
     subMode: "overview", // "overview" | "edit" | "save-as" | "rename" | "move" | "history" | "confirm-trash" | "restore-rename"
     draftName: "",
@@ -561,31 +596,52 @@ export function installDrive(shell, openFile) {
   }
 
   function visibleListItems() {
-    const byId = itemMap();
-    const activeSet = activeFolderIds();
-    const query = state.search.trim().toLowerCase();
-    let filtered = state.items.filter((item) => Boolean(item.trashed) === state.recycleBin);
+    return filterAndSearchItems(state.items, {
+      query: state.search,
+      recycleBin: state.recycleBin,
+      currentFolderId: state.currentFolderId,
+      scope: state.searchScope,
+      typeFilter: state.typeFilter,
+      sortBy: state.sortBy,
+      sortDir: state.sortDir,
+      getPathLabel: itemPathLabel,
+    });
+  }
 
-    if (query) {
-      filtered = filtered.filter(
-        (item) =>
-          itemSearchText(item).includes(query) ||
-          itemPathLabel(item, byId).toLowerCase().includes(query),
+  function togglePinFolder(folderId) {
+    if (!folderId) return;
+    const exists = state.pinnedIds.includes(folderId);
+    if (exists) {
+      state.pinnedIds = state.pinnedIds.filter((id) => id !== folderId);
+      setStatus("Unpinned folder from Quick Access");
+    } else {
+      state.pinnedIds = [folderId, ...state.pinnedIds.filter((id) => id !== folderId)].slice(
+        0,
+        MAX_PINNED_FOLDERS,
       );
-    } else if (!state.recycleBin) {
-      filtered = filtered.filter((item) => {
-        if (state.currentFolderId === null) {
-          return item.parentId == null || !activeSet.has(item.parentId);
-        }
-        return item.parentId === state.currentFolderId;
-      });
+      setStatus("Pinned folder to Quick Access");
     }
+    writePinnedFolderIds(state.pinnedIds);
+    render();
+  }
 
-    return filtered.sort((a, b) => {
-      const aFolder = a.record === null ? 0 : 1;
-      const bFolder = b.record === null ? 0 : 1;
-      if (aFolder !== bFolder) return aFolder - bFolder;
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  function revealItemInFolder(item) {
+    if (!item || item.trashed) return;
+    clearError();
+    const activeSet = activeFolderIds();
+    const targetParent = item.parentId && activeSet.has(item.parentId) ? item.parentId : null;
+    state.recycleBin = false;
+    state.currentFolderId = targetParent;
+    state.search = "";
+    state.typeFilter = "all";
+    state.selectedId = item.id;
+    state.mode = "inspect";
+    state.subMode = "overview";
+    state.historyEntries = null;
+    setStatus(`Revealed in ${itemPathLabel({ parentId: targetParent }, itemMap())}`);
+    render();
+    domRefs?.listEl?.querySelector('.drive-row-btn[aria-current="true"]')?.scrollIntoView?.({
+      block: "nearest",
     });
   }
 
@@ -634,6 +690,45 @@ export function installDrive(shell, openFile) {
     domRefs.alertBox.hidden = !state.errorText;
   }
 
+  function renderQuickAccess() {
+    const { quickAccessBar, quickAccessList } = domRefs;
+    const byId = itemMap();
+    const pinnedFolders = state.pinnedIds
+      .map((id) => byId.get(id))
+      .filter((folder) => folder && !folder.trashed && folder.record === null);
+
+    if (!pinnedFolders.length) {
+      quickAccessBar.hidden = true;
+      quickAccessList.replaceChildren();
+      return;
+    }
+
+    quickAccessBar.hidden = false;
+    const buttons = pinnedFolders.map((folder) => {
+      const isCurrent = !state.recycleBin && state.currentFolderId === folder.id;
+      const btn = el(
+        "button",
+        {
+          type: "button",
+          className: "drive-quick-btn",
+          disabled: state.busy,
+        },
+        el("img", {
+          src: assetUrl(TYPE_META.folder.icon),
+          alt: "",
+          width: 14,
+          height: 14,
+        }),
+        el("span", { className: "drive-quick-btn-label", textContent: folder.name }),
+      );
+      btn.dataset.folderId = folder.id;
+      if (isCurrent) btn.setAttribute("aria-current", "location");
+      btn.addEventListener("click", () => enterFolder(folder.id));
+      return btn;
+    });
+    quickAccessList.replaceChildren(...buttons);
+  }
+
   function renderToolbar() {
     const {
       upBtn,
@@ -645,6 +740,10 @@ export function installDrive(shell, openFile) {
       recycleBtn,
       searchInput,
       clearSearchBtn,
+      scopeSelect,
+      typeFilterSelect,
+      sortBySelect,
+      sortDirBtn,
     } = domRefs;
 
     const byId = itemMap();
@@ -666,7 +765,24 @@ export function installDrive(shell, openFile) {
     recycleBtn.textContent = trashedCount ? `Recycle Bin (${trashedCount})` : "Recycle Bin";
 
     if (searchInput.value !== state.search) searchInput.value = state.search;
-    clearSearchBtn.disabled = !state.search;
+    clearSearchBtn.disabled = !state.search && state.typeFilter === "all";
+
+    if (scopeSelect.value !== state.searchScope) scopeSelect.value = state.searchScope;
+    scopeSelect.disabled = state.busy || state.recycleBin;
+
+    if (typeFilterSelect.value !== state.typeFilter) typeFilterSelect.value = state.typeFilter;
+    typeFilterSelect.disabled = state.busy;
+
+    if (sortBySelect.value !== state.sortBy) sortBySelect.value = state.sortBy;
+    sortBySelect.disabled = state.busy;
+
+    sortDirBtn.disabled = state.busy;
+    sortDirBtn.textContent = state.sortDir === "desc" ? "↓ Desc" : "↑ Asc";
+    sortDirBtn.setAttribute(
+      "aria-label",
+      `Sort direction: ${state.sortDir === "desc" ? "Descending" : "Ascending"}`,
+    );
+    sortDirBtn.setAttribute("aria-pressed", String(state.sortDir === "desc"));
 
     const crumbs = [{ id: null, name: "My Drive" }, ...trail.map((f) => ({ id: f.id, name: f.name }))];
     const items = crumbs.map((crumb, idx) => {
@@ -697,6 +813,7 @@ export function installDrive(shell, openFile) {
       items.push(el("li", {}, binCrumb));
     }
     breadcrumbs.replaceChildren(...items);
+    renderQuickAccess();
   }
 
   function renderIcon(item) {
@@ -741,17 +858,21 @@ export function installDrive(shell, openFile) {
     const visible = visibleListItems();
     const focusedId = document.activeElement?.closest?.(".drive-row-btn")?.dataset?.itemId;
 
+    const hasQuery = Boolean(state.search.trim());
+    const hasFilter = state.typeFilter !== "all";
     listHeadTitle.textContent = state.recycleBin
       ? "Recycle Bin"
-      : state.search.trim()
+      : hasQuery
         ? "Search Results"
-        : state.currentFolderId
-          ? byId.get(state.currentFolderId)?.name ?? "Folder"
-          : "My Drive";
+        : hasFilter
+          ? "Filtered Results"
+          : state.currentFolderId
+            ? byId.get(state.currentFolderId)?.name ?? "Folder"
+            : "My Drive";
     listHeadCount.textContent = `${visible.length} item${visible.length === 1 ? "" : "s"}`;
 
     if (!visible.length) {
-      const msg = state.search.trim()
+      const msg = hasQuery || hasFilter
         ? "No matching files or folders."
         : state.recycleBin
           ? "Recycle Bin is empty."
@@ -765,7 +886,8 @@ export function installDrive(shell, openFile) {
       const isSelected = item.id === state.selectedId && state.mode === "inspect";
       const showPath =
         state.recycleBin ||
-        Boolean(state.search.trim()) ||
+        hasQuery ||
+        hasFilter ||
         (state.currentFolderId === null && item.parentId != null && !activeSet.has(item.parentId));
       const metaText =
         item.record === null
@@ -794,15 +916,21 @@ export function installDrive(shell, openFile) {
       btn.addEventListener("click", () => {
         clearError();
         if (state.selectedId === item.id && state.mode === "inspect" && state.subMode === "overview") {
-          state.selectedId = item.id;
-          render();
+          renderAlert();
+          renderStatusBar();
           return;
         }
         state.selectedId = item.id;
         state.mode = "inspect";
         state.subMode = "overview";
         state.historyEntries = null;
-        render();
+        for (const rowBtn of listEl.querySelectorAll(".drive-row-btn")) {
+          rowBtn.setAttribute("aria-current", String(rowBtn.dataset.itemId === item.id));
+        }
+        renderToolbar();
+        renderAlert();
+        renderInspector();
+        renderStatusBar();
       });
       btn.addEventListener("dblclick", () => {
         if (item.trashed) return;
@@ -2013,23 +2141,51 @@ export function installDrive(shell, openFile) {
     }
 
     // Default overview sub-panel
-    if (item.record === null) {
-      const childCount = state.items.filter(
-        (other) => !other.trashed && other.parentId === item.id,
-      ).length;
-      return [
-        el("div", {
-          className: "drive-preview-box",
-          textContent: `Folder containing ${childCount} active item${childCount === 1 ? "" : "s"}.`,
-        }),
-      ];
+    const previewNodes = [];
+    let hasRichPreview = false;
+    if (typeof loadedCreateDrivePreview === "function") {
+      try {
+        const richPreview = loadedCreateDrivePreview(item, state.items);
+        if (richPreview && typeof richPreview === "object" && "nodeType" in richPreview) {
+          if (richPreview.classList && !richPreview.classList.contains("drive-rich-preview")) {
+            richPreview.classList.add("drive-rich-preview");
+          }
+          previewNodes.push(richPreview);
+          hasRichPreview = true;
+        }
+      } catch {
+        /* ignore rich preview failures so safe preview still renders */
+      }
     }
-    return [
-      el("div", {
-        className: "drive-preview-box",
-        textContent: formatRecordPreview(item.record),
-      }),
-    ];
+
+    const fallbackText =
+      item.record === null
+        ? (() => {
+            const childCount = state.items.filter(
+              (other) => !other.trashed && other.parentId === item.id,
+            ).length;
+            return `Folder containing ${childCount} active item${childCount === 1 ? "" : "s"}.`;
+          })()
+        : formatRecordPreview(item.record);
+
+    const fallbackBox = el("div", {
+      className: "drive-preview-box",
+      textContent: fallbackText,
+    });
+
+    if (hasRichPreview) {
+      previewNodes.push(
+        el(
+          "details",
+          { className: "drive-preview-details" },
+          el("summary", { textContent: "Text summary" }),
+          fallbackBox,
+        ),
+      );
+    } else {
+      previewNodes.push(fallbackBox);
+    }
+    return previewNodes;
   }
 
   function renderInspector() {
@@ -2146,6 +2302,17 @@ export function installDrive(shell, openFile) {
       });
       openFolderBtn.addEventListener("click", () => enterFolder(item.id));
       actionButtons.push(openFolderBtn);
+
+      const isPinned = state.pinnedIds.includes(item.id);
+      const pinBtn = el("button", {
+        type: "button",
+        className: "drive-pin-btn",
+        textContent: isPinned ? "Unpin folder" : "Pin folder",
+        disabled: state.busy,
+      });
+      pinBtn.setAttribute("aria-pressed", String(isPinned));
+      pinBtn.addEventListener("click", () => togglePinFolder(item.id));
+      actionButtons.push(pinBtn);
     } else {
       const valid = isRecordValid(item.record);
       const dests = valid ? safeDestinations(item.record) : [];
@@ -2231,6 +2398,17 @@ export function installDrive(shell, openFile) {
         });
         actionButtons.push(saveAsBtn);
       }
+    }
+
+    if (state.search.trim() || state.typeFilter !== "all") {
+      const revealBtn = el("button", {
+        type: "button",
+        className: "drive-reveal-btn",
+        textContent: "Reveal in folder",
+        disabled: state.busy,
+      });
+      revealBtn.addEventListener("click", () => revealItemInFolder(item));
+      actionButtons.push(revealBtn);
     }
 
     const renameBtn = el("button", { type: "button", textContent: "Rename", disabled: state.busy });
@@ -2413,10 +2591,76 @@ export function installDrive(shell, openFile) {
     const clearSearchBtn = el("button", { type: "button", textContent: "Clear" });
     clearSearchBtn.addEventListener("click", () => {
       state.search = "";
+      state.typeFilter = "all";
       searchInput.value = "";
       render();
       searchInput.focus();
     });
+
+    const scopeSelect = el(
+      "select",
+      { id: "drive-scope-filter" },
+      el("option", { value: "all", textContent: "All Drive" }),
+      el("option", { value: "subtree", textContent: "Current folder" }),
+    );
+    scopeSelect.addEventListener("change", () => {
+      state.searchScope = scopeSelect.value === "subtree" ? "subtree" : "all";
+      render();
+    });
+
+    const typeFilterSelect = el(
+      "select",
+      { id: "drive-type-filter" },
+      el("option", { value: "all", textContent: "All types" }),
+      el("option", { value: "folder", textContent: "Folders" }),
+      el("option", { value: "matrix", textContent: "Matrix" }),
+      el("option", { value: "function", textContent: "Function Plot" }),
+      el("option", { value: "table", textContent: "Table" }),
+      el("option", { value: "note", textContent: "Note" }),
+      el("option", { value: "image", textContent: "Image" }),
+      el("option", { value: "experiment", textContent: "Experiment" }),
+    );
+    typeFilterSelect.addEventListener("change", () => {
+      state.typeFilter = typeFilterSelect.value || "all";
+      render();
+    });
+
+    const sortBySelect = el(
+      "select",
+      { id: "drive-sort-by" },
+      el("option", { value: "name", textContent: "Name" }),
+      el("option", { value: "modified", textContent: "Modified" }),
+      el("option", { value: "type", textContent: "Type" }),
+    );
+    sortBySelect.addEventListener("change", () => {
+      state.sortBy = sortBySelect.value || "name";
+      state.sortDir = state.sortBy === "modified" ? "desc" : "asc";
+      render();
+    });
+
+    const sortDirBtn = el("button", {
+      type: "button",
+      id: "drive-sort-dir",
+      className: "drive-sort-dir-btn",
+      textContent: "↑ Asc",
+      ariaLabel: "Sort direction: Ascending",
+    });
+    sortDirBtn.addEventListener("click", () => {
+      state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+      render();
+    });
+
+    const quickAccessList = el("div", {
+      className: "drive-quick-access-list",
+      role: "group",
+      ariaLabel: "Pinned folders",
+    });
+    const quickAccessBar = el(
+      "div",
+      { className: "drive-quick-access", hidden: true },
+      el("span", { className: "drive-quick-access-label", textContent: "Quick Access:" }),
+      quickAccessList,
+    );
 
     const refreshBtn = el("button", { type: "button", textContent: "Refresh" });
     refreshBtn.addEventListener("click", async () => {
@@ -2506,6 +2750,30 @@ export function installDrive(shell, openFile) {
             clearSearchBtn,
             refreshBtn,
           ),
+          el(
+            "div",
+            { className: "drive-filter-row" },
+            el(
+              "div",
+              { className: "drive-filter-group" },
+              el("label", { htmlFor: "drive-scope-filter", textContent: "Scope" }),
+              scopeSelect,
+            ),
+            el(
+              "div",
+              { className: "drive-filter-group" },
+              el("label", { htmlFor: "drive-type-filter", textContent: "Type" }),
+              typeFilterSelect,
+            ),
+            el(
+              "div",
+              { className: "drive-filter-group" },
+              el("label", { htmlFor: "drive-sort-by", textContent: "Sort" }),
+              sortBySelect,
+              sortDirBtn,
+            ),
+          ),
+          quickAccessBar,
         ),
         alertBox,
         el(
@@ -2561,6 +2829,12 @@ export function installDrive(shell, openFile) {
       recycleBtn,
       searchInput,
       clearSearchBtn,
+      scopeSelect,
+      typeFilterSelect,
+      sortBySelect,
+      sortDirBtn,
+      quickAccessBar,
+      quickAccessList,
       alertBox,
       alertText,
       listHeadTitle,
@@ -2609,6 +2883,11 @@ export function installDrive(shell, openFile) {
 
     render();
     domRefs.searchInput.focus();
+    loadDrivePreview().then((fn) => {
+      if (fn && dialog?.open && state.mode === "inspect" && state.subMode === "overview") {
+        renderInspector();
+      }
+    });
     await refreshItems({ keepSelection: true });
     return dlg;
   }
