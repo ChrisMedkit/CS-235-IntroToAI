@@ -6,7 +6,27 @@ import { TOOLS } from "./tools.js";
 export const SESSION_KEY = "christopia:session";
 export const SESSION_VERSION = 1;
 
-const VALID_MODES = new Set(["normal", "maximized", "left", "right"]);
+const VALID_MODES = new Set([
+  "normal",
+  "maximized",
+  "left",
+  "right",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+]);
+const SNAP_MODES = new Set([
+  "left",
+  "right",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+]);
+const MIN_WORKSPACE = 1;
+const MAX_WORKSPACE = 4;
+const DEFAULT_WORKSPACE = 1;
 const MAX_FILE_ID_LENGTH = 256;
 const TRANSIENT_LOAD_FAIL_SYM = Symbol.for("christopia.transientLoadFailure");
 const UNKNOWN_STORAGE = Symbol("unknown-storage");
@@ -22,6 +42,21 @@ const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, 
 
 function finiteOrNull(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function parseNumericWorkspace(value) {
+  return Number.isInteger(value) && value >= MIN_WORKSPACE && value <= MAX_WORKSPACE
+    ? value
+    : null;
+}
+
+function parseDatasetWorkspace(value) {
+  if (typeof value === "number") return parseNumericWorkspace(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^[1-4]$/.test(trimmed)) return Number(trimmed);
+  }
+  return null;
 }
 
 function parsePx(value) {
@@ -174,11 +209,19 @@ function normalizeWindowEntry(item, seenSingle) {
     (item.maximized === true
       ? "maximized"
       : item.snap ??
-        (item.state === "maximized" || item.state === "left" || item.state === "right"
-          ? item.state
-          : "normal"));
+        (VALID_MODES.has(item.state) && item.state !== "normal" ? item.state : "normal"));
   const mode = VALID_MODES.has(rawMode) ? rawMode : "normal";
   if (rawMode !== undefined && !VALID_MODES.has(rawMode)) repaired = true;
+
+  let workspace;
+  if (item.workspace !== undefined) {
+    const parsedWs = parseNumericWorkspace(item.workspace);
+    if (parsedWs !== null) {
+      workspace = parsedWs;
+    } else {
+      repaired = true;
+    }
+  }
 
   const minimized = Boolean(item.minimized ?? item.hidden ?? item.state === "minimized");
 
@@ -207,6 +250,7 @@ function normalizeWindowEntry(item, seenSingle) {
 
   // Only allowlisted layout fields survive; secrets, content, and social file refs are dropped.
   const entry = { appId: rawAppId, mode, minimized, moved };
+  if (workspace !== undefined) entry.workspace = workspace;
   if (x !== null) entry.x = x;
   if (y !== null) entry.y = y;
   if (width !== null) entry.width = width;
@@ -335,6 +379,16 @@ export function parseSessionSnapshot(rawText) {
     migrated = true;
   }
 
+  let snapshotWorkspace;
+  if (!Array.isArray(parsed) && parsed.workspace !== undefined) {
+    const parsedWs = parseNumericWorkspace(parsed.workspace);
+    if (parsedWs !== null) {
+      snapshotWorkspace = parsedWs;
+    } else {
+      repaired = true;
+    }
+  }
+
   const seenSingle = new Set();
   const cleanWindows = [];
   const indexMap = new Map();
@@ -355,26 +409,37 @@ export function parseSessionSnapshot(rawText) {
     cleanWindows.length > 0 &&
     (Array.isArray(parsed) || parsed.activeIndex !== null)
   ) {
-    const visibleFallback = cleanWindows.findLastIndex((entry) => !entry.minimized);
-    activeIndex = visibleFallback >= 0 ? visibleFallback : null;
+    const targetWs = snapshotWorkspace ?? DEFAULT_WORKSPACE;
+    const visibleOnWorkspace = cleanWindows.findLastIndex(
+      (entry) => !entry.minimized && (entry.workspace ?? DEFAULT_WORKSPACE) === targetWs,
+    );
+    if (visibleOnWorkspace >= 0) {
+      activeIndex = visibleOnWorkspace;
+    } else if (snapshotWorkspace === undefined) {
+      const visibleFallback = cleanWindows.findLastIndex((entry) => !entry.minimized);
+      activeIndex = visibleFallback >= 0 ? visibleFallback : null;
+    }
   }
 
   const warnings = repaired
     ? ["Some damaged session data was repaired or skipped during restore."]
     : [];
 
+  const snapshot = { version: SESSION_VERSION, activeIndex, windows: cleanWindows };
+  if (snapshotWorkspace !== undefined) snapshot.workspace = snapshotWorkspace;
+
   return {
     status: repaired ? "repaired" : "ok",
     version,
     migrated,
-    snapshot: { version: SESSION_VERSION, activeIndex, windows: cleanWindows },
+    snapshot,
     warnings,
   };
 }
 
 function readLiveNormalBounds(win, lastNormalBounds) {
   const mode = VALID_MODES.has(win?.dataset?.mode) ? win.dataset.mode : "normal";
-  const hidden = Boolean(win?.hidden);
+  const hidden = Boolean(win?.hidden) || win?.dataset?.workspaceInactive === "true";
   const style = win?.style;
 
   if (!hidden && mode === "normal") {
@@ -461,6 +526,9 @@ export function serializeSessionSnapshot(
       : Boolean(win?.dataset?.moved && win.dataset.moved !== "false");
 
     const entry = { appId, mode, minimized, moved };
+    const winWorkspace =
+      parseDatasetWorkspace(win?.dataset?.workspace) ?? pending?.workspace ?? null;
+    if (winWorkspace !== null) entry.workspace = winWorkspace;
 
     if (!clearPositions) {
       const bounds = readLiveNormalBounds(win, lastNormalBounds);
@@ -485,7 +553,11 @@ export function serializeSessionSnapshot(
     windows.push(entry);
   }
 
-  return { version: SESSION_VERSION, activeIndex, windows };
+  const snapshot = { version: SESSION_VERSION, activeIndex, windows };
+  const currentWorkspace =
+    typeof shell?.workspace === "function" ? parseNumericWorkspace(shell.workspace()) : null;
+  if (currentWorkspace !== null) snapshot.workspace = currentWorkspace;
+  return snapshot;
 }
 
 function applyRestoredBounds(win, entry, viewport, lastNormalBounds, inlineSizedWindows) {
@@ -739,7 +811,8 @@ export async function installSession(shell) {
       if (
         appCount > 0 ||
         hasSessionActivity ||
-        (hadStoredSession && parsed.status !== "corrupt")
+        (hadStoredSession && parsed.status !== "corrupt") ||
+        (typeof shell.workspace === "function" && shell.workspace() !== DEFAULT_WORKSPACE)
       ) {
         persistSnapshot({ quietStale: true });
       }
@@ -769,8 +842,12 @@ export async function installSession(shell) {
       return;
     }
 
-    const { windows: savedWindows, activeIndex } = parsed.snapshot;
+    const { windows: savedWindows, activeIndex, workspace: savedWorkspace } = parsed.snapshot;
+    const targetWorkspace = savedWorkspace ?? DEFAULT_WORKSPACE;
     if (savedWindows.length === 0) {
+      if (savedWorkspace !== undefined && typeof shell.switchWorkspace === "function") {
+        await asInternal(() => shell.switchWorkspace(targetWorkspace));
+      }
       if (parsed.migrated || parsed.status === "repaired") persistSnapshot();
       return;
     }
@@ -797,7 +874,10 @@ export async function installSession(shell) {
           continue;
         }
 
-        const win = await asInternal(() => shell.open?.(entry.appId));
+        const entryWorkspace = entry.workspace ?? DEFAULT_WORKSPACE;
+        const win = await asInternal(() =>
+          shell.open?.(entry.appId, { workspace: entryWorkspace }),
+        );
         if (!win) {
           changedDuringRestore = true;
           continue;
@@ -806,7 +886,15 @@ export async function installSession(shell) {
           win.ready.catch(() => {});
         }
 
-        if (win.dataset) win.dataset.appId = win.dataset.appId || entry.appId;
+        if (win.dataset) {
+          win.dataset.appId = win.dataset.appId || entry.appId;
+          win.dataset.workspace = String(entryWorkspace);
+          if (entryWorkspace !== targetWorkspace) {
+            win.dataset.workspaceInactive = "true";
+          } else {
+            delete win.dataset.workspaceInactive;
+          }
+        }
         if (isSocialApp(entry.appId) && win.dataset) delete win.dataset.fileId;
         if (entry.appId === "journal" && win.dataset) {
           delete win.dataset.fileId;
@@ -818,36 +906,42 @@ export async function installSession(shell) {
         if (entry.fileId && !isSocialApp(entry.appId)) {
           pendingFileIds.set(win, entry.fileId);
         }
-        pendingRestoreMeta.set(win, { mode: entry.mode, minimized: entry.minimized });
+        pendingRestoreMeta.set(win, {
+          mode: entry.mode,
+          minimized: entry.minimized,
+          workspace: entryWorkspace,
+        });
 
         let modePromise = null;
         if (entry.mode === "maximized" && typeof shell.maximize === "function") {
           modePromise = asInternal(() => shell.maximize(win));
           modePromise.catch(() => {});
-        } else if (
-          (entry.mode === "left" || entry.mode === "right") &&
-          typeof shell.snap === "function"
-        ) {
+        } else if (SNAP_MODES.has(entry.mode) && typeof shell.snap === "function") {
           modePromise = asInternal(() => shell.snap(win, entry.mode));
           modePromise.catch(() => {});
         } else if (win.dataset && !win.dataset.mode) {
           win.dataset.mode = "normal";
         }
 
-        const item = { win, entry, modePromise };
+        const item = { win, entry, entryWorkspace, modePromise };
         restoredItems.push(item);
         bySavedIndex.set(i, item);
       }
 
-      const requestedActive = activeIndex !== null ? bySavedIndex.get(activeIndex) : null;
-      const activeItem =
-        requestedActive && !requestedActive.entry.minimized
-          ? requestedActive
-          : activeIndex !== null
-            ? (restoredItems.findLast((item) => !item.entry.minimized) ?? null)
-            : null;
+      if (typeof shell.switchWorkspace === "function") {
+        await asInternal(() => shell.switchWorkspace(targetWorkspace));
+      }
 
-      if (activeItem && !activeItem.entry.minimized && typeof shell.focus === "function") {
+      const isEligibleActive = (item) =>
+        Boolean(item && !item.entry.minimized && item.entryWorkspace === targetWorkspace);
+      const requestedActive = activeIndex !== null ? bySavedIndex.get(activeIndex) : null;
+      const activeItem = isEligibleActive(requestedActive)
+        ? requestedActive
+        : activeIndex !== null
+          ? (restoredItems.findLast(isEligibleActive) ?? null)
+          : null;
+
+      if (activeItem && typeof shell.focus === "function") {
         await asInternal(() => shell.focus(activeItem.win));
       }
 
@@ -935,7 +1029,9 @@ export async function installSession(shell) {
         activeItem &&
         !activeItem.entry.minimized &&
         typeof shell.focus === "function" &&
-        shell.active?.() !== activeItem.win
+        shell.active?.() !== activeItem.win &&
+        (!activeItem.win?.dataset?.workspace ||
+          activeItem.win.dataset.workspace === String(targetWorkspace))
       ) {
         await asInternal(() => shell.focus(activeItem.win));
       }

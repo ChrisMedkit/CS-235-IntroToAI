@@ -345,6 +345,17 @@ export function installControls(shell, options = {}) {
 
   const getApps = () => (typeof shell.apps === "function" ? [...(shell.apps() ?? [])] : []);
   const getActiveApp = () => (typeof shell.active === "function" ? shell.active() : null);
+  const normalizeWorkspace = (value) => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 1 && n <= 4 ? n : 1;
+  };
+  const getCurrentWorkspace = () =>
+    typeof shell.workspace === "function" ? normalizeWorkspace(shell.workspace()) : 1;
+  const getWindowWorkspace = (win) => normalizeWorkspace(win?.dataset?.workspace);
+  const getWorkspaceApps = () => {
+    const currentWs = getCurrentWorkspace();
+    return getApps().filter((win) => getWindowWorkspace(win) === currentWs);
+  };
 
   function isAppEnabled(appId) {
     if (typeof appId !== "string" || !VALID_APP_IDS.has(appId)) return false;
@@ -1349,13 +1360,20 @@ export function installControls(shell, options = {}) {
         activityText = `${meta.interactions} event${meta.interactions === 1 ? "" : "s"} (${lastAge})${loadPart}`;
       }
 
+      const workspace = getWindowWorkspace(appWin);
       const appTitleNode = el(
         "span",
         { className: "astra-tm-app" },
         iconSrc ? el("img", { src: iconSrc, alt: "", width: 16, height: 16 }) : "",
         el("span", { textContent: title }),
       );
-      const appCell = el("td", {}, appTitleNode);
+      const appCell = el(
+        "td",
+        {},
+        appTitleNode,
+        " ",
+        el("span", { className: "astra-badge astra-tm-workspace", textContent: `Desktop ${workspace}` }),
+      );
       appCell.dataset.label = "App";
       if (!isJournal && (meta.edited || appWin.dataset?.dirty === "true" || appWin.dataset?.unsaved === "true")) {
         appCell.append(" ", el("span", { className: "astra-badge astra-badge-warn", textContent: "Unsaved edits" }));
@@ -1409,6 +1427,7 @@ export function installControls(shell, options = {}) {
 
       const tr = el("tr", {}, appCell, statusCell, elapsedCell, activityCell, systemCell, actionsCell);
       if (appWin.id) tr.dataset.winId = appWin.id;
+      tr.dataset.workspace = String(workspace);
       return tr;
     });
 
@@ -1885,7 +1904,7 @@ export function installControls(shell, options = {}) {
 
   /* ---------- Shortcuts execution ---------- */
   function cycleWindow(step) {
-    const apps = getApps();
+    const apps = getWorkspaceApps();
     if (!apps.length) {
       notify("No open app windows to focus.");
       return;
@@ -1919,7 +1938,7 @@ export function installControls(shell, options = {}) {
         cycleWindow(-1);
         break;
       case "focus-window-n": {
-        const apps = getApps();
+        const apps = getWorkspaceApps();
         const target = apps[matched.index];
         if (target) shell.focus?.(target);
         else notify(`No open app window at position ${matched.index + 1}.`);

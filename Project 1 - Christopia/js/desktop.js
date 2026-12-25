@@ -2,22 +2,29 @@
 import { TOOLS, createInstance, toolsFor } from "./tools.js";
 import { el, toolLink } from "./dom.js";
 import {
+  GAP,
+  arrangeApps,
   clamp,
+  clampWindowRect,
   computeMaximizeRect,
   computeResizeRect,
   computeSnapRect,
   detectSnapZone,
-  positionApps,
   toolSize,
   usableDesktopHeight,
 } from "./app-layout.js";
 import { installControls } from "./controls.js";
 import { installFiles } from "./files.js";
 import { installSession } from "./session.js";
+import { installWorkspaceBar } from "./workspace-bar.js";
 
 const POSITIONS_KEY = "christopia:desktop";
 const RESIZE_EDGES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"];
 const SVG_NS = "http://www.w3.org/2000/svg";
+const WORKSPACE_COUNT = 4;
+const QUARTER_SNAP_ZONES = new Set(["top-left", "top-right", "bottom-left", "bottom-right"]);
+const SNAP_ZONES = new Set(["left", "right", ...QUARTER_SNAP_ZONES]);
+const CORNER_SNAP_THRESHOLD = 48;
 const draggable = window.matchMedia("(min-width: 900px) and (pointer: fine)");
 
 const desktop = document.getElementById("desktop");
@@ -26,10 +33,9 @@ const apps = () => (desktop ? [...desktop.querySelectorAll("section.app-window")
 const folders = windows(); // only the two original folders have saved positions
 
 let zTop = 1;
+let currentWorkspace = 1;
 let activeDesktopWindow = null;
 let focusOrder = [];
-let showDesktopActive = false;
-let showDesktopSavedActive = null;
 let openWindowMenu = null;
 let keyboardMode = null;
 let snapPreviewEl = null;
@@ -45,7 +51,7 @@ const closingLocks = new WeakMap();
 const titleBars = new WeakMap();
 const titleLabels = new WeakMap();
 const taskButtonState = new WeakMap();
-const showDesktopSaved = new Set();
+const showDesktopByWorkspace = new Map();
 const taskButtons = new Map();
 
 let taskbarEl = null;
@@ -182,6 +188,67 @@ function emitChange() {
   document.dispatchEvent(new CustomEvent("astra:change"));
 }
 
+function normalizeWorkspace(value) {
+  const n = typeof value === "number" ? value : Number.parseInt(String(value ?? ""), 10);
+  return Number.isInteger(n) && n >= 1 && n <= WORKSPACE_COUNT ? n : null;
+}
+
+function getWindowWorkspace(win) {
+  return normalizeWorkspace(win?.dataset?.workspace) ?? currentWorkspace;
+}
+
+function getShowDesktopState(ws = currentWorkspace) {
+  let state = showDesktopByWorkspace.get(ws);
+  if (!state) {
+    state = { active: false, saved: new Set(), savedActive: null };
+    showDesktopByWorkspace.set(ws, state);
+  }
+  return state;
+}
+
+function suspendWindowFrame(win) {
+  return getFrameWindow(win)?.christopiaSuspend?.();
+}
+
+function resumeWindowFrame(win) {
+  void Promise.resolve(getFrameWindow(win)?.christopiaResume?.()).catch(() => {});
+}
+
+function computeSnapRectWithQuarters(zone, desktopWidth, usableHeight, sizeBounds) {
+  if (zone === "left" || zone === "right") {
+    return computeSnapRect(zone, desktopWidth, usableHeight, sizeBounds);
+  }
+  const halfW = Math.floor((desktopWidth - GAP) / 2);
+  const minW = Math.min(sizeBounds.minWidth, desktopWidth);
+  const maxW = Math.min(sizeBounds.maxWidth, desktopWidth);
+  const width = clamp(halfW, minW, Math.max(minW, maxW));
+
+  const totalH = Math.round(usableHeight);
+  const halfH = Math.floor((totalH - GAP) / 2);
+  // Snapped panes can scroll inside the iframe. Normal resize minima would overlap rows.
+  const height = Math.min(halfH, sizeBounds.maxHeight);
+
+  const left = zone.endsWith("right") ? Math.max(0, desktopWidth - width) : 0;
+  const top = zone.startsWith("bottom-") ? Math.max(0, totalH - height) : 0;
+  return { left, top, width, height };
+}
+
+function detectSnapZoneWithCorners(clientX, clientY, desktopRect, threshold = 18) {
+  if (!desktopRect) return null;
+  const topBound = Math.max(0, desktopRect.top);
+  const bottomBound = Math.min(window.innerHeight - 48, desktopRect.bottom);
+  const nearLeft = clientX <= desktopRect.left + CORNER_SNAP_THRESHOLD;
+  const nearRight = clientX >= desktopRect.right - CORNER_SNAP_THRESHOLD;
+  const nearTop = clientY <= topBound + CORNER_SNAP_THRESHOLD;
+  const nearBottom = clientY >= bottomBound - CORNER_SNAP_THRESHOLD;
+
+  if (nearLeft && nearTop) return "top-left";
+  if (nearRight && nearTop) return "top-right";
+  if (nearLeft && nearBottom) return "bottom-left";
+  if (nearRight && nearBottom) return "bottom-right";
+  return detectSnapZone(clientX, clientY, desktopRect, threshold);
+}
+
 /** Each folder's icons and object count come from TOOLS, so a new tool appears by itself. */
 function renderFolders() {
   for (const grid of desktop.querySelectorAll(".icon-grid[data-category]")) {
@@ -212,11 +279,12 @@ function updateWindowChrome(win) {
 function syncTaskbar() {
   if (!taskbarEl || !taskbarWindowsEl) return;
   const currentApps = apps();
-  const hasApps = currentApps.length > 0;
+  const activeWsApps = currentApps.filter((w) => getWindowWorkspace(w) === currentWorkspace);
+  const hasApps = activeWsApps.length > 0;
   if (taskbarEl.classList.contains("has-apps") !== hasApps) {
     taskbarEl.classList.toggle("has-apps", hasApps);
   }
-  desktop?.classList.toggle("has-many-apps", currentApps.length >= 4);
+  desktop?.classList.toggle("has-many-apps", activeWsApps.length >= 4);
 
   if (taskButtons.size > currentApps.length || currentApps.length === 0) {
     const liveSet = new Set(currentApps);
@@ -254,7 +322,14 @@ function syncTaskbar() {
       taskbarWindowsEl.append(btn);
     }
 
-    const pressed = win === activeDesktopWindow && !win.hidden;
+    const inactive = getWindowWorkspace(win) !== currentWorkspace;
+    if (inactive) {
+      if (win.dataset.workspaceInactive !== "true") win.dataset.workspaceInactive = "true";
+    } else if (win.dataset.workspaceInactive !== undefined) {
+      delete win.dataset.workspaceInactive;
+    }
+
+    const pressed = win === activeDesktopWindow && !win.hidden && !inactive;
     const minimized = win.hidden;
     const dirty = win.dataset.dirty === "true" && win.dataset.appId !== "journal";
     const prev = taskButtonState.get(win);
@@ -263,6 +338,10 @@ function syncTaskbar() {
     }
     if (!prev || prev.minimized !== minimized) {
       btn.dataset.minimized = minimized ? "true" : "false";
+    }
+    if (!prev || prev.inactive !== inactive) {
+      if (inactive) btn.dataset.workspaceInactive = "true";
+      else delete btn.dataset.workspaceInactive;
     }
     if (!prev || prev.dirty !== dirty) {
       if (dirty) btn.dataset.dirty = "true";
@@ -275,15 +354,16 @@ function syncTaskbar() {
       !prev ||
       prev.pressed !== pressed ||
       prev.minimized !== minimized ||
+      prev.inactive !== inactive ||
       prev.dirty !== dirty ||
       prev.title !== title
     ) {
-      taskButtonState.set(win, { pressed, minimized, dirty, title });
+      taskButtonState.set(win, { pressed, minimized, inactive, dirty, title });
     }
   }
 
   if (showDesktopBtn) {
-    const showStr = String(showDesktopActive);
+    const showStr = String(getShowDesktopState().active);
     if (showDesktopBtn.getAttribute("aria-pressed") !== showStr) {
       showDesktopBtn.setAttribute("aria-pressed", showStr);
     }
@@ -326,10 +406,11 @@ function activate(win, { focusElement = false } = {}) {
     if (focusOrder[focusOrder.length - 1] !== win) {
       focusOrder = [...focusOrder.filter((w) => w !== win && w.isConnected), win];
     }
-    if (!win.hidden) {
-      showDesktopActive = false;
-      showDesktopSaved.clear();
-      showDesktopSavedActive = null;
+    if (!win.hidden && getWindowWorkspace(win) === currentWorkspace) {
+      const sd = getShowDesktopState();
+      sd.active = false;
+      sd.saved.clear();
+      sd.savedActive = null;
     }
     if (focusElement && !win.contains(document.activeElement)) {
       win.focus({ preventScroll: true });
@@ -339,14 +420,23 @@ function activate(win, { focusElement = false } = {}) {
   syncTaskbar();
 }
 
-function nextVisibleApp(excludeWin = null) {
+function nextVisibleApp(excludeWin = null, workspace = currentWorkspace) {
   for (let i = focusOrder.length - 1; i >= 0; i--) {
     const candidate = focusOrder[i];
-    if (candidate !== excludeWin && candidate.isConnected && !candidate.hidden) {
+    if (
+      candidate !== excludeWin &&
+      candidate.isConnected &&
+      !candidate.hidden &&
+      getWindowWorkspace(candidate) === workspace
+    ) {
       return candidate;
     }
   }
-  return apps().find((w) => w !== excludeWin && !w.hidden) ?? null;
+  return (
+    apps().find(
+      (w) => w !== excludeWin && !w.hidden && getWindowWorkspace(w) === workspace,
+    ) ?? null
+  );
 }
 
 function snapshotNormalRect(win) {
@@ -407,7 +497,7 @@ function showSnapPreview(zone) {
   const rect =
     zone === "top"
       ? computeMaximizeRect(width, height)
-      : computeSnapRect(zone, width, height);
+      : computeSnapRectWithQuarters(zone, width, height, toolSize());
   snapPreviewEl.style.left = `${rect.left}px`;
   snapPreviewEl.style.top = `${rect.top}px`;
   snapPreviewEl.style.width = `${rect.width}px`;
@@ -515,6 +605,26 @@ function toggleWindowMenu(win, anchor, coords = null) {
       action: () => shell.snap(win, "right"),
     },
     {
+      label: "Snap Top-Left",
+      disabled: !wide,
+      action: () => shell.snap(win, "top-left"),
+    },
+    {
+      label: "Snap Top-Right",
+      disabled: !wide,
+      action: () => shell.snap(win, "top-right"),
+    },
+    {
+      label: "Snap Bottom-Left",
+      disabled: !wide,
+      action: () => shell.snap(win, "bottom-left"),
+    },
+    {
+      label: "Snap Bottom-Right",
+      disabled: !wide,
+      action: () => shell.snap(win, "bottom-right"),
+    },
+    {
       label: "Minimize",
       shortcut: "Alt+F9",
       disabled: win.hidden,
@@ -526,6 +636,12 @@ function toggleWindowMenu(win, anchor, coords = null) {
       disabled: mode === "maximized",
       action: () => shell.maximize(win),
     },
+    "separator",
+    ...[1, 2, 3, 4].map((n) => ({
+      label: `Move to Desktop ${n}`,
+      disabled: getWindowWorkspace(win) === n,
+      action: () => shell.moveToWorkspace(win, n),
+    })),
     "separator",
     {
       label: "Close",
@@ -789,7 +905,7 @@ function attachFrameListeners(win, frame, signal) {
 }
 
 /** Each frame owns its inputs and results. Opening or closing a sibling never rebuilds it. */
-function openApp(appId, { launcher } = {}) {
+function openApp(appId, { launcher, workspace } = {}) {
   const tool = TOOLS.find((item) => item.id === appId);
   if (!tool || tool.lifecycle.launch !== "window") return null;
   if (shell.enabled && !shell.enabled(appId)) return null;
@@ -803,6 +919,7 @@ function openApp(appId, { launcher } = {}) {
     }
   }
 
+  const targetWorkspace = normalizeWorkspace(workspace) ?? currentWorkspace;
   const { instanceId, title } = createInstance(tool.id);
   const heading = el(
     "h2",
@@ -888,6 +1005,10 @@ function openApp(appId, { launcher } = {}) {
   );
   win.dataset.appId = tool.id;
   win.dataset.mode = "normal";
+  win.dataset.workspace = String(targetWorkspace);
+  if (targetWorkspace !== currentWorkspace) {
+    win.dataset.workspaceInactive = "true";
+  }
   win.setAttribute("aria-labelledby", heading.id);
 
   let resolveReady;
@@ -916,6 +1037,9 @@ function openApp(appId, { launcher } = {}) {
     "load",
     () => {
       attachFrameListeners(win, frame, ac.signal);
+      if (win.hidden || getWindowWorkspace(win) !== currentWorkspace) {
+        void Promise.resolve(suspendWindowFrame(win)).catch(() => {});
+      }
       resolveReady(win);
     },
     { signal: ac.signal },
@@ -940,17 +1064,21 @@ function openApp(appId, { launcher } = {}) {
   desktop.append(win);
   document.dispatchEvent(new CustomEvent("astra:open", { detail: win }));
 
-  layoutApps();
-  activate(win, { focusElement: true });
-  scrollWindowIntoView(win);
+  if (targetWorkspace === currentWorkspace) {
+    layoutApps();
+    activate(win, { focusElement: true });
+    scrollWindowIntoView(win);
+  } else {
+    syncTaskbar();
+  }
   emitChange();
   return win;
 }
 
 function scrollWindowIntoView(win) {
-  if (!win?.isConnected || win.hidden) return;
+  if (!win?.isConnected || win.hidden || getWindowWorkspace(win) !== currentWorkspace) return;
   requestAnimationFrame(() => {
-    if (!win.isConnected || win.hidden) return;
+    if (!win.isConnected || win.hidden || getWindowWorkspace(win) !== currentWorkspace) return;
     if (draggable.matches) {
       const rect = win.getBoundingClientRect();
       if (rect.top >= 52 && rect.bottom <= window.innerHeight - 40) return;
@@ -961,12 +1089,89 @@ function scrollWindowIntoView(win) {
   });
 }
 
+function switchWorkspace(n) {
+  const target = normalizeWorkspace(n);
+  if (!target) return currentWorkspace;
+  if (target === currentWorkspace) {
+    syncTaskbar();
+    return currentWorkspace;
+  }
+
+  const prev = currentWorkspace;
+  closeWindowMenu();
+  if (keyboardMode) exitKeyboardMode({ commit: true });
+
+  currentWorkspace = target;
+
+  for (const win of apps()) {
+    const winWs = getWindowWorkspace(win);
+    if (winWs === prev && !win.hidden) {
+      void Promise.resolve(suspendWindowFrame(win)).catch(() => {});
+    }
+    if (winWs === target) {
+      delete win.dataset.workspaceInactive;
+      if (!win.hidden) resumeWindowFrame(win);
+    } else {
+      win.dataset.workspaceInactive = "true";
+    }
+  }
+
+  const nextActive = nextVisibleApp(null, target);
+  activate(nextActive, { focusElement: false });
+  layoutApps();
+  syncTaskbar();
+  emitChange();
+  return currentWorkspace;
+}
+
+function moveToWorkspace(win, n) {
+  if (!win?.isConnected || !win.classList.contains("app-window")) return null;
+  const target = normalizeWorkspace(n);
+  if (!target) return null;
+
+  const prev = getWindowWorkspace(win);
+  if (prev === target) return win;
+
+  if (openWindowMenu?.win === win) closeWindowMenu();
+  if (keyboardMode?.win === win) exitKeyboardMode({ commit: true });
+
+  const prevSd = showDesktopByWorkspace.get(prev);
+  if (prevSd) {
+    prevSd.saved.delete(win);
+    if (prevSd.savedActive === win) prevSd.savedActive = null;
+  }
+
+  win.dataset.workspace = String(target);
+  if (target !== currentWorkspace) {
+    win.dataset.workspaceInactive = "true";
+    if (prev === currentWorkspace && !win.hidden) {
+      void Promise.resolve(suspendWindowFrame(win)).catch(() => {});
+    }
+    if (activeDesktopWindow === win) {
+      activate(nextVisibleApp(win, currentWorkspace), { focusElement: false });
+    }
+  } else {
+    delete win.dataset.workspaceInactive;
+    if (!win.hidden) resumeWindowFrame(win);
+  }
+
+  layoutApps();
+  syncTaskbar();
+  emitChange();
+  return win;
+}
+
 function focusWindow(win, { focusElement = true } = {}) {
   if (!win?.isConnected || !win.classList.contains("app-window")) return null;
+  const winWs = getWindowWorkspace(win);
   let changed = activeDesktopWindow !== win;
+  if (winWs !== currentWorkspace) {
+    switchWorkspace(winWs);
+    changed = false; // switchWorkspace already emitted
+  }
   if (win.hidden) {
     win.hidden = false;
-    void Promise.resolve(getFrameWindow(win)?.christopiaResume?.()).catch(() => {});
+    resumeWindowFrame(win);
     fitHeight();
     changed = true;
   }
@@ -980,7 +1185,7 @@ async function minimizeWindow(win, { moveFocusToTaskbar = true } = {}) {
   if (!win?.isConnected || !win.classList.contains("app-window")) return false;
   if (win.hidden) return true;
 
-  const allowed = await getFrameWindow(win)?.christopiaSuspend?.();
+  const allowed = await suspendWindowFrame(win);
   if (allowed === false) return false;
 
   const hadFocus = isFocusInsideWindow(win);
@@ -988,9 +1193,13 @@ async function minimizeWindow(win, { moveFocusToTaskbar = true } = {}) {
   if (keyboardMode?.win === win) exitKeyboardMode({ commit: true });
 
   win.hidden = true;
-  const fallback = nextVisibleApp(win);
-  activate(fallback, { focusElement: false });
-  fitHeight();
+  if (getWindowWorkspace(win) === currentWorkspace) {
+    const fallback = nextVisibleApp(win);
+    activate(fallback, { focusElement: false });
+    fitHeight();
+  } else {
+    syncTaskbar();
+  }
 
   if (moveFocusToTaskbar && hadFocus) {
     const taskBtn = taskButtons.get(win);
@@ -1002,12 +1211,17 @@ async function minimizeWindow(win, { moveFocusToTaskbar = true } = {}) {
 
 function restoreWindow(win) {
   if (!win?.isConnected || !win.classList.contains("app-window")) return null;
+  const winWs = getWindowWorkspace(win);
   let changed = false;
   let modeChanged = false;
 
+  if (winWs !== currentWorkspace) {
+    switchWorkspace(winWs);
+  }
+
   if (win.hidden) {
     win.hidden = false;
-    void Promise.resolve(getFrameWindow(win)?.christopiaResume?.()).catch(() => {});
+    resumeWindowFrame(win);
     changed = true;
   } else if ((win.dataset.mode || "normal") !== "normal") {
     win.dataset.mode = "normal";
@@ -1027,9 +1241,10 @@ function restoreWindow(win) {
 
 function setWindowMode(win, mode) {
   if (!win?.isConnected || !win.classList.contains("app-window")) return null;
+  const onCurrent = getWindowWorkspace(win) === currentWorkspace;
   if (win.hidden) {
     win.hidden = false;
-    void Promise.resolve(getFrameWindow(win)?.christopiaResume?.()).catch(() => {});
+    if (onCurrent) resumeWindowFrame(win);
   }
   if ((win.dataset.mode || "normal") === "normal") snapshotNormalRect(win);
   win.dataset.mode = mode;
@@ -1037,8 +1252,12 @@ function setWindowMode(win, mode) {
   win.style.height = "";
   updateWindowChrome(win);
   layoutApps();
-  activate(win, { focusElement: true });
-  scrollWindowIntoView(win);
+  if (onCurrent) {
+    activate(win, { focusElement: true });
+    scrollWindowIntoView(win);
+  } else {
+    syncTaskbar();
+  }
   emitChange();
   return win;
 }
@@ -1048,7 +1267,7 @@ function maximizeWindow(win) {
 }
 
 function snapWindow(win, side) {
-  if (side !== "left" && side !== "right") return null;
+  if (!SNAP_ZONES.has(side)) return null;
   return setWindowMode(win, side);
 }
 
@@ -1078,8 +1297,10 @@ async function closeWindow(win) {
     customRects.delete(win);
     savedNormalRects.delete(win);
     launchers.delete(win);
-    showDesktopSaved.delete(win);
-    if (showDesktopSavedActive === win) showDesktopSavedActive = null;
+    for (const sd of showDesktopByWorkspace.values()) {
+      sd.saved.delete(win);
+      if (sd.savedActive === win) sd.savedActive = null;
+    }
 
     focusOrder = focusOrder.filter((w) => w !== win);
     win.remove();
@@ -1133,33 +1354,40 @@ function resetLayout() {
 }
 
 async function toggleShowDesktop() {
-  const currentApps = apps();
+  const ws = currentWorkspace;
+  const sd = getShowDesktopState(ws);
+  const currentApps = apps().filter((w) => getWindowWorkspace(w) === ws);
   const visibleApps = currentApps.filter((w) => !w.hidden);
 
   if (visibleApps.length > 0) {
-    showDesktopSaved.clear();
-    for (const w of visibleApps) showDesktopSaved.add(w);
-    showDesktopSavedActive = shell.active();
+    sd.saved.clear();
+    for (const w of visibleApps) sd.saved.add(w);
+    sd.savedActive = shell.active();
     for (const w of visibleApps) {
       await minimizeWindow(w, { moveFocusToTaskbar: false });
     }
-    showDesktopActive = apps().some((w) => !w.hidden) === false && showDesktopSaved.size > 0;
+    const stillVisible = apps().some((w) => getWindowWorkspace(w) === ws && !w.hidden);
+    sd.active = !stillVisible && sd.saved.size > 0;
     syncTaskbar();
     return;
   }
 
-  const toRestore = [...showDesktopSaved].filter((w) => w.isConnected && w.hidden);
+  const toRestore = [...sd.saved].filter(
+    (w) => w.isConnected && w.hidden && getWindowWorkspace(w) === ws,
+  );
   const targets = toRestore.length ? toRestore : currentApps.filter((w) => w.hidden);
   const preferredActive =
-    showDesktopSavedActive && showDesktopSavedActive.isConnected ? showDesktopSavedActive : targets[targets.length - 1];
+    sd.savedActive && sd.savedActive.isConnected && getWindowWorkspace(sd.savedActive) === ws
+      ? sd.savedActive
+      : targets[targets.length - 1];
 
-  showDesktopSaved.clear();
-  showDesktopSavedActive = null;
-  showDesktopActive = false;
+  sd.saved.clear();
+  sd.savedActive = null;
+  sd.active = false;
 
   for (const w of targets) {
     w.hidden = false;
-    void Promise.resolve(getFrameWindow(w)?.christopiaResume?.()).catch(() => {});
+    resumeWindowFrame(w);
   }
   layoutApps();
   if (preferredActive?.isConnected) {
@@ -1175,10 +1403,15 @@ const shell = {
   active: () =>
     activeDesktopWindow?.isConnected &&
     activeDesktopWindow.classList.contains("app-window") &&
-    !activeDesktopWindow.hidden
+    !activeDesktopWindow.hidden &&
+    getWindowWorkspace(activeDesktopWindow) === currentWorkspace
       ? activeDesktopWindow
       : null,
   enabled: (appId) => TOOLS.some((t) => t.id === appId && t.lifecycle.launch === "window"),
+  workspace: () => currentWorkspace,
+  switchWorkspace,
+  moveToWorkspace,
+  canSnap: () => draggable.matches,
   open: openApp,
   focus: focusWindow,
   close: closeWindow,
@@ -1241,7 +1474,7 @@ function fitHeight() {
     return;
   }
   const bottoms = windows()
-    .filter((w) => !w.hidden)
+    .filter((w) => !w.hidden && w.dataset.workspaceInactive !== "true")
     .map((w) => w.offsetTop + w.offsetHeight);
   const bottom = bottoms.length ? Math.max(...bottoms) : 0;
   const nextMinHeight = `${Math.max(280, bottom + 24)}px`;
@@ -1251,9 +1484,116 @@ function fitHeight() {
   }
 }
 
+function applyWindowRect(win, rect, preserveInlineSize = false) {
+  win.style.setProperty("--app-width", `${rect.width}px`);
+  win.style.setProperty("--app-height", `${rect.height}px`);
+  win.style.left = `${rect.left}px`;
+  win.style.top = `${rect.top}px`;
+  if (preserveInlineSize) {
+    win.style.width = `${rect.width}px`;
+    win.style.height = `${rect.height}px`;
+  } else {
+    win.style.width = "";
+    win.style.height = "";
+  }
+}
+
 function layoutApps() {
   if (!desktop) return;
-  positionApps(desktop, folders, customRects);
+  const allApps = apps();
+  if (allApps.length) {
+    const wide = desktop.classList.contains("is-draggable");
+    const width = desktop.clientWidth;
+    const available = usableDesktopHeight(desktop);
+    const folderBottoms = folders
+      .filter((w) => !w.hidden && w.dataset.workspaceInactive !== "true")
+      .map((w) => w.offsetTop + w.offsetHeight);
+    const belowFolders = (folderBottoms.length ? Math.max(...folderBottoms) : 0) + GAP;
+    const firstRow = Math.min(belowFolders, Math.max(0, Math.floor(available / 2)));
+
+    const normalByWorkspace = new Map();
+
+    for (const win of allApps) {
+      const size = toolSize(win.dataset.appId);
+      const mode = win.dataset.mode || "normal";
+
+      if (!wide) {
+        const height = mode === "maximized" ? Math.max(size.height, available) : size.height;
+        win.style.setProperty("--app-height", `${height}px`);
+        win.style.removeProperty("--app-width");
+        win.style.width = "";
+        win.style.height = "";
+        win.style.left = "";
+        win.style.top = "";
+        continue;
+      }
+
+      if (mode === "maximized") {
+        applyWindowRect(win, computeMaximizeRect(width, available, size), false);
+        continue;
+      }
+      if (SNAP_ZONES.has(mode)) {
+        applyWindowRect(win, computeSnapRectWithQuarters(mode, width, available, size), false);
+        continue;
+      }
+
+      const ws = getWindowWorkspace(win);
+      let group = normalByWorkspace.get(ws);
+      if (!group) {
+        group = { wins: [], sizes: [] };
+        normalByWorkspace.set(ws, group);
+      }
+      group.wins.push(win);
+      const custom = customRects.get(win);
+      const inlineW = parsePx(win.style.width);
+      const inlineH = parsePx(win.style.height);
+      const hasCustomSize = win.dataset.resized === "true" || inlineW !== null || inlineH !== null;
+      const preferredHeight = hasCustomSize
+        ? clamp(custom?.height ?? inlineH ?? size.height, size.minHeight, size.maxHeight)
+        : Math.min(size.height, Math.max(size.minHeight, available - firstRow));
+      const preferredWidth = hasCustomSize
+        ? clamp(
+            custom?.width ?? inlineW ?? size.width,
+            Math.min(size.minWidth, width),
+            Math.min(size.maxWidth, width),
+          )
+        : size.width;
+      group.sizes.push({ ...size, width: preferredWidth, height: preferredHeight });
+    }
+
+    if (wide) {
+      for (const { wins, sizes } of normalByWorkspace.values()) {
+        const slots = arrangeApps(sizes, width);
+        wins.forEach((win, i) => {
+          const size = toolSize(win.dataset.appId);
+          const slot = slots[i];
+          const custom = customRects.get(win);
+          const inlineW = parsePx(win.style.width);
+          const inlineH = parsePx(win.style.height);
+          const preserveInline = win.dataset.resized === "true" || inlineW !== null || inlineH !== null;
+          const fallbackLeft = Number.parseFloat(win.style.left);
+          const fallbackTop = Number.parseFloat(win.style.top);
+          const rect = clampWindowRect(
+            {
+              left:
+                win.dataset.moved === "true"
+                  ? (custom?.left ?? (Number.isFinite(fallbackLeft) ? fallbackLeft : win.offsetLeft))
+                  : slot.left,
+              top:
+                win.dataset.moved === "true"
+                  ? (custom?.top ?? (Number.isFinite(fallbackTop) ? fallbackTop : win.offsetTop))
+                  : firstRow + slot.top,
+              width: preserveInline ? (custom?.width ?? inlineW ?? slot.width) : slot.width,
+              height: sizes[i].height,
+            },
+            width,
+            size,
+          );
+          applyWindowRect(win, rect, preserveInline);
+        });
+      }
+    }
+  }
   fitHeight();
 }
 
@@ -1386,7 +1726,7 @@ function initInteractions() {
       }
       if (win.classList.contains("app-window")) {
         win.dataset.moved = "true";
-        snapZone = detectSnapZone(ev.clientX, ev.clientY, desktop.getBoundingClientRect());
+        snapZone = detectSnapZoneWithCorners(ev.clientX, ev.clientY, desktop.getBoundingClientRect());
         showSnapPreview(snapZone);
       }
       const left = clamp(start.x + ev.clientX - start.px, 0, Math.max(0, desktop.clientWidth - win.offsetWidth));
@@ -1507,6 +1847,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   installControls(shell);
   installFiles(shell);
+  await installWorkspaceBar(shell);
   await installSession(shell);
 
   const universeBar = document.getElementById("universe-bar");

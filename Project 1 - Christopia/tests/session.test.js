@@ -141,31 +141,64 @@ function createShellMock({
   openImpl,
   loadFileImpl,
   resetLayoutImpl,
+  initialWorkspace = 1,
 } = {}) {
   const openWindows = [];
   let activeWin = null;
+  let currentWorkspace = initialWorkspace;
   const notifications = [];
   const utilities = new Map();
   let zCounter = 10;
 
+  const applyWorkspaceVisibility = () => {
+    for (const w of openWindows) {
+      const ws = Number(w.dataset?.workspace || 1);
+      if (ws === currentWorkspace) {
+        delete w.dataset.workspaceInactive;
+      } else {
+        w.dataset.workspaceInactive = "true";
+      }
+    }
+  };
+
   const shell = {
     apps: () => [...openWindows],
     active: () => activeWin,
+    workspace: () => currentWorkspace,
+    switchWorkspace: (n) => {
+      if (Number.isInteger(n) && n >= 1 && n <= 4) {
+        currentWorkspace = n;
+        applyWorkspaceVisibility();
+        if (activeWin && Number(activeWin.dataset?.workspace || 1) !== currentWorkspace) {
+          activeWin =
+            openWindows.findLast(
+              (item) => !item.hidden && Number(item.dataset?.workspace || 1) === currentWorkspace,
+            ) ?? null;
+        }
+      }
+    },
     enabled,
     notify: (msg) => notifications.push(msg),
     addUtility: (label, fn) => utilities.set(label, fn),
-    open: async (appId) => {
+    open: async (appId, opts = {}) => {
+      const targetWs =
+        Number.isInteger(opts?.workspace) && opts.workspace >= 1 && opts.workspace <= 4
+          ? opts.workspace
+          : currentWorkspace;
       if (openImpl) {
-        const custom = await openImpl(appId, openWindows);
+        const custom = await openImpl(appId, openWindows, opts);
         if (!custom) return null;
         if (!openWindows.includes(custom)) openWindows.push(custom);
+        custom.dataset.workspace = String(targetWs);
+        applyWorkspaceVisibility();
         custom.style.zIndex = String(++zCounter);
         activeWin = custom;
         return custom;
       }
-      const w = createWindowMock(appId);
+      const w = createWindowMock(appId, { dataset: { workspace: String(targetWs) } });
       w.style.zIndex = String(++zCounter);
       openWindows.push(w);
+      applyWorkspaceVisibility();
       activeWin = w;
       return w;
     },
@@ -662,4 +695,208 @@ test("serializeSessionSnapshot orders windows by zIndex and preserves activeInde
   assert.equal(snapshot.windows[1].appId, "matrix");
   assert.equal(snapshot.activeIndex, 1);
   assert.equal(snapshot.windows[1].fileId, "m-1");
+});
+
+test("parseSessionSnapshot validates workspace fields and quarter-snap modes", () => {
+  const valid = parseSessionSnapshot(
+    JSON.stringify({
+      version: 1,
+      workspace: 3,
+      activeIndex: 1,
+      windows: [
+        { appId: "matrix", workspace: 1, mode: "top-left" },
+        { appId: "plotter", workspace: 3, snap: "bottom-right" },
+        { appId: "latex", workspace: 4, state: "top-right" },
+        { appId: "scanner", workspace: 2, mode: "bottom-left" },
+      ],
+    }),
+  );
+  assert.equal(valid.status, "ok");
+  assert.equal(valid.snapshot.workspace, 3);
+  assert.deepEqual(
+    valid.snapshot.windows.map((w) => [w.workspace, w.mode]),
+    [
+      [1, "top-left"],
+      [3, "bottom-right"],
+      [4, "top-right"],
+      [2, "bottom-left"],
+    ],
+  );
+
+  // Invalid workspace values are repaired; activeIndex falls back to target workspace window
+  const damaged = parseSessionSnapshot(
+    JSON.stringify({
+      version: 1,
+      workspace: 2,
+      activeIndex: 99,
+      windows: [
+        { appId: "matrix", workspace: 0 },
+        { appId: "plotter", workspace: 2 },
+        { appId: "latex", workspace: "2" },
+      ],
+    }),
+  );
+  assert.equal(damaged.status, "repaired");
+  assert.equal(damaged.snapshot.workspace, 2);
+  assert.equal(damaged.snapshot.windows[0].workspace, undefined);
+  assert.equal(damaged.snapshot.windows[1].workspace, 2);
+  assert.equal(damaged.snapshot.windows[2].workspace, undefined);
+  assert.equal(damaged.snapshot.activeIndex, 1);
+
+  const badRootWs = parseSessionSnapshot(
+    JSON.stringify({
+      version: 1,
+      workspace: 9,
+      windows: [{ appId: "matrix" }],
+    }),
+  );
+  assert.equal(badRootWs.status, "repaired");
+  assert.equal(badRootWs.snapshot.workspace, undefined);
+});
+
+test("serializeSessionSnapshot persists workspace, inactive-workspace state, and quarter-snap modes", () => {
+  const activeWin = createWindowMock("matrix", {
+    dataset: { workspace: "2", mode: "top-right", moved: "true" },
+    style: createStyleMock({ zIndex: "20" }),
+  });
+  const inactiveWin = createWindowMock("plotter", {
+    dataset: { workspace: "1", workspaceInactive: "true", mode: "normal", moved: "true" },
+    hidden: false,
+    offsetWidth: 0,
+    offsetHeight: 0,
+    style: createStyleMock({ left: "30px", top: "40px", width: "480px", height: "360px", zIndex: "10" }),
+  });
+  const minimizedInactiveWin = createWindowMock("latex", {
+    dataset: { workspace: "3", workspaceInactive: "true", mode: "bottom-left" },
+    hidden: true,
+    style: createStyleMock({ zIndex: "5" }),
+  });
+
+  const snapshot = serializeSessionSnapshot({
+    apps: () => [activeWin, inactiveWin, minimizedInactiveWin],
+    active: () => activeWin,
+    workspace: () => 2,
+  });
+
+  assert.equal(snapshot.workspace, 2);
+  assert.equal(snapshot.activeIndex, 2);
+  assert.equal(snapshot.windows[0].workspace, 3);
+  assert.equal(snapshot.windows[0].minimized, true);
+  assert.equal(snapshot.windows[0].mode, "bottom-left");
+  assert.equal(snapshot.windows[1].workspace, 1);
+  assert.equal(snapshot.windows[1].minimized, false);
+  assert.equal(snapshot.windows[1].mode, "normal");
+  assert.equal(snapshot.windows[1].x, 30);
+  assert.equal(snapshot.windows[1].width, 480);
+  assert.equal(snapshot.windows[2].workspace, 2);
+  assert.equal(snapshot.windows[2].mode, "top-right");
+});
+
+test("installSession restores virtual desktop selection on empty desktop and persists on pagehide", async () => {
+  const { storage, win } = setupGlobals();
+  storage.setItem(
+    SESSION_KEY,
+    JSON.stringify({
+      version: 1,
+      workspace: 4,
+      activeIndex: null,
+      windows: [],
+    }),
+  );
+
+  const shell = createShellMock({ initialWorkspace: 1 });
+  const handle = await installSession(shell);
+
+  assert.equal(shell.workspace(), 4);
+  assert.equal(shell.apps().length, 0);
+
+  shell.switchWorkspace(3);
+  win.dispatchEvent(new Event("pagehide"));
+  const saved = JSON.parse(storage.getItem(SESSION_KEY));
+  assert.equal(saved.workspace, 3);
+  assert.deepEqual(saved.windows, []);
+
+  handle.uninstall();
+});
+
+test("installSession restores workspaces, quarter-snap modes, inactive flags, and avoids focusing wrong workspace", async () => {
+  const { storage } = setupGlobals();
+  storage.setItem(
+    SESSION_KEY,
+    JSON.stringify({
+      version: 1,
+      workspace: 2,
+      activeIndex: 0, // points to workspace 1 window — must NOT focus workspace 1
+      windows: [
+        { appId: "matrix", workspace: 1, mode: "top-left", fileId: "m-doc" },
+        { appId: "plotter", workspace: 2, mode: "bottom-right", minimized: false },
+        { appId: "latex", workspace: 3, mode: "normal", minimized: true },
+      ],
+    }),
+  );
+
+  const openCalls = [];
+  const snapCalls = [];
+  const focusCalls = [];
+
+  const shell = createShellMock({
+    initialWorkspace: 1,
+    openImpl: async (appId, _openWindows, opts) => {
+      openCalls.push({ appId, opts });
+      return createWindowMock(appId);
+    },
+    loadFileImpl: async (w, fileId) => {
+      w.dataset.fileId = fileId;
+      // Simulate user/app moving window to workspace 4 while file loads
+      w.dataset.workspace = "4";
+      return true;
+    },
+  });
+
+  const origSnap = shell.snap;
+  shell.snap = (w, mode) => {
+    snapCalls.push({ appId: w.dataset.appId, mode });
+    return origSnap(w, mode);
+  };
+  const origFocus = shell.focus;
+  shell.focus = (w) => {
+    focusCalls.push({ appId: w.dataset.appId, workspace: w.dataset.workspace });
+    return origFocus(w);
+  };
+
+  const handle = await installSession(shell);
+
+  assert.equal(shell.workspace(), 2);
+  assert.deepEqual(
+    openCalls.map((c) => [c.appId, c.opts.workspace]),
+    [
+      ["matrix", 1],
+      ["plotter", 2],
+      ["latex", 3],
+    ],
+  );
+  assert.deepEqual(snapCalls, [
+    { appId: "matrix", mode: "top-left" },
+    { appId: "plotter", mode: "bottom-right" },
+  ]);
+
+  const [matrixWin, plotterWin, latexWin] = shell.apps();
+  // Workspace was NOT overwritten after loadFile changed it to "4"
+  assert.equal(matrixWin.dataset.workspace, "4");
+  assert.equal(matrixWin.dataset.fileId, "m-doc");
+  assert.equal(matrixWin.hidden, false);
+
+  assert.equal(plotterWin.dataset.workspace, "2");
+  assert.equal(plotterWin.dataset.workspaceInactive, undefined);
+  assert.equal(plotterWin.hidden, false);
+
+  assert.equal(latexWin.dataset.workspace, "3");
+  assert.equal(latexWin.dataset.workspaceInactive, "true");
+  assert.equal(latexWin.hidden, true);
+
+  // Only workspace 2 window was focused, never workspace 1
+  assert.equal(shell.active(), plotterWin);
+  assert.ok(focusCalls.every((c) => c.workspace === "2"));
+
+  handle.uninstall();
 });
