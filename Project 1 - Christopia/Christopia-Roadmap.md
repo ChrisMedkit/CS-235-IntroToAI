@@ -190,3 +190,11 @@ Save and reapply named arrangements across four desktops. Reuse open windows, la
 ### X • Study progress and review history
 
 See distinct problems solved per topic, revisit due questions and practice from a local history of answers and hints. See the [layouts and history guide](docs/release-wx.md) for storage and verification.
+
+### Y • Desktop command palette
+
+Find tools, windows across desktops, Drive and desktop controls with **Commands** or **Alt + Shift + F**. Search uses catalog labels and window numbers without inspecting documents.
+
+### Z • Christopia 3.0.0 release preparation
+
+Build and verify a public site ZIP and SHA-256 checksum. See the [release guide](docs/release-yz.md) for checks, distribution and rollback. Publication remains a separate decision.

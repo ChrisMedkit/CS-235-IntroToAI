@@ -1,5 +1,7 @@
 # Christopia
 
+[Christopia 3.0 — desktop commands, release verification and rollback](docs/release-yz.md)
+
 [Save workspace layouts and review your study history](docs/release-wx.md)
 
 [Arrange windows across desktops and plan a week of practice](docs/release-uv.md)

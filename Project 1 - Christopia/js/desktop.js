@@ -770,6 +770,7 @@ function confirmUnsavedClose(win) {
 }
 
 function handleKeyboardShortcut(e, fallbackWin = null) {
+  if (document.querySelector(".command-palette[open]")) return;
   if (e.defaultPrevented) return;
   if (document.getElementById("universe-dialog")?.open || document.querySelector(".named-layouts[open]")) return;
 
@@ -1866,7 +1867,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   window.addEventListener("hashchange", showFolder);
   showFolder();
 
-  installControls(shell);
+  const controls = installControls(shell);
   installFiles(shell);
   await installWorkspaceBar(shell);
   const layouts = el("button", { textContent: "Layouts", id: "workspace-layouts" });
@@ -1882,6 +1883,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch {
       layouts.disabled = false;
       alert("Could not open layouts. Please retry.");
+    }
+  };
+  const commands = el("button", { id: "workspace-commands", textContent: "Commands",
+    title: "Search commands (Alt + Shift + F)" });
+  commands.setAttribute("aria-haspopup", "dialog");
+  commands.setAttribute("aria-keyshortcuts", "Alt+Shift+f");
+  layouts.after(commands);
+  commands.onclick = async () => {
+    commands.disabled = true;
+    try {
+      const { showPalette } = await import("./command-palette.js");
+      if (!document.querySelector("dialog[open], .astra-dialog:not([hidden])")) showPalette(shell, controls);
+    } catch {
+      alert("Commands unavailable. Please try again.");
+    } finally {
+      commands.disabled = false;
     }
   };
   await installSession(shell);

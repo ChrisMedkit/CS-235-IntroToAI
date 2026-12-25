@@ -1417,6 +1417,7 @@ export function installFiles(shell) {
       });
   }
 
+  shell.openDrive = openDriveBrowser;
   if (typeof shell?.addUtility === "function") {
     shell.addUtility("Drive", (options) => openDriveBrowser(options));
   }
