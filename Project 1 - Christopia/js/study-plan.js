@@ -2,6 +2,7 @@
 // Offline-first, spaced review prioritizing mistakes/hinted solves,
 // opt-in sanitized localStorage persistence, and optional guarded Local Home AI coaching.
 
+import { cleanHistory, renderHistory, HISTORY_LIMIT } from "./study-history.js";
 import { listTutorTopics, getProblemsForTopic } from "./assistant-tutor.js";
 
 export const STUDY_PLAN_STORAGE_KEY = "christopia.studyPlan.v1";
@@ -58,6 +59,7 @@ export function createDefaultStudyPlanState({
     todayDate: todayKey,
     solvedTodayIds: [],
     problems: {},
+    history: [],
   };
 }
 
@@ -123,6 +125,7 @@ export function sanitizeStudyPlanState(
 
   return {
     version: 1,
+    history: cleanHistory(raw.history, problemSet),
     remember: raw.remember === true,
     topics: cleanTopics.length > 0 ? cleanTopics : defaults.topics,
     dailyGoal,
@@ -185,6 +188,7 @@ export function saveStudyPlanState(state, { storage } = {}) {
     todayDate: clean.todayDate,
     solvedTodayIds: clean.solvedTodayIds,
     problems: clean.problems,
+    history: clean.history,
   };
 
   try {
@@ -539,7 +543,7 @@ export function initStudyPlan({
   const rememberLabel = document.createElement("label");
   rememberLabel.setAttribute("for", "study-remember");
   rememberLabel.textContent =
-    "Remember study plan locally (opt-in: only problem IDs, counts, dates & settings; never attempt text or tokens)";
+    "Remember study plan locally (opt-in: problem IDs, outcomes, counts, dates & settings; never attempt text or tokens)";
   rememberRow.append(rememberCb, rememberLabel);
 
   // Progress bar
@@ -585,12 +589,19 @@ export function initStudyPlan({
 
   coachBox.append(coachPreviewEl, coachErrorEl, coachOutputEl);
 
+  const historyPanel = document.createElement("details");
+  historyPanel.id = "study-history";
+  const summary = document.createElement("summary");
+  summary.textContent = "Progress and review history";
+  const historyBody = document.createElement("div");
+  historyPanel.append(summary, historyBody);
   mountTarget.append(
     controls,
     progressBarWrap,
     topicsFieldset,
     rememberRow,
     statusEl,
+    historyPanel,
     planList,
     coachBox,
   );
@@ -644,6 +655,12 @@ export function initStudyPlan({
       solvedTodayIds: state.solvedTodayIds,
     });
 
+    if (historyPanel.open) {
+      renderHistory(historyBody, state, problemBank, allTopics, p =>
+        practiceProblem({ problemId: p.id, topic: p.topic }));
+    } else {
+      historyBody.replaceChildren();
+    }
     const pct = Math.min(100, Math.round((counts.solved / state.dailyGoal) * 100));
     if (progressEl) {
       progressEl.textContent = `Today: ${counts.solved}/${state.dailyGoal} · ${pct}%`;
@@ -749,10 +766,16 @@ export function initStudyPlan({
     return state.problems[problemId];
   }
 
+  function logPractice(id, outcome) {
+    state.history.push({id, outcome, date: state.todayDate});
+    if (state.history.length > HISTORY_LIMIT) state.history.shift();
+  }
+
   function recordHint(problemId) {
     if (destroyed || !problemsByIdMeta.has(problemId)) return;
     rolloverDayIfNeeded();
     const rec = ensureProblemRecord(problemId);
+    logPractice(problemId, "hint");
     rec.hints += 1;
     rec.lastPracticedDate = state.todayDate;
     persistIfRemembered();
@@ -763,6 +786,7 @@ export function initStudyPlan({
     if (destroyed || !valid || !problemsByIdMeta.has(problemId)) return;
     rolloverDayIfNeeded();
     const rec = ensureProblemRecord(problemId);
+    logPractice(problemId, correct ? "correct" : "mistake");
     rec.attempts += 1;
     rec.lastPracticedDate = state.todayDate;
 
@@ -811,6 +835,11 @@ export function initStudyPlan({
     });
     if (!rec) return null;
 
+    return practiceProblem(rec);
+  }
+
+  function practiceProblem(rec) {
+    if (!tutorSession || destroyed) return null;
     const targetTopic = state.topics.length === allTopics.length ? "all" : rec.topic;
     tutorSession.setTopic(targetTopic);
     const maxSteps = problemBank.length + 1;
@@ -821,7 +850,7 @@ export function initStudyPlan({
     }
 
     const nextState = tutorSession.getState();
-    statusMessage = `Started recommended problem: ${nextState.problem.title}`;
+    statusMessage = `Started practice: ${nextState.problem.title}`;
     onNavigateToProblem?.(nextState);
     render();
     return nextState;
@@ -931,6 +960,8 @@ export function initStudyPlan({
   const ac = new AbortController();
   const opts = { signal: ac.signal };
 
+  historyPanel.addEventListener("toggle", render, opts);
+
   goalInput.addEventListener(
     "change",
     () => {
@@ -967,7 +998,7 @@ export function initStudyPlan({
         const ok = saveStudyPlanState(state, { storage });
         if (!ok) state.remember = false;
         statusMessage = ok
-          ? "Study plan saved locally (sanitized IDs & counts only)."
+          ? "Study plan saved locally (including review history)."
           : "Local storage is unavailable; keeping study plan in memory only.";
       } else {
         state = { ...state, remember: false };
@@ -1006,6 +1037,7 @@ export function initStudyPlan({
       topics: [...state.topics],
       solvedTodayIds: [...state.solvedTodayIds],
       problems: structuredClone(state.problems),
+      history: structuredClone(state.history),
     }),
   };
 }

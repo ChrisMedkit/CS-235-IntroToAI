@@ -148,6 +148,14 @@ async function testOfflineStudyPlanAndPrivacyPersistence(browser, base) {
       "#study-progress should update after solving a problem",
     );
 
+    await page.locator("#study-history summary").click();
+    const history = page.locator("#study-log li");
+    await history.first().waitFor();
+    assert.equal(await history.count(), 3);
+    assert.match(await history.first().innerText(), /Correct/);
+    assert.match(await history.last().innerText(), /Incorrect/);
+    assert.equal(await page.locator(".study-topic-progress progress").count(), 6);
+
     // 2. Privacy: without #study-remember opt-in, reload must NOT persist progress.
     await page.reload({ waitUntil: "domcontentloaded" });
     await studyPlan.waitFor({ state: "visible" });
@@ -164,6 +172,7 @@ async function testOfflineStudyPlanAndPrivacyPersistence(browser, base) {
       "Progress must not persist across reload without #study-remember opt-in",
     );
 
+    assert.equal(await history.count(), 0);
     // 3. Opt-in persistence: check #study-remember, start & solve, reload, verify persisted.
     await studyRememberLabel.click();
     assert.equal(await studyRemember.isChecked(), true);
@@ -186,8 +195,15 @@ async function testOfflineStudyPlanAndPrivacyPersistence(browser, base) {
       "#study-progress should persist across reload when #study-remember is opted in",
     );
 
+    await page.locator("#study-history summary").click();
+    await history.first().waitFor();
+    assert.equal(await history.count(), 1);
+    await history.first().locator("button").click();
+    assert.equal((await getCurrentCanonicalProblem(page)).id, optedInProblem.id);
+
     // 4. Reset clears progress and persisted state.
     await studyReset.click();
+    assert.equal(await history.count(), 0);
     assert.equal(await studyRemember.isChecked(), false, "#study-reset should clear remember opt-in");
     assert.equal(
       await page.evaluate(() => window.localStorage.getItem("christopia.studyPlan.v1")),
@@ -387,6 +403,10 @@ async function testPhone390TouchFit(browser, base) {
     await page.locator("#tutor-answer-input").fill(problem.answer);
     await press(page.locator("#tutor-check-btn"), true);
     assert.equal(await page.locator("#tutor-feedback").getAttribute("data-result"), "correct");
+    await page.locator("#study-history summary").tap();
+    await page.locator("#study-log li").first().waitFor();
+    assert.equal(await page.locator("#study-log li").count(), 2);
+    assert.ok(await page.locator("#study-history").evaluate(el => el.scrollWidth <= el.clientWidth));
     await press(page.locator("#study-reset"), true);
 
     const layout = await page.evaluate(() => {

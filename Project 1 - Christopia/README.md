@@ -1,5 +1,7 @@
 # Christopia
 
+[Save workspace layouts and review your study history](docs/release-wx.md)
+
 [Arrange windows across desktops and plan a week of practice](docs/release-uv.md)
 
 [Performance measurements, account access and backup verification](docs/release-st.md)
