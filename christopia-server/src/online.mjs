@@ -36,6 +36,7 @@ const ONLINE_PRESENCE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const LOCK_RETRY_TIMEOUT_MS = 5000;
 const LOCK_RETRY_DELAY_MS = 25;
 const MAX_REPORTS = 500;
+const MAX_SESSIONS_PER_USER = 10;
 
 const DEFAULT_RATE_LIMITS = Object.freeze({
   authWindowMs: 60_000,
@@ -253,6 +254,30 @@ function revokeUserSessions(db, username) {
       delete db.sessions[tokenHash];
     }
   }
+}
+
+function issueUserSession(db, username, nowMs, sessionTtlMs) {
+  const userSessions = [];
+  for (const [tokenHash, session] of Object.entries(db.sessions)) {
+    if (session?.username === username) {
+      const createdAt = typeof session.createdAt === "number" && Number.isFinite(session.createdAt) ? session.createdAt : 0;
+      userSessions.push({ tokenHash, createdAt });
+    }
+  }
+  if (userSessions.length >= MAX_SESSIONS_PER_USER) {
+    userSessions.sort((a, b) => a.createdAt - b.createdAt);
+    const excess = userSessions.length - MAX_SESSIONS_PER_USER + 1;
+    for (let i = 0; i < excess; i++) {
+      delete db.sessions[userSessions[i].tokenHash];
+    }
+  }
+  const sessionToken = generateToken();
+  db.sessions[sha256Hex(sessionToken)] = {
+    username,
+    createdAt: nowMs,
+    expiresAt: nowMs + sessionTtlMs,
+  };
+  return sessionToken;
 }
 
 function pruneExpiredSessions(db, nowMs) {
@@ -705,12 +730,7 @@ export function createOnline(options = {}) {
             inviteRecord.usedAt = nowMs;
             inviteRecord.usedBy = username;
 
-            const sessionToken = generateToken();
-            db.sessions[sha256Hex(sessionToken)] = {
-              username,
-              createdAt: nowMs,
-              expiresAt: nowMs + sessionTtlMs,
-            };
+            const sessionToken = issueUserSession(db, username, nowMs, sessionTtlMs);
 
             return {
               dirty: true,
@@ -739,12 +759,7 @@ export function createOnline(options = {}) {
             }
 
             user.lastActiveAt = nowMs;
-            const sessionToken = generateToken();
-            db.sessions[sha256Hex(sessionToken)] = {
-              username,
-              createdAt: nowMs,
-              expiresAt: nowMs + sessionTtlMs,
-            };
+            const sessionToken = issueUserSession(db, username, nowMs, sessionTtlMs);
 
             return {
               dirty: true,
@@ -796,6 +811,14 @@ export function createOnline(options = {}) {
 
           if (act === "logout") {
             delete db.sessions[tokenHash];
+            return {
+              dirty: true,
+              response: { status: 200, body: { ok: true } },
+            };
+          }
+
+          if (act === "logoutAll") {
+            revokeUserSessions(db, user.username);
             return {
               dirty: true,
               response: { status: 200, body: { ok: true } },

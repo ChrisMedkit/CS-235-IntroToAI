@@ -441,6 +441,63 @@ async function testJsDisabledFallbackLinks(browser, base) {
   }
 }
 
+async function testLazyUniverseLoadOnInteraction(browser, base) {
+  const { context, page, errors } = await openContextPage(browser, {
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    const requestedPaths = [];
+    page.on("request", (req) => {
+      const pathname = new URL(req.url()).pathname;
+      if (pathname.endsWith("/js/universe.js") || pathname.endsWith("/css/universe.css")) {
+        requestedPaths.push(pathname);
+      }
+    });
+
+    const url = (path) => new URL(path, base).href;
+    await page.goto(url("tools.html"), { waitUntil: "load" });
+    await page.locator("#desktop").waitFor({ state: "visible" });
+    await page.locator("#universe-open").waitFor({ state: "visible" });
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 150)));
+
+    assert.deepEqual(
+      requestedPaths,
+      [],
+      "universe.js and universe.css must not be requested automatically after load before interaction",
+    );
+
+    const dialog = await openUniverseDialog(page);
+    assert.equal(
+      await dialog.evaluate((el) => el.hasAttribute("open")),
+      true,
+      "First activation of #universe-open must open #universe-dialog",
+    );
+    assert.equal(
+      requestedPaths.filter((p) => p.endsWith("/js/universe.js")).length,
+      1,
+      "universe.js must be requested once on first interaction",
+    );
+    assert.ok(
+      requestedPaths.some((p) => p.endsWith("/css/universe.css")),
+      "universe.css must be requested on first interaction",
+    );
+
+    await page.keyboard.press("Escape");
+    await assertDialogClosed(dialog);
+
+    await openUniverseDialog(page);
+    assert.equal(
+      requestedPaths.filter((p) => p.endsWith("/js/universe.js")).length,
+      1,
+      "Subsequent activation must not re-fetch universe.js",
+    );
+
+    assert.deepEqual(errors, [], "Unexpected JavaScript errors in lazy Universe load check");
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const playwright = loadPlaywright();
   const engine = resolveEngine();
@@ -457,6 +514,7 @@ async function main() {
         ["low capability saveData + WebGL blocked automatic list", testLowCapabilityAutomaticList],
         ["reduced motion no continuous motion", testReducedMotion],
         ["JS disabled fallback links", testJsDisabledFallbackLinks],
+        ["lazy universe.js load only on interaction", testLazyUniverseLoadOnInteraction],
       ];
 
       const failures = [];

@@ -38,6 +38,8 @@ function setExpanded(button, open = button.getAttribute("aria-expanded") !== "tr
 
 /** Mobile Menu button and the Start button: click toggles; Esc or a click elsewhere closes. */
 function initMenus() {
+  if (menusBound) return;
+  menusBound = true;
   const toggles = [...document.querySelectorAll(".nav-toggle, .start-button")];
   for (const button of toggles) button.addEventListener("click", () => setExpanded(button));
   document.addEventListener("keydown", (e) => {
@@ -175,10 +177,36 @@ function siteTree() {
   );
 }
 
+const clockState = {
+  el: null,
+  timerId: null,
+  lastText: "",
+};
+
+const isPageHidden = () =>
+  Boolean(document.hidden || document.visibilityState === "hidden");
+
 function updateClock(clock) {
   const now = new Date();
-  clock.dateTime = now.toISOString();
-  clock.textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const nextText = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (nextText !== clockState.lastText) {
+    clockState.lastText = nextText;
+    clock.dateTime = now.toISOString();
+    clock.textContent = nextText;
+  }
+}
+
+function stopClock() {
+  if (clockState.timerId !== null) {
+    clearInterval(clockState.timerId);
+    clockState.timerId = null;
+  }
+}
+
+function startClock() {
+  if (!clockState.el || isPageHidden() || clockState.timerId !== null) return;
+  updateClock(clockState.el);
+  clockState.timerId = setInterval(() => updateClock(clockState.el), 15_000);
 }
 
 /** Build the taskbar: Start button + menu (sitemap, Random page, Sound), current-page task, clock. */
@@ -220,8 +248,10 @@ function initTaskbar() {
     textContent: document.title.replace(/^Christopia: /, ""),
   });
   const clock = el("time", { className: "clock" });
+  clockState.el = clock;
+  clockState.lastText = "";
   updateClock(clock);
-  setInterval(() => updateClock(clock), 15_000);
+  startClock();
   const bar = el(
     "div",
     { className: "taskbar" },
@@ -298,7 +328,14 @@ async function initStickers() {
 
 const SOUND_KEY = "christopia:sound";
 const HITS_KEY = "christopia:hits";
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+let reducedMotion = Boolean(motionQuery?.matches);
+let motionListenerBound = false;
+let sparklesBound = false;
+let soundsBound = false;
+let menusBound = false;
+let lifecycleBound = false;
+let initialized = false;
 
 // Splash phrases next to the logo: add your own.
 const SPLASHES = [
@@ -322,12 +359,23 @@ function initSplash() {
   if (splash) splash.textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)];
 }
 
-/** Sparkles follow the mouse; skipped when the user prefers reduced motion. */
+function clearSparkles() {
+  for (const node of document.querySelectorAll(".sparkle")) {
+    node.remove();
+  }
+}
+
+/** Sparkles follow the mouse; skipped when the user prefers reduced motion or page is hidden. */
 function initSparkles() {
-  if (reducedMotion) return;
+  if (sparklesBound) return;
+  sparklesBound = true;
   let last = 0;
-  document.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse" || e.timeStamp - last < 40) return; // ~25 sparkles/s max
+  let active = false;
+  const onPointerMove = (e) => {
+    if (reducedMotion || isPageHidden() || e.pointerType !== "mouse" || e.timeStamp - last < 40) {
+      return; // ~25 sparkles/s max
+    }
+    if (document.querySelectorAll(".sparkle").length >= 25) return;
     last = e.timeStamp;
     const s = document.createElement("span");
     s.className = "sparkle";
@@ -336,18 +384,45 @@ function initSparkles() {
     s.style.left = `${e.clientX}px`;
     s.style.top = `${e.clientY}px`;
     s.style.setProperty("--dx", `${Math.round(Math.random() * 24 - 12)}px`);
-    s.addEventListener("animationend", () => s.remove());
+    s.addEventListener("animationend", () => s.remove(), { once: true });
     document.body.append(s);
-  });
+  };
+  const syncSparkleListener = () => {
+    if (reducedMotion) {
+      if (active) {
+        document.removeEventListener?.("pointermove", onPointerMove);
+        active = false;
+      }
+      clearSparkles();
+    } else if (!active) {
+      document.addEventListener("pointermove", onPointerMove);
+      active = true;
+    }
+  };
+  syncSparkleListener();
+  if (!motionListenerBound && motionQuery?.addEventListener) {
+    motionListenerBound = true;
+    motionQuery.addEventListener("change", (e) => {
+      reducedMotion = Boolean(e.matches);
+      syncSparkleListener();
+    });
+  }
 }
 
 let audio; // AudioContext, created on first use (browsers require a user gesture)
 let soundOn = false;
 
+function suspendAudio() {
+  if (audio && audio.state === "running") {
+    audio.suspend?.().catch?.(() => {});
+  }
+}
+
 /** Short synthesized blip (original sound, no audio files). */
 function blip(freq, seconds, volume) {
-  if (!soundOn) return;
+  if (!soundOn || isPageHidden()) return;
   audio ??= new AudioContext();
+  if (audio.state === "suspended") audio.resume?.().catch?.(() => {});
   const osc = audio.createOscillator();
   const gain = audio.createGain();
   osc.type = "sine";
@@ -367,6 +442,8 @@ function renderSoundToggle() {
 
 /** Menu sounds: muted by default; clicks and hovers on buttons, links and tiles blip when on. */
 function initSounds() {
+  if (soundsBound) return;
+  soundsBound = true;
   try {
     soundOn = localStorage.getItem(SOUND_KEY) === "on";
   } catch {
@@ -383,9 +460,11 @@ function initSounds() {
     renderSoundToggle();
   });
   document.addEventListener("click", (e) => {
+    if (!soundOn) return;
     if (e.target.closest("button, a, .tool-card")) blip(660, 0.09, 0.12);
   });
   document.addEventListener("pointerover", (e) => {
+    if (!soundOn) return;
     const hit = e.target.closest("button, #site-nav a, .tool-card");
     if (hit && !hit.contains(e.relatedTarget)) blip(1200, 0.04, 0.04);
   });
@@ -419,17 +498,58 @@ async function renderServices() {
   }
 }
 
+function syncIdleState() {
+  const hidden = isPageHidden();
+  document.documentElement.classList?.toggle?.("is-idle", hidden);
+  if (hidden) {
+    stopClock();
+    suspendAudio();
+    clearSparkles();
+  } else {
+    startClock();
+  }
+}
+
+function bindLifecycle() {
+  if (lifecycleBound) return;
+  lifecycleBound = true;
+  document.addEventListener("visibilitychange", syncIdleState);
+  window.addEventListener("pagehide", () => {
+    document.documentElement.classList?.toggle?.("is-idle", true);
+    stopClock();
+    suspendAudio();
+    clearSparkles();
+  });
+  window.addEventListener("pageshow", () => {
+    syncIdleState();
+  });
+}
+
+function scheduleNonVital(fn) {
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(fn, { timeout: 200 });
+  } else {
+    setTimeout(fn, 0);
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  if (initialized) return;
+  initialized = true;
   scheduleOfflineSupport();
   // The parent desktop already owns the clock, menus, effects and visitor counter.
   if (document.documentElement.classList.contains("embedded")) return;
   initTaskbar(); // before initSounds and initMenus: they wire its buttons
-  void initStickers();
-  renderToolGallery();
-  renderServices();
-  initSplash();
-  initSparkles();
-  initSounds();
-  initHitCounter();
   initMenus();
+  initSounds();
+  renderToolGallery();
+  initSplash();
+  initHitCounter();
+  bindLifecycle();
+  syncIdleState();
+  scheduleNonVital(() => {
+    void initStickers();
+    void renderServices();
+    initSparkles();
+  });
 });

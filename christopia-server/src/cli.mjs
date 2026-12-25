@@ -1,4 +1,4 @@
-import { createBackup, restoreBackup } from "./backup.mjs";
+import { createBackup, restoreBackup, verifyBackup } from "./backup.mjs";
 
 function parseArgs(argv) {
   const args = argv.slice(2);
@@ -33,6 +33,7 @@ function printUsage() {
     [
       "Usage:",
       "  node src/cli.mjs backup --out <backup-file> [--data-dir <dir>]",
+      "  node src/cli.mjs verify-backup --in <backup-file>",
       "  node src/cli.mjs restore --in <backup-file> [--data-dir <dir>] [--force]",
     ].join("\n")
   );
@@ -47,6 +48,14 @@ async function main() {
       outFile: flags.out,
     });
     console.log(JSON.stringify({ ok: true, action: "backup", ...result }));
+    return;
+  }
+
+  if (command === "verify-backup") {
+    const result = await verifyBackup({
+      inFile: flags.in,
+    });
+    console.log(JSON.stringify({ ok: true, action: "verify-backup", ...result }));
     return;
   }
 

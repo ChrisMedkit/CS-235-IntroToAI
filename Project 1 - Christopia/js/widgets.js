@@ -352,7 +352,9 @@ export function installWidgets(options = {}) {
   const loaded = loadPrefs(options.storage);
   let prefs = loaded.prefs;
   let storageBlocked = loaded.storageBlocked;
-  let suspended = false;
+  const isDocHidden = () =>
+    Boolean(doc.hidden || doc.visibilityState === "hidden");
+  let suspended = isDocHidden();
   let destroyed = false;
 
   const currentDate = new Date(now());
@@ -378,6 +380,8 @@ export function installWidgets(options = {}) {
 
   const abortController = new AbortController();
   const { signal } = abortController;
+  let rowAbortController = null;
+  let pickerAbortController = null;
 
   // Ensure picker dialog exists
   let pickerDialog = doc.getElementById("astra-widgets-picker");
@@ -413,25 +417,35 @@ export function installWidgets(options = {}) {
   function updateClockDom() {
     if (!clockRefs) return;
     const d = new Date(now());
-    const { hourDeg, minuteDeg, secondDeg } = getClockAngles(d);
-    clockRefs.hourHand.setAttribute("transform", `rotate(${hourDeg.toFixed(2)} 50 50)`);
-    clockRefs.minuteHand.setAttribute("transform", `rotate(${minuteDeg.toFixed(2)} 50 50)`);
-    clockRefs.secondHand.setAttribute("transform", `rotate(${secondDeg.toFixed(2)} 50 50)`);
     const { timeText, dateText } = formatDigitalTime(d);
-    clockRefs.digitalEl.textContent = timeText;
-    clockRefs.dateEl.textContent = dateText;
+    if (timeText !== clockRefs.lastTimeText) {
+      clockRefs.lastTimeText = timeText;
+      const { hourDeg, minuteDeg, secondDeg } = getClockAngles(d);
+      clockRefs.hourHand.setAttribute("transform", `rotate(${hourDeg.toFixed(2)} 50 50)`);
+      clockRefs.minuteHand.setAttribute("transform", `rotate(${minuteDeg.toFixed(2)} 50 50)`);
+      clockRefs.secondHand.setAttribute("transform", `rotate(${secondDeg.toFixed(2)} 50 50)`);
+      clockRefs.digitalEl.textContent = timeText;
+    }
+    if (dateText !== clockRefs.lastDateText) {
+      clockRefs.lastDateText = dateText;
+      clockRefs.dateEl.textContent = dateText;
+    }
   }
 
   function ensureClockInterval() {
     stopClockInterval();
-    if (suspended || destroyed || !prefs.enabled.clock || !clockRefs) return;
+    if (suspended || destroyed || isDocHidden() || !prefs.enabled.clock || !clockRefs) return;
     updateClockDom();
     clockIntervalId = setIntervalFn(updateClockDom, 1000);
   }
 
   function updateCalendarDom() {
     if (!calendarRefs) return;
-    const model = buildCalendarMonth(calendarView.year, calendarView.month, new Date(now()));
+    const today = new Date(now());
+    const key = `${calendarView.year}-${calendarView.month}-${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+    if (key === calendarRefs.lastKey) return;
+    calendarRefs.lastKey = key;
+    const model = buildCalendarMonth(calendarView.year, calendarView.month, today);
     calendarRefs.todayBtn.textContent = model.label;
     const cells = [];
     for (const dow of WEEKDAYS) {
@@ -465,45 +479,68 @@ export function installWidgets(options = {}) {
   function updateTimerDom() {
     if (!timerRefs) return;
     syncTimerRemaining();
-    timerRefs.displayEl.textContent = formatCountdown(timerState.remainingMs);
-    const badgeMap = {
-      idle: "Ready",
-      running: "Focusing",
-      paused: "Paused",
-      finished: "Complete",
-    };
-    timerRefs.badgeEl.textContent = badgeMap[timerState.status] ?? "Ready";
-    timerRefs.badgeEl.dataset.state = timerState.status;
-    timerRefs.primaryBtn.textContent =
-      timerState.status === "running"
-        ? "Pause"
-        : timerState.status === "paused"
-          ? "Resume"
-          : "Start";
-    timerRefs.primaryBtn.setAttribute(
-      "aria-pressed",
-      timerState.status === "running" ? "true" : "false",
-    );
-    timerRefs.finishBtn.disabled = timerState.status === "finished";
-    const isRunning = timerState.status === "running";
-    for (const btn of timerRefs.adjustBtns) {
-      btn.disabled = isRunning;
+    const countdown = formatCountdown(timerState.remainingMs);
+    if (countdown !== timerRefs.lastCountdown) {
+      timerRefs.lastCountdown = countdown;
+      timerRefs.displayEl.textContent = countdown;
     }
-    for (const presetBtn of timerRefs.presetBtns) {
-      const mins = Number(presetBtn.dataset.timerPreset);
-      presetBtn.disabled = isRunning;
-      presetBtn.setAttribute("aria-pressed", mins === prefs.timerMinutes ? "true" : "false");
+    if (timerState.status !== timerRefs.lastStatus) {
+      timerRefs.lastStatus = timerState.status;
+      const badgeMap = {
+        idle: "Ready",
+        running: "Focusing",
+        paused: "Paused",
+        finished: "Complete",
+      };
+      timerRefs.badgeEl.textContent = badgeMap[timerState.status] ?? "Ready";
+      timerRefs.badgeEl.dataset.state = timerState.status;
+      timerRefs.primaryBtn.textContent =
+        timerState.status === "running"
+          ? "Pause"
+          : timerState.status === "paused"
+            ? "Resume"
+            : "Start";
+      timerRefs.primaryBtn.setAttribute(
+        "aria-pressed",
+        timerState.status === "running" ? "true" : "false",
+      );
+      timerRefs.finishBtn.disabled = timerState.status === "finished";
+      const isRunning = timerState.status === "running";
+      for (const btn of timerRefs.adjustBtns) {
+        btn.disabled = isRunning;
+      }
+      for (const presetBtn of timerRefs.presetBtns) {
+        presetBtn.disabled = isRunning;
+      }
     }
-    timerRefs.statusEl.textContent = timerState.announcement;
+    if (prefs.timerMinutes !== timerRefs.lastMinutes) {
+      timerRefs.lastMinutes = prefs.timerMinutes;
+      for (const presetBtn of timerRefs.presetBtns) {
+        const mins = Number(presetBtn.dataset.timerPreset);
+        presetBtn.setAttribute("aria-pressed", mins === prefs.timerMinutes ? "true" : "false");
+      }
+    }
+    if (timerState.announcement !== timerRefs.lastAnnouncement) {
+      timerRefs.lastAnnouncement = timerState.announcement;
+      timerRefs.statusEl.textContent = timerState.announcement;
+    }
   }
 
   function ensureTimerInterval() {
     stopTimerInterval();
-    if (suspended || destroyed || !prefs.enabled.timer || timerState.status !== "running") return;
-    timerIntervalId = setIntervalFn(updateTimerDom, 250);
+    if (
+      suspended ||
+      destroyed ||
+      isDocHidden() ||
+      !prefs.enabled.timer ||
+      timerState.status !== "running"
+    ) {
+      return;
+    }
+    timerIntervalId = setIntervalFn(updateTimerDom, 500);
   }
 
-  function buildWidgetCard(id, bodyNode) {
+  function buildWidgetCard(id, bodyNode, cardSignal) {
     const meta = WIDGET_META[id];
     const hideBtn = makeEl(doc, "button", {
       type: "button",
@@ -519,7 +556,7 @@ export function installWidgets(options = {}) {
       () => {
         toggleWidget(id, false);
       },
-      { signal },
+      { signal: cardSignal },
     );
 
     const titleBar = makeEl(
@@ -549,7 +586,7 @@ export function installWidgets(options = {}) {
     );
   }
 
-  function renderClockWidget() {
+  function renderClockWidget(cardSignal) {
     const dial = buildClockDialSvg(doc);
     const digitalEl = makeEl(doc, "time", { className: "astra-clock-digital" });
     const dateEl = makeEl(doc, "span", { className: "astra-clock-date" });
@@ -566,12 +603,14 @@ export function installWidgets(options = {}) {
       secondHand: dial.querySelector(".astra-clock-hand-second"),
       digitalEl,
       dateEl,
+      lastTimeText: null,
+      lastDateText: null,
     };
     updateClockDom();
-    return buildWidgetCard("clock", layout);
+    return buildWidgetCard("clock", layout, cardSignal);
   }
 
-  function renderCalendarWidget() {
+  function renderCalendarWidget(cardSignal) {
     const prevBtn = makeEl(doc, "button", {
       type: "button",
       className: "astra-cal-nav-btn",
@@ -598,7 +637,7 @@ export function installWidgets(options = {}) {
         calendarView.month = shifted.month;
         updateCalendarDom();
       },
-      { signal },
+      { signal: cardSignal },
     );
     nextBtn.addEventListener(
       "click",
@@ -608,7 +647,7 @@ export function installWidgets(options = {}) {
         calendarView.month = shifted.month;
         updateCalendarDom();
       },
-      { signal },
+      { signal: cardSignal },
     );
     todayBtn.addEventListener(
       "click",
@@ -618,14 +657,14 @@ export function installWidgets(options = {}) {
         calendarView.month = d.getMonth();
         updateCalendarDom();
       },
-      { signal },
+      { signal: cardSignal },
     );
 
     const gridEl = makeEl(doc, "div", {
       className: "astra-cal-grid",
       attrs: { role: "grid", "aria-label": "Month calendar" },
     });
-    calendarRefs = { todayBtn, gridEl };
+    calendarRefs = { todayBtn, gridEl, lastKey: null };
     updateCalendarDom();
 
     const wrap = makeEl(
@@ -635,10 +674,10 @@ export function installWidgets(options = {}) {
       makeEl(doc, "div", { className: "astra-cal-header" }, prevBtn, todayBtn, nextBtn),
       gridEl,
     );
-    return buildWidgetCard("calendar", wrap);
+    return buildWidgetCard("calendar", wrap, cardSignal);
   }
 
-  function renderTimerWidget() {
+  function renderTimerWidget(cardSignal) {
     const art = buildWidgetIcon(doc, "timer", 28, "astra-timer-art");
     const displayEl = makeEl(doc, "span", {
       className: "astra-timer-display",
@@ -665,8 +704,12 @@ export function installWidgets(options = {}) {
       textContent: "+1m",
       attrs: { "aria-label": "Increase focus duration by 1 minute" },
     });
-    minusBtn.addEventListener("click", () => setTimerMinutes(prefs.timerMinutes - 1), { signal });
-    plusBtn.addEventListener("click", () => setTimerMinutes(prefs.timerMinutes + 1), { signal });
+    minusBtn.addEventListener("click", () => setTimerMinutes(prefs.timerMinutes - 1), {
+      signal: cardSignal,
+    });
+    plusBtn.addEventListener("click", () => setTimerMinutes(prefs.timerMinutes + 1), {
+      signal: cardSignal,
+    });
 
     const presetBtns = [15, 25, 45].map((mins) => {
       const btn = makeEl(doc, "button", {
@@ -676,7 +719,7 @@ export function installWidgets(options = {}) {
         dataset: { timerPreset: String(mins) },
         attrs: { "aria-label": `Set focus timer to ${mins} minutes`, "aria-pressed": "false" },
       });
-      btn.addEventListener("click", () => setTimerMinutes(mins), { signal });
+      btn.addEventListener("click", () => setTimerMinutes(mins), { signal: cardSignal });
       return btn;
     });
 
@@ -711,10 +754,10 @@ export function installWidgets(options = {}) {
         if (timerState.status === "running") pauseTimer();
         else startTimer();
       },
-      { signal },
+      { signal: cardSignal },
     );
-    resetBtn.addEventListener("click", () => resetTimer(), { signal });
-    finishBtn.addEventListener("click", () => finishTimer(), { signal });
+    resetBtn.addEventListener("click", () => resetTimer(), { signal: cardSignal });
+    finishBtn.addEventListener("click", () => finishTimer(), { signal: cardSignal });
 
     const controlsRow = makeEl(
       doc,
@@ -739,14 +782,22 @@ export function installWidgets(options = {}) {
       adjustBtns: [minusBtn, plusBtn],
       presetBtns,
       statusEl,
+      lastCountdown: null,
+      lastStatus: null,
+      lastMinutes: null,
+      lastAnnouncement: null,
     };
     updateTimerDom();
 
     const wrap = makeEl(doc, "div", { className: "astra-timer-wrap" }, top, adjustRow, controlsRow, statusEl);
-    return buildWidgetCard("timer", wrap);
+    return buildWidgetCard("timer", wrap, cardSignal);
   }
 
   function renderRow() {
+    rowAbortController?.abort();
+    rowAbortController = new AbortController();
+    const rowSignal = rowAbortController.signal;
+
     clockRefs = null;
     calendarRefs = null;
     timerRefs = null;
@@ -754,9 +805,9 @@ export function installWidgets(options = {}) {
     const nodes = [];
     for (const id of prefs.order) {
       if (!prefs.enabled[id]) continue;
-      if (id === "clock") nodes.push(renderClockWidget());
-      else if (id === "calendar") nodes.push(renderCalendarWidget());
-      else if (id === "timer") nodes.push(renderTimerWidget());
+      if (id === "clock") nodes.push(renderClockWidget(rowSignal));
+      else if (id === "calendar") nodes.push(renderCalendarWidget(rowSignal));
+      else if (id === "timer") nodes.push(renderTimerWidget(rowSignal));
     }
 
     rowEl.replaceChildren(...nodes);
@@ -770,13 +821,17 @@ export function installWidgets(options = {}) {
   }
 
   function renderPicker(focusTarget) {
+    pickerAbortController?.abort();
+    pickerAbortController = new AbortController();
+    const pickerSignal = pickerAbortController.signal;
+
     const closeX = makeEl(doc, "button", {
       type: "button",
       className: "astra-widgets-picker-btn",
       textContent: "×",
       attrs: { "aria-label": "Close widgets picker" },
     });
-    closeX.addEventListener("click", () => closePicker(true), { signal });
+    closeX.addEventListener("click", () => closePicker(true), { signal: pickerSignal });
 
     const titleBar = makeEl(
       doc,
@@ -805,7 +860,7 @@ export function installWidgets(options = {}) {
         () => {
           toggleWidget(id, checkbox.checked);
         },
-        { signal },
+        { signal: pickerSignal },
       );
 
       const toggleLabel = makeEl(
@@ -851,7 +906,7 @@ export function installWidgets(options = {}) {
               : `[data-widget-move="${id}:up"]`;
           pickerDialog.querySelector(selector)?.focus?.();
         },
-        { signal },
+        { signal: pickerSignal },
       );
       downBtn.addEventListener(
         "click",
@@ -864,7 +919,7 @@ export function installWidgets(options = {}) {
               : `[data-widget-move="${id}:down"]`;
           pickerDialog.querySelector(selector)?.focus?.();
         },
-        { signal },
+        { signal: pickerSignal },
       );
 
       listEl.append(
@@ -906,7 +961,7 @@ export function installWidgets(options = {}) {
         renderRow();
         renderPicker();
       },
-      { signal },
+      { signal: pickerSignal },
     );
 
     const doneBtn = makeEl(doc, "button", {
@@ -914,7 +969,7 @@ export function installWidgets(options = {}) {
       className: "astra-widgets-picker-btn",
       textContent: "Done",
     });
-    doneBtn.addEventListener("click", () => closePicker(true), { signal });
+    doneBtn.addEventListener("click", () => closePicker(true), { signal: pickerSignal });
 
     const noteText = storageBlocked
       ? "Storage blocked — changes apply for this session only."
@@ -1045,7 +1100,7 @@ export function installWidgets(options = {}) {
   }
 
   function resume() {
-    if (destroyed) return;
+    if (destroyed || isDocHidden()) return;
     suspended = false;
     if (prefs.enabled.clock) ensureClockInterval();
     if (prefs.enabled.calendar) updateCalendarDom();
@@ -1061,7 +1116,12 @@ export function installWidgets(options = {}) {
     activeControllers.delete(openBtn);
     suspend();
     closePicker(false);
+    rowAbortController?.abort();
+    pickerAbortController?.abort();
     abortController.abort();
+    clockRefs = null;
+    calendarRefs = null;
+    timerRefs = null;
   }
 
   openBtn.addEventListener(
@@ -1093,11 +1153,20 @@ export function installWidgets(options = {}) {
     { signal },
   );
 
+  doc.addEventListener?.(
+    "visibilitychange",
+    () => {
+      if (isDocHidden()) suspend();
+      else resume();
+    },
+    { signal },
+  );
+
   win?.addEventListener?.("pagehide", suspend, { signal });
   win?.addEventListener?.(
     "pageshow",
     (event) => {
-      if (event?.persisted) resume();
+      if (!isDocHidden() && (event?.persisted || suspended)) resume();
     },
     { signal },
   );

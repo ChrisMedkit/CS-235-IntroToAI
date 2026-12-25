@@ -1515,6 +1515,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     universeBar.hidden = false;
     universeOpenBtn.hidden = false;
     let universeBoot = null;
+    let universeOpening = false;
     const ensureUniverse = () => {
       if (!universeBoot) {
         universeBoot = import("./universe.js")
@@ -1528,18 +1529,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     universeOpenBtn.addEventListener("pointerenter", () => void ensureUniverse(), { once: true });
     universeOpenBtn.addEventListener("focus", () => void ensureUniverse(), { once: true });
-    const warmUniverse = () => setTimeout(() => void ensureUniverse(), 0);
-    if (document.readyState === "complete") warmUniverse();
-    else window.addEventListener("load", warmUniverse, { once: true });
     universeOpenBtn.addEventListener(
       "click",
       async (e) => {
         if (universeOpenBtn.dataset.universeWired === "true") return;
         e.preventDefault();
-        const handle = await ensureUniverse();
-        if (handle) {
-          universeOpenBtn.dataset.universeWired = "true";
-          handle.open?.();
+        if (universeOpening) return;
+        universeOpening = true;
+        try {
+          const handle = await ensureUniverse();
+          if (handle) {
+            universeOpenBtn.dataset.universeWired = "true";
+            handle.open?.();
+          }
+        } finally {
+          universeOpening = false;
         }
       },
       { capture: true },

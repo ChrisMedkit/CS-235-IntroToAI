@@ -2,13 +2,14 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isPathInside, REPO_ROOT, resolveDataDir } from "./config.mjs";
-import { acquireOnlineLock, ONLINE_FILENAME, validateOnlineDb } from "./online.mjs";
+import { acquireOnlineLock, ONLINE_FILENAME, ONLINE_LOCK_FILENAME, validateOnlineDb } from "./online.mjs";
 import {
   acquireDataDirLock,
   atomicWriteJson,
   atomicWriteRaw,
   canonicalize,
   isPlainObject,
+  LOCK_FILENAME,
   STATE_FILENAME,
   validateState,
 } from "./store.mjs";
@@ -58,6 +59,14 @@ async function resolveRealishPath(targetPath) {
   }
 }
 
+const PROTECTED_BACKUP_FILENAMES = new Set([
+  STATE_FILENAME.toLowerCase(),
+  ONLINE_FILENAME.toLowerCase(),
+  LOCK_FILENAME.toLowerCase(),
+  ONLINE_LOCK_FILENAME.toLowerCase(),
+  ".online.lock",
+]);
+
 async function resolveSafeBackupOutFile(outFile, resolvedDataDir) {
   const resolvedOut = path.resolve(outFile);
   const [realOut, realDataDir, realRepoRoot] = await Promise.all([
@@ -77,7 +86,91 @@ async function resolveSafeBackupOutFile(outFile, resolvedDataDir) {
     );
   }
 
+  const outBaseName = path.basename(resolvedOut);
+  const realBaseName = path.basename(realOut);
+  if (
+    PROTECTED_BACKUP_FILENAMES.has(outBaseName.toLowerCase()) ||
+    PROTECTED_BACKUP_FILENAMES.has(realBaseName.toLowerCase())
+  ) {
+    throw new Error(
+      `Invalid backup output "${resolvedOut}": refusing to overwrite or target database/lock filename "${outBaseName}".`
+    );
+  }
+
+  try {
+    await fs.lstat(resolvedOut);
+    throw new Error(
+      `Invalid backup output "${resolvedOut}": destination already exists; refusing to overwrite existing file.`
+    );
+  } catch (err) {
+    if (!err || err.code !== "ENOENT") {
+      throw err;
+    }
+  }
+
   return resolvedOut;
+}
+
+/**
+ * Atomically publish JSON data to a new `filePath` without overwriting any
+ * existing entry (write 0600 unique temp -> fsync -> hard link -> unlink temp).
+ * @param {string} filePath
+ * @param {unknown} data
+ */
+async function atomicWriteExclusiveJson(filePath, data) {
+  const dir = path.dirname(filePath);
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+
+  const tmpPath = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${crypto.randomUUID()}`);
+  const payload = JSON.stringify(data) + "\n";
+
+  let fh;
+  try {
+    fh = await fs.open(tmpPath, "wx", 0o600);
+    await fh.writeFile(payload, "utf8");
+    await fh.sync();
+    await fh.close();
+    fh = undefined;
+
+    try {
+      await fs.link(tmpPath, filePath);
+    } catch (err) {
+      if (err && err.code === "EEXIST") {
+        throw new Error(
+          `Invalid backup output "${filePath}": destination already exists; refusing to overwrite existing file.`
+        );
+      }
+      throw err;
+    }
+
+    await fs.unlink(tmpPath);
+
+    // Best-effort directory fsync for crash durability of the link/unlink.
+    try {
+      const dirHandle = await fs.open(dir, "r");
+      try {
+        await dirHandle.sync();
+      } finally {
+        await dirHandle.close();
+      }
+    } catch {
+      // Some filesystems / OSes do not support fsync on directories.
+    }
+  } catch (err) {
+    if (fh) {
+      try {
+        await fh.close();
+      } catch {
+        // Ignore close error during cleanup.
+      }
+    }
+    try {
+      await fs.rm(tmpPath, { force: true });
+    } catch {
+      // Ignore cleanup error.
+    }
+    throw err;
+  }
 }
 
 async function readOptionalOnlineDb(onlinePath) {
@@ -127,7 +220,15 @@ function parseAndVerifyBackupEnvelope(envelope) {
   if (typeof envelope.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(envelope.sha256)) {
     throw new Error("Invalid backup: missing or malformed sha256 checksum.");
   }
+  if (
+    envelope.createdAt !== undefined &&
+    (typeof envelope.createdAt !== "number" || !Number.isFinite(envelope.createdAt))
+  ) {
+    throw new Error("Invalid backup: createdAt must be a finite number.");
+  }
 
+  const normalizedSha256 = envelope.sha256.toLowerCase();
+  const createdAt = envelope.createdAt ?? null;
   const state = validateState(envelope.state);
 
   if (envelope.format === BACKUP_FORMAT_V1) {
@@ -135,25 +236,80 @@ function parseAndVerifyBackupEnvelope(envelope) {
       throw new Error("Invalid v1 backup: unexpected online payload.");
     }
     const actualHash = hashCanonical(state);
-    if (actualHash !== envelope.sha256.toLowerCase()) {
+    if (actualHash !== normalizedSha256) {
       throw new Error("Backup integrity check failed: sha256 mismatch.");
     }
-    return { format: BACKUP_FORMAT_V1, state, online: null };
+    return { format: BACKUP_FORMAT_V1, createdAt, sha256: normalizedSha256, state, online: null };
   }
 
-  const rawOnline = envelope.online ?? null;
+  if (!Object.hasOwn(envelope, "online")) {
+    throw new Error("Invalid v2 backup: missing online payload (expected object or null).");
+  }
+  const rawOnline = envelope.online;
   if (rawOnline !== null) {
     validateOnlineDb(rawOnline);
   }
   const actualHash = hashCanonical({ state, online: rawOnline });
-  if (actualHash !== envelope.sha256.toLowerCase()) {
+  if (actualHash !== normalizedSha256) {
     throw new Error("Backup integrity check failed: sha256 mismatch.");
   }
 
   return {
     format: BACKUP_FORMAT,
+    createdAt,
+    sha256: normalizedSha256,
     state,
     online: rawOnline !== null ? sanitizeOnlineDb(rawOnline) : null,
+  };
+}
+
+async function readAndVerifyBackup(inFile, action = "backup verification") {
+  if (!inFile || !inFile.trim()) {
+    throw new Error(`inFile is required for ${action}.`);
+  }
+
+  const resolvedIn = path.resolve(inFile);
+  const raw = await fs.readFile(resolvedIn, "utf8");
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Invalid backup: malformed JSON (${err.message}).`);
+  }
+
+  const verified = parseAndVerifyBackupEnvelope(parsed);
+  return {
+    inFile: resolvedIn,
+    ...verified,
+  };
+}
+
+/**
+ * Read-only verification of a backup file's format, schema, and sha256 checksum.
+ * Does not touch `dataDir` or acquire any locks.
+ * @param {{ inFile: string }} options
+ */
+export async function verifyBackup({ inFile }) {
+  const {
+    inFile: resolvedIn,
+    format,
+    createdAt,
+    sha256,
+    state,
+    online,
+  } = await readAndVerifyBackup(inFile, "verify-backup");
+
+  return {
+    valid: true,
+    format,
+    inFile: resolvedIn,
+    createdAt,
+    sha256,
+    lastBackupAt: state.lastBackupAt,
+    files: Object.keys(state.files).length,
+    jobs: state.jobs.length,
+    hasOnline: online !== null,
+    onlineUsers: online ? Object.keys(online.users).length : 0,
   };
 }
 
@@ -192,7 +348,7 @@ export async function createBackup({ dataDir, outFile }) {
         online,
       };
 
-      await atomicWriteJson(resolvedOut, envelope);
+      await atomicWriteExclusiveJson(resolvedOut, envelope);
 
       // Persist updated lastBackupAt only after the backup snapshot has been written successfully.
       await atomicWriteJson(statePath, state);
@@ -222,14 +378,8 @@ export async function createBackup({ dataDir, outFile }) {
  * @param {{ inFile: string, dataDir?: string, force?: boolean }} options
  */
 export async function restoreBackup({ inFile, dataDir, force = false }) {
-  if (!inFile || !inFile.trim()) {
-    throw new Error("inFile is required for restore.");
-  }
-
+  const { format, state, online } = await readAndVerifyBackup(inFile, "restore");
   const resolvedDataDir = resolveDataDir(dataDir);
-  const resolvedIn = path.resolve(inFile);
-  const raw = await fs.readFile(resolvedIn, "utf8");
-  const { format, state, online } = parseAndVerifyBackupEnvelope(JSON.parse(raw));
 
   const targetStatePath = path.join(resolvedDataDir, STATE_FILENAME);
   const targetOnlinePath = path.join(resolvedDataDir, ONLINE_FILENAME);

@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { BACKUP_FORMAT, BACKUP_FORMAT_V1, createBackup, restoreBackup } from "../src/backup.mjs";
-import { acquireOnlineLock, createOnline, ONLINE_FILENAME } from "../src/online.mjs";
+import { BACKUP_FORMAT, BACKUP_FORMAT_V1, createBackup, restoreBackup, verifyBackup } from "../src/backup.mjs";
+import { acquireOnlineLock, createOnline, ONLINE_FILENAME, ONLINE_LOCK_FILENAME } from "../src/online.mjs";
 import { provisionInviteCode } from "../src/online-admin.mjs";
 import { startServer } from "../src/server.mjs";
 import { canonicalize, STATE_FILENAME } from "../src/store.mjs";
@@ -478,4 +478,304 @@ test("coordinates with active online lock and refuses active server during backu
   const online = createOnline({ dataDir: restoreDir });
   const healthCheck = await online({ action: "login", body: { username: "nobody", password: "wrongpassword1" } });
   assert.equal(healthCheck.status, 401);
+});
+
+test("CLI verify-backup is read-only and supports full recovery rehearsal with synthetic fixtures", async (t) => {
+  const srcDir = await makeTempDir(t, "christopia-rehearsal-src-");
+  const backupDir = await makeTempDir(t, "christopia-rehearsal-bkp-");
+  const rehearsalDir = await makeTempDir(t, "christopia-rehearsal-dst-");
+  const untouchedDataDir = path.join(backupDir, "should-not-be-created");
+  const backupFile = path.join(backupDir, "rehearsal-snapshot.json");
+
+  let srv = await startTestServer(srcDir);
+  t.after(async () => {
+    if (srv) await srv.close();
+  });
+
+  const putRes = await fetch(`${srv.url}/files/rehearsal-doc`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${TEST_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      expectedRevision: 0,
+      mutationId: "m-rehearsal-1",
+      item: { title: "Rehearsal Note", body: "Synthetic recovery payload" },
+    }),
+  });
+  assert.equal(putRes.status, 200);
+  await srv.close();
+  srv = null;
+
+  const { code } = await provisionInviteCode({ dataDir: srcDir, role: "user", note: "rehearsal-user" });
+  const onlineBefore = createOnline({ dataDir: srcDir, env: { CHRISTOPIA_ONLINE_INVITES: "1" } });
+  const reg = await onlineBefore({
+    action: "register",
+    body: { username: "rehearsal", password: "rehearsal-password-123", code },
+  });
+  assert.equal(reg.status, 201);
+
+  await createBackup({ dataDir: srcDir, outFile: backupFile });
+  const backupBeforeBytes = await fs.readFile(backupFile, "utf8");
+
+  // 1. Run read-only verify-backup CLI without touching dataDir or backupFile
+  const { stdout: verifyStdout } = await execFileAsync(
+    process.execPath,
+    [CLI_PATH, "verify-backup", "--in", backupFile],
+    { env: { ...process.env, CHRISTOPIA_DATA_DIR: untouchedDataDir } }
+  );
+  const verifyOut = JSON.parse(verifyStdout);
+  assert.equal(verifyOut.ok, true);
+  assert.equal(verifyOut.action, "verify-backup");
+  assert.equal(verifyOut.valid, true);
+  assert.equal(verifyOut.format, BACKUP_FORMAT);
+  assert.equal(verifyOut.files, 1);
+  assert.equal(verifyOut.hasOnline, true);
+  assert.equal(verifyOut.onlineUsers, 1);
+  assert.match(verifyOut.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(await fs.readFile(backupFile, "utf8"), backupBeforeBytes);
+  await assert.rejects(fs.access(untouchedDataDir), { code: "ENOENT" });
+
+  // 2. Also verify a synthetic v1 fixture via verifyBackup()
+  const v1File = path.join(backupDir, "synthetic-v1.json");
+  const v1State = {
+    version: 1,
+    files: { "v1-doc": { id: "v1-doc", revision: 1, item: { title: "Synthetic V1" } } },
+    idempotency: {},
+    jobs: [],
+    metrics: [],
+    lastBackupAt: 1700000000123,
+  };
+  await fs.writeFile(
+    v1File,
+    JSON.stringify({
+      format: BACKUP_FORMAT_V1,
+      createdAt: 1700000000123,
+      sha256: hashCanonical(v1State),
+      state: v1State,
+    }),
+    "utf8"
+  );
+  const v1Verify = await verifyBackup({ inFile: v1File });
+  assert.equal(v1Verify.valid, true);
+  assert.equal(v1Verify.format, BACKUP_FORMAT_V1);
+  assert.equal(v1Verify.hasOnline, false);
+  assert.equal(v1Verify.files, 1);
+
+  // 3. Recovery rehearsal: wipe source dataDir, restore into fresh rehearsalDir, and confirm service recovery
+  await fs.rm(srcDir, { recursive: true, force: true });
+  const { stdout: restoreStdout } = await execFileAsync(process.execPath, [
+    CLI_PATH,
+    "restore",
+    "--in",
+    backupFile,
+    "--data-dir",
+    rehearsalDir,
+  ]);
+  const restoreOut = JSON.parse(restoreStdout);
+  assert.equal(restoreOut.ok, true);
+  assert.equal(restoreOut.action, "restore");
+  assert.equal(restoreOut.files, 1);
+
+  srv = await startTestServer(rehearsalDir);
+  const filesRes = await (
+    await fetch(`${srv.url}/files`, { headers: { Authorization: `Bearer ${TEST_TOKEN}` } })
+  ).json();
+  assert.equal(filesRes.files.length, 1);
+  assert.equal(filesRes.files[0].item.title, "Rehearsal Note");
+
+  const onlineAfter = createOnline({ dataDir: rehearsalDir, env: { CHRISTOPIA_ONLINE_INVITES: "1" } });
+  const loginRes = await onlineAfter({
+    action: "login",
+    body: { username: "rehearsal", password: "rehearsal-password-123" },
+  });
+  assert.equal(loginRes.status, 200);
+});
+
+test("verify-backup and restore refuse malformed JSON, invalid envelopes, missing online key, and checksum mismatches", async (t) => {
+  const srcDir = await makeTempDir(t, "christopia-malformed-src-");
+  const backupDir = await makeTempDir(t, "christopia-malformed-bkp-");
+  const restoreDir = await makeTempDir(t, "christopia-malformed-dst-");
+  const validFile = path.join(backupDir, "valid.json");
+
+  const srv = await startTestServer(srcDir);
+  await srv.close();
+  await createBackup({ dataDir: srcDir, outFile: validFile });
+  const validEnvelope = JSON.parse(await fs.readFile(validFile, "utf8"));
+
+  const malformedCases = [
+    { name: "bad-json.json", raw: "{not-valid-json", pattern: /malformed JSON/i },
+    { name: "non-object.json", raw: "[]", pattern: /Invalid backup format/i },
+    {
+      name: "bad-format.json",
+      raw: JSON.stringify({ ...validEnvelope, format: "christopia-backup-v99" }),
+      pattern: /Invalid backup format/i,
+    },
+    {
+      name: "bad-sha-format.json",
+      raw: JSON.stringify({ ...validEnvelope, sha256: "not-a-sha256" }),
+      pattern: /malformed sha256/i,
+    },
+    {
+      name: "bad-created-at.json",
+      raw: JSON.stringify({ ...validEnvelope, createdAt: "2026-01-01" }),
+      pattern: /createdAt must be a finite number/i,
+    },
+    {
+      name: "missing-online-key.json",
+      raw: (() => {
+        const copy = structuredClone(validEnvelope);
+        delete copy.online;
+        return JSON.stringify(copy);
+      })(),
+      pattern: /missing online payload/i,
+    },
+    {
+      name: "checksum-mismatch.json",
+      raw: JSON.stringify({ ...validEnvelope, sha256: "0".repeat(64) }),
+      pattern: /sha256 mismatch/i,
+    },
+    {
+      name: "invalid-state-schema.json",
+      raw: (() => {
+        const copy = structuredClone(validEnvelope);
+        copy.state = { ...copy.state, version: 999 };
+        copy.sha256 = hashCanonical({ state: copy.state, online: copy.online });
+        return JSON.stringify(copy);
+      })(),
+      pattern: /Unsupported state version/i,
+    },
+  ];
+
+  for (const tc of malformedCases) {
+    const filePath = path.join(backupDir, tc.name);
+    await fs.writeFile(filePath, tc.raw, "utf8");
+
+    await assert.rejects(verifyBackup({ inFile: filePath }), tc.pattern);
+    await assert.rejects(restoreBackup({ inFile: filePath, dataDir: restoreDir }), tc.pattern);
+    await assert.rejects(
+      execFileAsync(process.execPath, [CLI_PATH, "verify-backup", "--in", filePath]),
+      (err) => err.code === 1 && tc.pattern.test(err.stderr)
+    );
+  }
+
+  await assert.rejects(fs.access(path.join(restoreDir, STATE_FILENAME)), { code: "ENOENT" });
+  await assert.rejects(fs.access(path.join(restoreDir, ONLINE_FILENAME)), { code: "ENOENT" });
+});
+
+test("backup refuses unsafe output destinations including dataDir, repo root, database/lock filenames, and existing backups", async (t) => {
+  const dataDir = await makeTempDir(t, "christopia-unsafe-src-");
+  const backupDir = await makeTempDir(t, "christopia-unsafe-bkp-");
+
+  const srv = await startTestServer(dataDir);
+  await srv.close();
+
+  // 1. Inside dataDir
+  await assert.rejects(
+    createBackup({ dataDir, outFile: path.join(dataDir, "nested-backup.json") }),
+    /outside the private data directory/i
+  );
+
+  // 2. Inside repository root
+  const repoOut = path.resolve(import.meta.dirname, "../unsafe-repo-backup.json");
+  await assert.rejects(
+    createBackup({ dataDir, outFile: repoOut }),
+    /outside the repository/i
+  );
+  await assert.rejects(fs.access(repoOut), { code: "ENOENT" });
+
+  // 3. Targeting database or lock filenames outside dataDir
+  for (const protectedName of [
+    STATE_FILENAME,
+    ONLINE_FILENAME,
+    ".christopia.lock",
+    ONLINE_LOCK_FILENAME,
+    ".online.lock",
+  ]) {
+    const protectedOut = path.join(backupDir, protectedName);
+    await assert.rejects(
+      createBackup({ dataDir, outFile: protectedOut }),
+      /database\/lock filename/i
+    );
+    await assert.rejects(fs.access(protectedOut), { code: "ENOENT" });
+  }
+
+  // 4. Refusing to overwrite an existing backup file
+  const existingBackup = path.join(backupDir, "existing-backup.json");
+  await createBackup({ dataDir, outFile: existingBackup });
+  const originalContent = await fs.readFile(existingBackup, "utf8");
+
+  await assert.rejects(
+    createBackup({ dataDir, outFile: existingBackup }),
+    /destination already exists/i
+  );
+  await assert.rejects(
+    execFileAsync(process.execPath, [
+      CLI_PATH,
+      "backup",
+      "--data-dir",
+      dataDir,
+      "--out",
+      existingBackup,
+    ]),
+    (err) => err.code === 1 && /destination already exists/i.test(err.stderr)
+  );
+  assert.equal(await fs.readFile(existingBackup, "utf8"), originalContent);
+});
+
+test("concurrent backups from distinct dataDirs to the same outFile publish exclusively without overwriting or leaving temp files", async (t) => {
+  const dirA = await makeTempDir(t, "christopia-conc-a-");
+  const dirB = await makeTempDir(t, "christopia-conc-b-");
+  const backupDir = await makeTempDir(t, "christopia-conc-out-");
+  const outFile = path.join(backupDir, "concurrent-backup.json");
+
+  const srvA = await startTestServer(dirA);
+  await fetch(`${srvA.url}/files/doc-a`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expectedRevision: 0, mutationId: "m-a", item: { title: "From A" } }),
+  });
+  await srvA.close();
+
+  const srvB = await startTestServer(dirB);
+  await fetch(`${srvB.url}/files/doc-b`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expectedRevision: 0, mutationId: "m-b", item: { title: "From B" } }),
+  });
+  await srvB.close();
+
+  const results = await Promise.allSettled([
+    createBackup({ dataDir: dirA, outFile }),
+    createBackup({ dataDir: dirB, outFile }),
+  ]);
+
+  const fulfilled = results.filter((r) => r.status === "fulfilled");
+  const rejected = results.filter((r) => r.status === "rejected");
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.match(rejected[0].reason.message, /destination already exists/i);
+
+  const outStat = await fs.stat(outFile);
+  assert.equal(outStat.mode & 0o777, 0o600);
+  assert.deepEqual(await fs.readdir(backupDir), ["concurrent-backup.json"]);
+
+  const verified = await verifyBackup({ inFile: outFile });
+  assert.equal(verified.valid, true);
+  assert.equal(verified.files, 1);
+
+  const envelope = JSON.parse(await fs.readFile(outFile, "utf8"));
+  const stateA = JSON.parse(await fs.readFile(path.join(dirA, STATE_FILENAME), "utf8"));
+  const stateB = JSON.parse(await fs.readFile(path.join(dirB, STATE_FILENAME), "utf8"));
+
+  if (Object.hasOwn(envelope.state.files, "doc-a")) {
+    assert.equal(Object.hasOwn(envelope.state.files, "doc-b"), false);
+    assert.equal(typeof stateA.lastBackupAt, "number");
+    assert.equal(stateB.lastBackupAt, null);
+  } else {
+    assert.equal(Object.hasOwn(envelope.state.files, "doc-b"), true);
+    assert.equal(typeof stateB.lastBackupAt, "number");
+    assert.equal(stateA.lastBackupAt, null);
+  }
 });

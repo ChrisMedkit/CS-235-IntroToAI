@@ -135,6 +135,9 @@ cd christopia-server
 # Create a SHA-256 checksummed v2 backup of state.json and (if present) online.json
 node src/cli.mjs backup --out /path/to/outside-repo/christopia-backup.json [--data-dir /path/to/outside-repo/data]
 
+# Check the format, data and checksum without restoring or accessing a live database
+node src/cli.mjs verify-backup --in /path/to/outside-repo/christopia-backup.json
+
 # Restore into a clean data directory (supports both v2 and existing v1 backups)
 node src/cli.mjs restore --in /path/to/outside-repo/christopia-backup.json --data-dir /path/to/outside-repo/clean-data
 
@@ -147,7 +150,7 @@ node src/cli.mjs restore --in /path/to/outside-repo/christopia-backup.json --for
 - **Included**: `state.json` (Drive files, jobs, metrics, idempotency records, `lastBackupAt`) and, if present, `online.json` (accounts, friends/requests/blocks, reports, social items, encrypted journal vaults, arcade boards, experiments, and used invite-code audit records).
 - **Excluded on backup & restore**: Active `sessions` and unused/active `inviteCodes` are stripped for security. Restored users must sign in again, and previously unredeemed signup codes cannot be used after restore.
 - **Validation & failure safety**: Backups are validated and SHA-256 verified before acquiring locks or writing. Both `.christopia.lock` and `.christopia-online.lock` are acquired to coordinate with online writes. If a restore fails mid-way (including partial writes), previous `state.json` and `online.json` are rolled back. Restoring into a non-empty target (`state.json` or `online.json` present) is refused without `--force`. With `--force`, a `v2` backup without `online.json` removes any stale `online.json` for a clean full-snapshot restore, whereas legacy `v1` backups are Home-only and never remove or overwrite an existing `online.json`.
-- **Limitations**: Backup files must be written outside both `CHRISTOPIA_DATA_DIR` and the repository. `createBackup` requires `state.json` to exist and refuses to run while `christopia-server` is live.
+- **Limitations**: Use a new output filename for each backup. Verification checks internal consistency. Keep a trusted copy separately because anyone who can replace the file can also replace its checksum. Backup files must be written outside both `CHRISTOPIA_DATA_DIR` and the repository. `createBackup` requires `state.json` to exist and refuses to run while `christopia-server` is live.
 
 ## Running Tests
 

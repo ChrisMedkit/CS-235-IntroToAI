@@ -530,6 +530,41 @@ export async function get(id) {
   });
 }
 
+function prepareCreateItem(items, byId, { name, parentId, record }, now) {
+  if (parentId !== null) {
+    const parent = byId.get(parentId);
+    if (!parent) {
+      throw new DriveError("NOT_FOUND", `Parent folder not found: ${parentId}`);
+    }
+    if (parent.record !== null) {
+      throw new DriveError("INVALID_PARENT", `Parent "${parent.name}" is not a folder.`);
+    }
+    if (parent.trashed) {
+      throw new DriveError(
+        "PARENT_TRASHED",
+        `Cannot create items inside trashed folder "${parent.name}".`,
+      );
+    }
+  }
+
+  let id = generateId();
+  while (byId.has(id)) id = generateId();
+
+  const item = {
+    id,
+    name,
+    parentId,
+    record,
+    trashed: false,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  assertNoActiveDuplicate(items, item, new Set());
+  return item;
+}
+
 /**
  * Create a new folder (`record = null`) or file (`record = JSON object`).
  * @param {{name: string, parentId?: string|null, record?: Record<string, unknown>|null}} params
@@ -551,39 +586,12 @@ export async function create(params) {
     runReq(itemsStore.getAll(), (rows) => {
       const items = rows ?? [];
       const byId = new Map(items.map((item) => [item.id, item]));
-
-      if (cleanParentId !== null) {
-        const parent = byId.get(cleanParentId);
-        if (!parent) {
-          throw new DriveError("NOT_FOUND", `Parent folder not found: ${cleanParentId}`);
-        }
-        if (parent.record !== null) {
-          throw new DriveError("INVALID_PARENT", `Parent "${parent.name}" is not a folder.`);
-        }
-        if (parent.trashed) {
-          throw new DriveError(
-            "PARENT_TRASHED",
-            `Cannot create items inside trashed folder "${parent.name}".`,
-          );
-        }
-      }
-
-      const now = Date.now();
-      let id = generateId();
-      while (byId.has(id)) id = generateId();
-
-      const item = {
-        id,
-        name: cleanName,
-        parentId: cleanParentId,
-        record: cleanRecord,
-        trashed: false,
-        revision: 1,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      assertNoActiveDuplicate(items, item, new Set());
+      const item = prepareCreateItem(
+        items,
+        byId,
+        { name: cleanName, parentId: cleanParentId, record: cleanRecord },
+        Date.now(),
+      );
 
       const revEntry = toRevisionRecord(item, null);
       let pendingWrites = 2;
@@ -594,6 +602,101 @@ export async function create(params) {
 
       runReq(itemsStore.put(item), onWriteDone);
       runReq(revisionsStore.put(revEntry), onWriteDone);
+    });
+  });
+}
+
+/**
+ * Atomically create a planned bundle of folders and files in a single IndexedDB transaction.
+ * Reads existing items once, validates each entry using normal create rules, and records
+ * initial revisions so any midway failure rolls back the entire bundle.
+ * @param {Array<{sourceId?: string, id?: string, sourceParentId?: string|null, parentId?: string|null, name: string, record?: Record<string, unknown>|null}>} entries
+ * @param {{targetFolderId?: string|null}} [options]
+ * @returns {Promise<DriveItem[]>}
+ */
+export async function createBundle(entries, { targetFolderId = null } = {}) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new DriveError("VALIDATION_ERROR", "createBundle() requires a non-empty array of entries.");
+  }
+  const cleanTargetFolderId = validateParentId(targetFolderId);
+  const seenSourceIds = new Set();
+  const normalizedEntries = entries.map((entry, index) => {
+    if (!isPlainObject(entry)) {
+      throw new DriveError("VALIDATION_ERROR", `Bundle entry ${index + 1} must be an object.`);
+    }
+    const rawSourceId = entry.sourceId ?? entry.id;
+    if (typeof rawSourceId !== "string" || rawSourceId.length === 0) {
+      throw new DriveError(
+        "VALIDATION_ERROR",
+        `Bundle entry ${index + 1} requires a non-empty sourceId.`,
+      );
+    }
+    if (seenSourceIds.has(rawSourceId)) {
+      throw new DriveError("VALIDATION_ERROR", `Duplicate bundle sourceId: ${rawSourceId}`);
+    }
+    seenSourceIds.add(rawSourceId);
+
+    const rawSourceParentId = entry.sourceParentId ?? entry.parentId ?? null;
+    const cleanSourceParentId = validateParentId(rawSourceParentId);
+    if (cleanSourceParentId === rawSourceId) {
+      throw new DriveError("CYCLE_DETECTED", "Bundle entry cannot be its own parent.");
+    }
+
+    return {
+      sourceId: rawSourceId,
+      sourceParentId: cleanSourceParentId,
+      name: validateName(entry.name),
+      record: validateRecord(entry.record ?? null),
+    };
+  });
+
+  return runTransaction([ITEMS_STORE, REVISIONS_STORE], "readwrite", (tx, runReq, setResult) => {
+    const itemsStore = tx.objectStore(ITEMS_STORE);
+    const revisionsStore = tx.objectStore(REVISIONS_STORE);
+
+    runReq(itemsStore.getAll(), (rows) => {
+      const workingItems = (rows ?? []).slice();
+      const byId = new Map(workingItems.map((item) => [item.id, item]));
+      const realIds = new Map();
+      const now = Date.now();
+      const plannedWrites = [];
+
+      for (const entry of normalizedEntries) {
+        let parentId = cleanTargetFolderId;
+        if (entry.sourceParentId !== null) {
+          if (!realIds.has(entry.sourceParentId)) {
+            throw new DriveError(
+              "NOT_FOUND",
+              `Parent folder not found in bundle: ${entry.sourceParentId}`,
+            );
+          }
+          parentId = realIds.get(entry.sourceParentId);
+        }
+
+        const item = prepareCreateItem(
+          workingItems,
+          byId,
+          { name: entry.name, parentId, record: entry.record },
+          now,
+        );
+        workingItems.push(item);
+        byId.set(item.id, item);
+        realIds.set(entry.sourceId, item.id);
+        plannedWrites.push({ item, revEntry: toRevisionRecord(item, null) });
+      }
+
+      let pendingWrites = plannedWrites.length * 2;
+      const onWriteDone = () => {
+        pendingWrites -= 1;
+        if (pendingWrites === 0) {
+          setResult(plannedWrites.map(({ item }) => cloneItem(item)));
+        }
+      };
+
+      for (const { item, revEntry } of plannedWrites) {
+        runReq(itemsStore.put(item), onWriteDone);
+        runReq(revisionsStore.put(revEntry), onWriteDone);
+      }
     });
   });
 }

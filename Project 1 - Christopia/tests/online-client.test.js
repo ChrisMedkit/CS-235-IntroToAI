@@ -408,3 +408,378 @@ test("client.getBaseUrl() exposes connected normalized baseUrl across normalizat
   client.disconnect();
   assert.equal(client.getBaseUrl(), DEFAULT_ONLINE_BASE_URL);
 });
+
+test("logoutAll sends authenticated logoutAll action, drops bearer, and aborts stale requests", async () => {
+  let resolveSlow;
+  let abortedCount = 0;
+  const requests = [];
+
+  const client = createOnlineClient({
+    fetchImpl: (url, init) => {
+      requests.push({ url, auth: init.headers.Authorization });
+      init.signal?.addEventListener("abort", () => {
+        abortedCount += 1;
+      });
+      if (url.endsWith("/online/login")) {
+        return Promise.resolve(jsonResponse({ token: "tok-all-1" }));
+      }
+      if (url.endsWith("/online/social")) {
+        return new Promise((resolve) => {
+          resolveSlow = () => resolve(jsonResponse({ stale: true }));
+        });
+      }
+      if (url.endsWith("/online/logoutAll")) {
+        assert.equal(init.headers.Authorization, "Bearer tok-all-1");
+        return Promise.resolve(jsonResponse({ ok: true }));
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    },
+  });
+
+  await client.request("login", { username: "ada" });
+  assert.equal(client.isSignedIn(), true);
+
+  const pendingSocial = client.request("social", { op: "ping" });
+  const logoutAllPromise = client.request("logoutAll");
+  // Memory bearer is dropped immediately and prior in-flight requests are aborted.
+  assert.equal(client.isSignedIn(), false);
+  await logoutAllPromise;
+
+  resolveSlow();
+  await assert.rejects(pendingSocial, (err) => err.name === "AbortError");
+  assert.equal(abortedCount, 1);
+  assert.equal(requests.at(-1).url, "http://127.0.0.1:8787/online/logoutAll");
+
+  // Failed logoutAll still drops bearer and aborts prior in-flight requests, while rejecting.
+  let resolveSlow2;
+  const failClient = createOnlineClient({
+    fetchImpl: (url, init) => {
+      init.signal?.addEventListener("abort", () => {
+        abortedCount += 1;
+      });
+      if (url.endsWith("/online/login")) {
+        return Promise.resolve(jsonResponse({ token: "tok-all-2" }));
+      }
+      if (url.endsWith("/online/social")) {
+        return new Promise((resolve) => {
+          resolveSlow2 = () => resolve(jsonResponse({ stale: true }));
+        });
+      }
+      if (url.endsWith("/online/logoutAll")) {
+        assert.equal(init.headers.Authorization, "Bearer tok-all-2");
+        return Promise.resolve(
+          jsonResponse({ error: "server_error", message: "Database unavailable." }, { status: 500 }),
+        );
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    },
+  });
+
+  await failClient.request("login", { username: "ada" });
+  const pendingSocial2 = failClient.request("social", { op: "ping" });
+  await assert.rejects(
+    () => failClient.request("logoutAll"),
+    (err) => err.status === 500 && /Database unavailable/.test(err.message),
+  );
+  assert.equal(failClient.isSignedIn(), false);
+  resolveSlow2();
+  await assert.rejects(pendingSocial2, (err) => err.name === "AbortError");
+  assert.equal(abortedCount, 2);
+});
+
+test("online.html and online-ui.js provide confirmed Sign out everywhere alongside normal logout", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../social/online.html", import.meta.url), "utf8");
+  assert.match(html, /id="online-logout-btn"[^>]*>Log out<\/button>/);
+  assert.match(html, /id="online-logout-all-btn"[^>]*>Sign out everywhere<\/button>/);
+  assert.match(html, /id="online-logout-all-confirm"/);
+  assert.match(html, /id="online-logout-all-confirm-yes"/);
+  assert.match(html, /id="online-logout-all-confirm-no"/);
+
+  function makeMockEl(id = "") {
+    const listeners = new Map();
+    const el = {
+      id,
+      value: "",
+      textContent: "",
+      className: "",
+      hidden: false,
+      disabled: false,
+      checked: false,
+      tabIndex: 0,
+      children: [],
+      attributes: new Map(),
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const list = listeners.get(type);
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+      async trigger(type, event = {}) {
+        const ev = { preventDefault() {}, ...event };
+        for (const fn of listeners.get(type) || []) {
+          await fn(ev);
+        }
+      },
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+      append(...nodes) {
+        this.children.push(...nodes);
+      },
+      querySelectorAll() {
+        return [];
+      },
+      replaceChildren(...nodes) {
+        this.children = [...nodes];
+      },
+      setAttribute(name, val) {
+        this.attributes.set(name, String(val));
+      },
+      getAttribute(name) {
+        return this.attributes.get(name) ?? null;
+      },
+      focus() {},
+    };
+    return el;
+  }
+
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) elements.set(id, makeMockEl(id));
+    return elements.get(id);
+  };
+  // Pre-seed defaults matching online.html
+  getEl("online-server-url").value = "http://127.0.0.1:8787";
+  getEl("online-logout-btn").hidden = true;
+  getEl("online-logout-all-btn").hidden = true;
+  getEl("online-logout-all-confirm").hidden = true;
+  getEl("online-error").hidden = true;
+
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+
+  let mode = "ok";
+  let resolveSlowState = null;
+  let resolveSlowLogout = null;
+  let resolveSlowLogoutAll = null;
+  const actions = [];
+
+  globalThis.document = {
+    hidden: false,
+    head: makeMockEl("head"),
+    getElementById: (id) => (id === "online-app" ? null : getEl(id)),
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    createElement: (tag) => makeMockEl(tag),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  globalThis.window = {};
+  globalThis.fetch = async (url, init) => {
+    const action = url.split("/online/")[1];
+    actions.push({ action, auth: init.headers.Authorization });
+    if (action === "login") {
+      return jsonResponse({ token: "ui-tok-1" });
+    }
+    if (action === "state") {
+      if (mode === "slowState") {
+        return new Promise((resolve) => {
+          resolveSlowState = () =>
+            resolve(
+              jsonResponse({
+                user: { username: "ada", displayName: "Ada", presence: "online" },
+                friends: [],
+                incoming: [],
+                outgoing: [],
+                blocked: [],
+                reports: [],
+              }),
+            );
+        });
+      }
+      return jsonResponse({
+        user: { username: "ada", displayName: "Ada", presence: "online" },
+        friends: [],
+        incoming: [],
+        outgoing: [],
+        blocked: [],
+        reports: [],
+      });
+    }
+    if (action === "logoutAll") {
+      if (mode === "slowLogoutAll") {
+        return new Promise((resolve) => {
+          resolveSlowLogoutAll = (res = jsonResponse({ ok: true })) => resolve(res);
+        });
+      }
+      if (mode === "failLogoutAll") {
+        return jsonResponse({ error: "server_error", message: "Revoke failed." }, { status: 500 });
+      }
+      return jsonResponse({ ok: true });
+    }
+    if (action === "logout") {
+      if (mode === "slowLogout") {
+        return new Promise((resolve) => {
+          resolveSlowLogout = (res = jsonResponse({ ok: true })) => resolve(res);
+        });
+      }
+      return jsonResponse({ ok: true });
+    }
+    return jsonResponse({ ok: true });
+  };
+
+  try {
+    const { initOnlineUi } = await import("../js/online-ui.js");
+    const ui = initOnlineUi();
+
+    const signIn = async () => {
+      getEl("online-login-username").value = "ada";
+      getEl("online-login-password").value = "secret";
+      await getEl("online-login-form").trigger("submit");
+    };
+
+    // 1. Sign in -> both logout and Sign out everywhere buttons are visible; confirm box hidden.
+    await signIn();
+    assert.equal(ui.client.isSignedIn(), true);
+    assert.equal(getEl("online-logout-btn").hidden, false);
+    assert.equal(getEl("online-logout-all-btn").hidden, false);
+    assert.equal(getEl("online-logout-all-confirm").hidden, true);
+
+    // 2. Clicking Sign out everywhere requires confirmation; cancelling keeps session intact.
+    await getEl("online-logout-all-btn").trigger("click");
+    assert.equal(getEl("online-logout-all-confirm").hidden, false);
+    assert.equal(actions.some((a) => a.action === "logoutAll"), false);
+    await getEl("online-logout-all-confirm-no").trigger("click");
+    assert.equal(getEl("online-logout-all-confirm").hidden, true);
+    assert.equal(ui.client.isSignedIn(), true);
+
+    // 3. Confirming Sign out everywhere aborts stale state request, sends logoutAll, and scrubs state.
+    mode = "slowState";
+    const pendingRefresh = ui.refresh();
+    await getEl("online-logout-all-btn").trigger("click");
+    await getEl("online-logout-all-confirm-yes").trigger("click");
+    resolveSlowState();
+    assert.equal(await pendingRefresh, null);
+
+    const logoutAllCall = actions.find((a) => a.action === "logoutAll");
+    assert.ok(logoutAllCall);
+    assert.equal(logoutAllCall.auth, "Bearer ui-tok-1");
+    assert.equal(ui.client.isSignedIn(), false);
+    assert.equal(getEl("online-logout-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-confirm").hidden, true);
+    assert.equal(getEl("online-session-badge").textContent, "Signed out");
+    assert.equal(getEl("online-error").hidden, true);
+    assert.match(getEl("online-status").textContent, /Signed out everywhere/);
+
+    // 4. Failed logoutAll still scrubs local state and reports failure honestly.
+    mode = "ok";
+    actions.length = 0;
+    await signIn();
+    mode = "failLogoutAll";
+    await getEl("online-logout-all-btn").trigger("click");
+    await getEl("online-logout-all-confirm-yes").trigger("click");
+    assert.equal(ui.client.isSignedIn(), false);
+    assert.equal(getEl("online-logout-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-btn").hidden, true);
+    assert.equal(getEl("online-session-badge").textContent, "Signed out");
+    assert.equal(getEl("online-error").hidden, false);
+    assert.match(getEl("online-error").textContent, /Revoke failed/);
+    assert.match(getEl("online-status").textContent, /sign out everywhere failed/i);
+
+    // 5. Normal logout still works immediately without confirmation.
+    mode = "ok";
+    actions.length = 0;
+    await signIn();
+    await getEl("online-logout-btn").trigger("click");
+    assert.ok(actions.some((a) => a.action === "logout" && a.auth === "Bearer ui-tok-1"));
+    assert.equal(ui.client.isSignedIn(), false);
+    assert.equal(getEl("online-logout-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-btn").hidden, true);
+    assert.equal(getEl("online-session-badge").textContent, "Signed out");
+    assert.equal(getEl("online-error").hidden, true);
+
+    // 6. Delayed normal logout scrubs private DOM immediately before network settles,
+    //    and a stale completion never scrubs or notifies a newer session.
+    mode = "ok";
+    actions.length = 0;
+    await signIn();
+    mode = "slowLogout";
+    const pendingSlowLogout = getEl("online-logout-btn").trigger("click");
+    assert.equal(ui.client.isSignedIn(), false);
+    assert.equal(getEl("online-logout-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-btn").hidden, true);
+    assert.equal(getEl("online-account-view").hidden, true);
+    assert.equal(getEl("online-auth-views").hidden, false);
+    assert.equal(getEl("online-friends-content").hidden, true);
+    assert.equal(getEl("online-friends-guest").hidden, false);
+    assert.equal(getEl("online-session-badge").textContent, "Signed out");
+
+    mode = "ok";
+    await signIn();
+    const statusAfterRelogin = getEl("online-status").textContent;
+    assert.equal(ui.client.isSignedIn(), true);
+    assert.equal(getEl("online-account-view").hidden, false);
+    assert.equal(getEl("online-logout-btn").hidden, false);
+
+    resolveSlowLogout();
+    await pendingSlowLogout;
+    assert.equal(ui.client.isSignedIn(), true);
+    assert.equal(getEl("online-account-view").hidden, false);
+    assert.equal(getEl("online-auth-views").hidden, true);
+    assert.equal(getEl("online-friends-content").hidden, false);
+    assert.equal(getEl("online-logout-btn").hidden, false);
+    assert.equal(getEl("online-session-badge").textContent, "@ada (Online)");
+    assert.equal(getEl("online-status").textContent, statusAfterRelogin);
+    assert.equal(getEl("online-error").hidden, true);
+
+    // 7. Delayed logoutAll scrubs private DOM immediately before network settles,
+    //    and a stale failed completion never scrubs, errors, or notifies a newer session.
+    mode = "slowLogoutAll";
+    await getEl("online-logout-all-btn").trigger("click");
+    const pendingSlowLogoutAll = getEl("online-logout-all-confirm-yes").trigger("click");
+    assert.equal(ui.client.isSignedIn(), false);
+    assert.equal(getEl("online-logout-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-btn").hidden, true);
+    assert.equal(getEl("online-logout-all-confirm").hidden, true);
+    assert.equal(getEl("online-account-view").hidden, true);
+    assert.equal(getEl("online-auth-views").hidden, false);
+    assert.equal(getEl("online-friends-content").hidden, true);
+    assert.equal(getEl("online-friends-guest").hidden, false);
+    assert.equal(getEl("online-session-badge").textContent, "Signed out");
+
+    mode = "ok";
+    await signIn();
+    const statusAfterRelogin2 = getEl("online-status").textContent;
+    assert.equal(ui.client.isSignedIn(), true);
+    assert.equal(getEl("online-account-view").hidden, false);
+    assert.equal(getEl("online-logout-all-btn").hidden, false);
+
+    resolveSlowLogoutAll(
+      jsonResponse({ error: "server_error", message: "Delayed revoke failure." }, { status: 500 }),
+    );
+    await pendingSlowLogoutAll;
+    assert.equal(ui.client.isSignedIn(), true);
+    assert.equal(getEl("online-account-view").hidden, false);
+    assert.equal(getEl("online-auth-views").hidden, true);
+    assert.equal(getEl("online-friends-content").hidden, false);
+    assert.equal(getEl("online-logout-btn").hidden, false);
+    assert.equal(getEl("online-logout-all-btn").hidden, false);
+    assert.equal(getEl("online-session-badge").textContent, "@ada (Online)");
+    assert.equal(getEl("online-status").textContent, statusAfterRelogin2);
+    assert.equal(getEl("online-error").hidden, true);
+
+    ui.christopiaClose();
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+  }
+});
