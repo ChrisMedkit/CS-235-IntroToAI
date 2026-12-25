@@ -471,6 +471,57 @@ async function testDriveFiltersPinsAndPreviews(browser, base) {
   }
 }
 
+async function testDriveDoubleClickFirstFolder(browser, base) {
+  for (const viewport of [
+    { width: 1152, height: 790 },
+    { width: 320, height: 790 },
+  ]) {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    try {
+      const toolsUrl = new URL("tools.html", base).href;
+      await page.goto(toolsUrl, { waitUntil: "domcontentloaded" });
+      await waitForDesktopReady(page);
+
+      const storeUrl = new URL("js/drive-store.js", base).href;
+      await page.evaluate(async (moduleUrl) => {
+        const { create } = await import(moduleUrl);
+        const folder = await create({ name: "Single Folder", parentId: null, record: null });
+        await create({
+          name: "Nested Matrix",
+          parentId: folder.id,
+          record: {
+            version: 1,
+            type: "matrix",
+            data: { text: "1 2\n3 4", op: "rref" },
+          },
+        });
+      }, storeUrl);
+
+      const driveUi = await openDriveDialog(page);
+      const firstRow = driveUi.locator(".drive-list .drive-row-btn").first();
+      await firstRow.waitFor({ state: "visible" });
+      assert.equal(
+        await driveUi.locator('.drive-list .drive-row-btn[aria-current="true"]').count(),
+        0,
+        `Drive must open with no preselection (${viewport.width}x${viewport.height})`,
+      );
+
+      await firstRow.dblclick();
+      await driveUi.locator(".drive-list").getByText("Nested Matrix").waitFor({ state: "visible" });
+
+      await closeDriveDialog(driveUi);
+      assert.deepEqual(errors, [], `Unexpected pageerror(s): ${errors.join("; ")}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function main() {
   const { chromium } = loadPlaywright();
   await withLoopbackBase(async (base) => {
@@ -480,6 +531,7 @@ async function main() {
       const suites = [
         ["Tools Settings, widgets, timer, reset & 390px overflow", testSettingsAndWidgets],
         ["Drive pinned folders, path/type/content filters & visual previews", testDriveFiltersPinsAndPreviews],
+        ["Drive double-click first unselected folder at desktop & phone viewports", testDriveDoubleClickFirstFolder],
       ];
       for (const [name, fn] of suites) {
         try {
