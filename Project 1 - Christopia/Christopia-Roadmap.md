@@ -156,3 +156,13 @@ On December 19, 2026, all 245 live runtime files including the worker matched th
 ### P • Christopia 2.0.0
 
 The [installation and recovery guide](docs/release-op.md) covers offline English scanning, opt-in experiment recovery, server setup, the two-person rehearsal and rollback. The release workflow targets the verified merge commit. Local recovery stores unsent edits on the device and requires an explicit restore before publication.
+
+## Christopia 3.0
+
+### Q • Personal desktop
+
+Choose a palette and wallpaper in Desktop Preferences. Add an optional clock, calendar or silent focus timer from Widgets on Tools. New profiles keep the original desktop with widgets off.
+
+### R • Local Drive
+
+Pin folders to Quick Access, search by path and content, narrow results by type or folder, and preview files before opening them. See the [desktop and Drive guide](docs/release-qr.md) for storage details and verification.

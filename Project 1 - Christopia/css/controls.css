@@ -126,18 +126,52 @@ html[data-astra-theme="midnight-glass"] :is(.home-tagline, .splash-subtitle, .sp
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 
+html[data-astra-theme="lavender-dusk"] {
+  --glass: rgb(241 236 253 / 0.8);
+  --pressed: #dfd2f7;
+  --select: #5a3e96;
+  --accent: #5a3e96;
+  --accent-strong: #412973;
+  --gloss: linear-gradient(180deg, #ffffff 0%, #f5f1fd 48%, #e4dbf9 52%, #f8f5fe 100%);
+  --title-bar: linear-gradient(180deg, rgb(255 255 255 / 0.35) 0 45%, transparent 55%),
+    linear-gradient(90deg, #5a3e96, #7a58bd);
+  --gloss-accent: linear-gradient(90deg, #5a3e96, #7a58bd);
+}
+
+html[data-astra-theme="forest-moss"] {
+  --glass: rgb(235 247 238 / 0.8);
+  --pressed: #cde7d4;
+  --select: #1f6b3b;
+  --accent: #1f6b3b;
+  --accent-strong: #154d2a;
+  --gloss: linear-gradient(180deg, #ffffff 0%, #eff9f1 48%, #d7ecdc 52%, #f4fbf5 100%);
+  --title-bar: linear-gradient(180deg, rgb(255 255 255 / 0.35) 0 45%, transparent 55%),
+    linear-gradient(90deg, #1f6b3b, #2e8a50);
+  --gloss-accent: linear-gradient(90deg, #1f6b3b, #2e8a50);
+}
+
 /* ---------- Wallpapers (applied via --sky so style.css body layers render cleanly) ---------- */
-html[data-astra-wallpaper="teal-98"] {
+[data-wallpaper-choice="sky-bubbles"] .astra-wallpaper-preview {
+  --sky: radial-gradient(circle at 15% 20%, rgb(255 255 255 / 0.9) 0 6%, transparent 7%),
+    radial-gradient(circle at 80% 30%, rgb(255 255 255 / 0.7) 0 4%, transparent 5%),
+    radial-gradient(circle at 60% 85%, rgb(255 255 255 / 0.6) 0 8%, transparent 9%),
+    linear-gradient(180deg, #8fd8fb 0%, #d9f1fc 45%, #f6fbfe 100%);
+}
+
+html[data-astra-wallpaper="teal-98"],
+[data-wallpaper-choice="teal-98"] .astra-wallpaper-preview {
   --sky: linear-gradient(180deg, #008080 0%, #006666 100%);
 }
 
-html[data-astra-wallpaper="aero-grid"] {
+html[data-astra-wallpaper="aero-grid"],
+[data-wallpaper-choice="aero-grid"] .astra-wallpaper-preview {
   --sky: linear-gradient(90deg, rgb(11 111 164 / 0.14) 1px, transparent 1px) 0 0 / 28px 28px,
     linear-gradient(0deg, rgb(11 111 164 / 0.14) 1px, transparent 1px) 0 0 / 28px 28px,
     linear-gradient(180deg, #9dddf9 0%, #daf2fd 60%, #f5fbff 100%);
 }
 
-html[data-astra-wallpaper="starfield"] {
+html[data-astra-wallpaper="starfield"],
+[data-wallpaper-choice="starfield"] .astra-wallpaper-preview {
   --sky: radial-gradient(circle at 14% 22%, #ffffff 0 1.5px, transparent 2px),
     radial-gradient(circle at 38% 68%, #bfe6ff 0 1.5px, transparent 2px),
     radial-gradient(circle at 67% 19%, #ffffff 0 1.5px, transparent 2px),
@@ -147,13 +181,62 @@ html[data-astra-wallpaper="starfield"] {
     linear-gradient(180deg, #071222 0%, #102645 60%, #183b66 100%);
 }
 
-html[data-astra-wallpaper="sunset-horizon"] {
+html[data-astra-wallpaper="sunset-horizon"],
+[data-wallpaper-choice="sunset-horizon"] .astra-wallpaper-preview {
   --sky: radial-gradient(circle at 50% 62%, rgb(255 245 190 / 0.85) 0 12%, transparent 32%),
     linear-gradient(180deg, #74b0e0 0%, #c6c7e8 42%, #f4a8b8 72%, #fbd2b4 100%);
 }
 
-html[data-astra-wallpaper="minimal-mist"] {
+html[data-astra-wallpaper="minimal-mist"],
+[data-wallpaper-choice="minimal-mist"] .astra-wallpaper-preview {
   --sky: linear-gradient(180deg, #dde9f0 0%, #eef5f9 55%, #f8fbfd 100%);
+}
+
+html[data-astra-wallpaper="dusk-mountains"],
+[data-wallpaper-choice="dusk-mountains"] .astra-wallpaper-preview {
+  --sky:
+    radial-gradient(circle at 72% 46%, #ffe39b 0 7%, rgb(255 186 122 / 0.55) 7.5% 15%, transparent 26%),
+    radial-gradient(circle at 18% 16%, #fff5d6 0 1.2px, transparent 2px),
+    radial-gradient(circle at 38% 11%, #ffffff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 60% 21%, #ffd9b3 0 1.2px, transparent 2px),
+    radial-gradient(circle at 86% 14%, #ffffff 0 1px, transparent 1.8px),
+    linear-gradient(162deg, transparent 58%, #1d1636 58.3% 100%),
+    linear-gradient(196deg, transparent 54%, #2d214f 54.3% 100%),
+    linear-gradient(154deg, transparent 48%, #47326b 48.3% 100%),
+    linear-gradient(204deg, transparent 46%, #5f3f7d 46.3% 100%),
+    linear-gradient(180deg, #1b1942 0%, #52386e 34%, #b85d78 58%, #f09e7a 78%, #fbd09c 100%);
+}
+
+html[data-astra-wallpaper="midnight-observatory"],
+[data-wallpaper-choice="midnight-observatory"] .astra-wallpaper-preview {
+  --sky:
+    radial-gradient(circle at 78% 24%, #f8f6dc 0 5%, rgb(222 236 255 / 0.25) 5.5% 13%, transparent 22%),
+    radial-gradient(circle at 75.5% 22.5%, #0d1b36 0 4.2%, transparent 4.6%),
+    radial-gradient(circle at 16% 18%, #ffffff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 31% 34%, #b6dcff 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 49% 14%, #fff3b8 0 1.8px, transparent 2.6px),
+    radial-gradient(circle at 63% 38%, #ffffff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 88% 48%, #c7e4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 22% 58%, #ffffff 0 1.2px, transparent 2px),
+    radial-gradient(ellipse at 52% 44%, rgb(104 156 235 / 0.22) 0%, rgb(63 96 176 / 0.1) 42%, transparent 70%),
+    radial-gradient(circle at 24% 92%, #13233d 0 14%, transparent 14.4%),
+    linear-gradient(176deg, transparent 78%, #091326 78.3% 100%),
+    linear-gradient(184deg, transparent 74%, #0f1d38 74.3% 100%),
+    linear-gradient(180deg, #050b18 0%, #0b1833 48%, #142a4f 100%);
+}
+
+html[data-astra-wallpaper="mint-archipelago"],
+[data-wallpaper-choice="mint-archipelago"] .astra-wallpaper-preview {
+  --sky:
+    radial-gradient(circle at 22% 20%, rgb(255 255 255 / 0.92) 0 4.5%, transparent 5%),
+    radial-gradient(circle at 27% 19%, rgb(255 255 255 / 0.92) 0 5.5%, transparent 6%),
+    radial-gradient(circle at 32% 21%, rgb(255 255 255 / 0.9) 0 4%, transparent 4.5%),
+    radial-gradient(circle at 74% 16%, rgb(255 255 255 / 0.85) 0 3.8%, transparent 4.3%),
+    radial-gradient(circle at 79% 17%, rgb(255 255 255 / 0.85) 0 4.5%, transparent 5%),
+    radial-gradient(ellipse 18% 5% at 28% 74%, #359173 0 65%, #e8d8a6 66% 96%, transparent 100%),
+    radial-gradient(ellipse 13% 4% at 72% 68%, #2c8266 0 62%, #ebdcb0 63% 96%, transparent 100%),
+    repeating-linear-gradient(180deg, rgb(255 255 255 / 0.16) 0 2px, transparent 2px 14px),
+    linear-gradient(180deg, #a7e8f0 0%, #d4f7f2 46%, #59ccb8 46.5%, #2ba89a 74%, #187d7a 100%);
 }
 
 /* ---------- High Contrast Mode ---------- */
@@ -235,6 +318,9 @@ html[data-astra-contrast="high"] :is(
   .astra-notify-item,
   .astra-catalog-item,
   .astra-theme-swatch,
+  .astra-theme-choice,
+  .astra-wallpaper-choice,
+  .astra-wallpaper-preview,
   .astra-folder-empty,
   .astra-sequence-window
 ) {
@@ -506,6 +592,187 @@ html[data-astra-motion="reduce"] .sparkle {
   flex: none;
 }
 
+.astra-chooser-label {
+  font: 700 11px var(--font-ui);
+  color: var(--text);
+}
+
+.astra-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 6px;
+}
+
+.astra-theme-choice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 7px;
+  text-align: left;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--bevel-out);
+  cursor: pointer;
+}
+
+.astra-theme-choice.is-selected,
+.astra-theme-choice[aria-pressed="true"] {
+  background: var(--pressed);
+  box-shadow: var(--bevel-in);
+  outline: 1px solid var(--select);
+}
+
+.astra-theme-choice:focus-visible,
+.astra-wallpaper-choice:focus-visible {
+  outline: 2px solid var(--accent-strong, #0b5f8f);
+  outline-offset: 1px;
+}
+
+.astra-theme-choice-preview {
+  position: relative;
+  display: grid;
+  grid-template-rows: 7px 1fr;
+  width: 28px;
+  height: 20px;
+  flex: none;
+  background: var(--swatch-glass, rgb(236 247 253 / 0.9));
+  box-shadow: var(--bevel-out);
+  overflow: hidden;
+}
+
+.astra-theme-choice-bar {
+  display: block;
+  background: var(--swatch-bar, linear-gradient(90deg, #0b5f8f, #1878ad));
+}
+
+.astra-theme-choice-dot {
+  place-self: center end;
+  width: 6px;
+  height: 6px;
+  margin-right: 3px;
+  background: var(--swatch-accent, #0b6fa4);
+}
+
+.astra-theme-choice-name {
+  font: 700 11px var(--font-ui);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme-choice="glass-blue"] {
+  --swatch-glass: #e4f3fc;
+  --swatch-bar: linear-gradient(90deg, #0b5f8f, #1878ad);
+  --swatch-accent: #0b6fa4;
+}
+
+[data-theme-choice="aqua-mint"] {
+  --swatch-glass: #dcf6ef;
+  --swatch-bar: linear-gradient(90deg, #0b6e64, #149182);
+  --swatch-accent: #0b6e64;
+}
+
+[data-theme-choice="sunset-coral"] {
+  --swatch-glass: #fbeae6;
+  --swatch-bar: linear-gradient(90deg, #8e3b46, #b34f5c);
+  --swatch-accent: #8e3b46;
+}
+
+[data-theme-choice="classic-98"] {
+  --swatch-glass: #c0c0c0;
+  --swatch-bar: linear-gradient(90deg, #000080, #1084d0);
+  --swatch-accent: #000080;
+}
+
+[data-theme-choice="midnight-glass"] {
+  --swatch-glass: #132234;
+  --swatch-bar: linear-gradient(90deg, #0d3a5c, #175c8f);
+  --swatch-accent: #5cb8ff;
+}
+
+[data-theme-choice="lavender-dusk"] {
+  --swatch-glass: #efe9fc;
+  --swatch-bar: linear-gradient(90deg, #5a3e96, #7a58bd);
+  --swatch-accent: #5a3e96;
+}
+
+[data-theme-choice="forest-moss"] {
+  --swatch-glass: #e3f4e7;
+  --swatch-bar: linear-gradient(90deg, #1f6b3b, #2e8a50);
+  --swatch-accent: #1f6b3b;
+}
+
+.astra-wallpaper-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.astra-wallpaper-choice {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px;
+  text-align: center;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--bevel-out);
+  cursor: pointer;
+}
+
+.astra-wallpaper-choice.is-selected,
+.astra-wallpaper-choice[aria-pressed="true"] {
+  background: var(--pressed);
+  box-shadow: var(--bevel-in);
+  outline: 1px solid var(--select);
+}
+
+.astra-wallpaper-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--sky);
+  box-shadow: var(--bevel-in);
+  overflow: hidden;
+}
+
+.astra-wallpaper-mini-win {
+  position: absolute;
+  top: 16%;
+  left: 14%;
+  width: 48%;
+  height: 46%;
+  background: var(--glass);
+  box-shadow: 1px 1px 0 rgb(0 0 0 / 0.35), inset 1px 1px 0 rgb(255 255 255 / 0.7);
+}
+
+.astra-wallpaper-mini-bar {
+  display: block;
+  height: 5px;
+  background: var(--title-bar);
+}
+
+.astra-wallpaper-mini-taskbar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 6px;
+  background: var(--glass);
+  border-top: 1px solid rgb(255 255 255 / 0.65);
+}
+
+.astra-wallpaper-name {
+  display: block;
+  min-width: 0;
+  font: 700 11px var(--font-ui);
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* ---------- Bundled Apps Catalog ---------- */
 .astra-catalog-toolbar {
   display: flex;
@@ -752,6 +1019,11 @@ html[data-astra-motion="reduce"] .sparkle {
     margin-bottom: 6px;
   }
 
+  .astra-theme-grid,
+  .astra-wallpaper-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .astra-toast-region {
     left: 8px;
     right: 8px;
@@ -822,6 +1094,8 @@ html[data-astra-motion="reduce"] .sparkle {
   .astra-dialog .app-close,
   .astra-actions button,
   .astra-actions .button,
+  .astra-theme-choice,
+  .astra-wallpaper-choice,
   .astra-tm-actions button,
   .astra-catalog-controls button,
   .astra-catalog-controls .button,

@@ -14,6 +14,8 @@ export const THEMES = {
   "sunset-coral": { label: "Sunset Glass", note: "Warm rose glass chrome" },
   "classic-98": { label: "Classic 98 Silver", note: "Opaque silver 98 windows" },
   "midnight-glass": { label: "Midnight Glass", note: "Deep navy night glass" },
+  "lavender-dusk": { label: "Lavender Dusk", note: "Soft violet frosted 98 chrome" },
+  "forest-moss": { label: "Forest Moss 98", note: "Crisp pine & sage glass chrome" },
 };
 
 export const WALLPAPERS = {
@@ -23,6 +25,9 @@ export const WALLPAPERS = {
   starfield: "Starlight Night",
   "sunset-horizon": "Sunset Horizon",
   "minimal-mist": "Soft Mist",
+  "dusk-mountains": "Dusk Mountains",
+  "midnight-observatory": "Midnight Observatory",
+  "mint-archipelago": "Mint Archipelago",
 };
 
 export const SHORTCUTS = [
@@ -756,6 +761,16 @@ export function installControls(shell, options = {}) {
     prefInputs.motionHint.textContent = systemReduced
       ? "System preference requests reduced motion (active automatically)."
       : "Follows system unless checked above.";
+    for (const btn of prefInputs.themeChoices ?? []) {
+      const active = btn.dataset?.themeChoice === prefs.theme;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.classList?.toggle?.("is-selected", active);
+    }
+    for (const btn of prefInputs.wallpaperChoices ?? []) {
+      const active = btn.dataset?.wallpaperChoice === prefs.wallpaper;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.classList?.toggle?.("is-selected", active);
+    }
   }
 
   dialogs.preferences = createDialog({
@@ -778,6 +793,76 @@ export function installControls(shell, options = {}) {
         ),
       );
 
+      const themeChoices = Object.entries(THEMES).map(([value, info]) => {
+        const btn = el(
+          "button",
+          {
+            type: "button",
+            className: "astra-theme-choice",
+            title: info.note,
+          },
+          el(
+            "span",
+            { className: "astra-theme-choice-preview", ariaHidden: "true" },
+            el("span", { className: "astra-theme-choice-bar" }),
+            el("span", { className: "astra-theme-choice-dot" }),
+          ),
+          el("span", { className: "astra-theme-choice-name", textContent: info.label }),
+        );
+        if (btn.dataset) btn.dataset.themeChoice = value;
+        btn.setAttribute("aria-pressed", String(prefs.theme === value));
+        btn.addEventListener("click", () => {
+          prefs = { ...prefs, theme: value };
+          syncPreferencesUI();
+          persistPrefsChange(`Theme set to ${THEMES[prefs.theme].label}.`);
+        });
+        return btn;
+      });
+      const themeSwatchGrid = el(
+        "div",
+        { className: "astra-theme-grid" },
+        ...themeChoices,
+      );
+      themeSwatchGrid.setAttribute("role", "group");
+      themeSwatchGrid.setAttribute("aria-label", "Theme color swatches");
+
+      const wallpaperChoices = Object.entries(WALLPAPERS).map(([value, label]) => {
+        const preview = el(
+          "span",
+          { className: "astra-wallpaper-preview", ariaHidden: "true" },
+          el(
+            "span",
+            { className: "astra-wallpaper-mini-win" },
+            el("span", { className: "astra-wallpaper-mini-bar" }),
+          ),
+          el("span", { className: "astra-wallpaper-mini-taskbar" }),
+        );
+        const btn = el(
+          "button",
+          {
+            type: "button",
+            className: "astra-wallpaper-choice",
+          },
+          preview,
+          el("span", { className: "astra-wallpaper-name", textContent: label }),
+        );
+        if (btn.dataset) btn.dataset.wallpaperChoice = value;
+        btn.setAttribute("aria-pressed", String(prefs.wallpaper === value));
+        btn.addEventListener("click", () => {
+          prefs = { ...prefs, wallpaper: value };
+          syncPreferencesUI();
+          persistPrefsChange(`Wallpaper set to ${WALLPAPERS[prefs.wallpaper]}.`);
+        });
+        return btn;
+      });
+      const wallpaperThumbGrid = el(
+        "div",
+        { className: "astra-wallpaper-grid" },
+        ...wallpaperChoices,
+      );
+      wallpaperThumbGrid.setAttribute("role", "group");
+      wallpaperThumbGrid.setAttribute("aria-label", "Wallpaper thumbnails");
+
       const contrastCheck = el("input", { id: "astra-pref-contrast", type: "checkbox" });
       const motionCheck = el("input", { id: "astra-pref-motion", type: "checkbox" });
       const motionHint = el("p", { className: "astra-hint" });
@@ -788,6 +873,11 @@ export function installControls(shell, options = {}) {
         el("span", { className: "astra-swatch-chip", ariaHidden: "true" }),
         swatchLabel,
       );
+      const resetAppearanceBtn = el("button", {
+        id: "astra-reset-appearance",
+        type: "button",
+        textContent: "Reset appearance",
+      });
 
       const startupCheck = el("input", { id: "astra-pref-startup", type: "checkbox" });
       const shutdownCheck = el("input", { id: "astra-pref-shutdown", type: "checkbox" });
@@ -809,6 +899,8 @@ export function installControls(shell, options = {}) {
       prefInputs = {
         theme: themeSelect,
         wallpaper: wallpaperSelect,
+        themeChoices,
+        wallpaperChoices,
         highContrast: contrastCheck,
         reducedMotion: motionCheck,
         startupSequence: startupCheck,
@@ -841,6 +933,16 @@ export function installControls(shell, options = {}) {
         persistPrefsChange(
           prefs.reducedMotion ? "Reduced motion enabled." : "Reduced motion follows system.",
         );
+      });
+      resetAppearanceBtn.addEventListener("click", () => {
+        const defaults = defaultPreferences();
+        prefs = {
+          ...prefs,
+          theme: defaults.theme,
+          wallpaper: defaults.wallpaper,
+        };
+        syncPreferencesUI();
+        persistPrefsChange("Theme and wallpaper reset to Glass Blue 98 defaults.");
       });
       startupCheck.addEventListener("change", () => {
         prefs = { ...prefs, startupSequence: startupCheck.checked };
@@ -892,6 +994,10 @@ export function installControls(shell, options = {}) {
               wallpaperSelect,
             ),
           ),
+          el("div", { className: "astra-chooser-label", textContent: "Theme Swatches" }),
+          themeSwatchGrid,
+          el("div", { className: "astra-chooser-label", textContent: "Live Wallpaper Preview" }),
+          wallpaperThumbGrid,
           swatch,
           el(
             "div",
@@ -906,6 +1012,7 @@ export function installControls(shell, options = {}) {
             el("label", { htmlFor: "astra-pref-motion", textContent: "Reduced motion" }),
           ),
           motionHint,
+          el("div", { className: "astra-actions astra-appearance-actions" }, resetAppearanceBtn),
         ),
         el(
           "fieldset",
