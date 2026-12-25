@@ -15,7 +15,17 @@ export const ONLINE_FILENAME = "online.json";
 export const ONLINE_LOCK_FILENAME = ".christopia-online.lock";
 
 const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
+const RESERVED_USERNAMES = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "tostring",
+  "valueof",
+  "hasownproperty",
+]);
 const INVITE_CODE_RE = /^[a-zA-Z0-9_-]{8,128}$/;
+const LAST_ACTIVE_PERSIST_INTERVAL_MS = 60_000;
+const MAX_RATE_BUCKETS = 4096;
 const PRIVACY_VALUES = new Set(["public", "friends", "private"]);
 const ROLE_VALUES = new Set(["user", "moderator"]);
 const MAX_AWAY_MESSAGE_LENGTH = 160;
@@ -132,7 +142,7 @@ export function normalizeUsername(raw) {
     throw new OnlineError(400, "invalid_username", "Username must be a string.");
   }
   const normalized = raw.trim().toLowerCase();
-  if (!USERNAME_RE.test(normalized)) {
+  if (!USERNAME_RE.test(normalized) || RESERVED_USERNAMES.has(normalized)) {
     throw new OnlineError(
       400,
       "invalid_username",
@@ -246,11 +256,14 @@ function revokeUserSessions(db, username) {
 }
 
 function pruneExpiredSessions(db, nowMs) {
+  let pruned = false;
   for (const [tokenHash, session] of Object.entries(db.sessions)) {
     if (!session || typeof session.expiresAt !== "number" || session.expiresAt <= nowMs) {
       delete db.sessions[tokenHash];
+      pruned = true;
     }
   }
+  return pruned;
 }
 
 function isProcessAlive(pid) {
@@ -289,7 +302,6 @@ export async function acquireOnlineLock(dataDir) {
       const fh = await fs.open(lockPath, "wx", 0o600);
       try {
         await fh.writeFile(payload, "utf8");
-        await fh.sync();
       } finally {
         await fh.close();
       }
@@ -353,10 +365,29 @@ export async function saveOnlineDb(dataDir, db) {
 
 function createRateLimiter(limits) {
   const buckets = new Map();
+  const maxWindowMs = Math.max(limits.authWindowMs || 60_000, limits.actionWindowMs || 60_000);
+
+  function pruneBuckets(nowMs) {
+    const cutoff = nowMs - maxWindowMs;
+    for (const [k, entries] of buckets) {
+      while (entries.length > 0 && entries[0] <= cutoff) {
+        entries.shift();
+      }
+      if (entries.length === 0) buckets.delete(k);
+    }
+    while (buckets.size >= MAX_RATE_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      buckets.delete(oldestKey);
+    }
+  }
 
   return function checkLimit(key, windowMs, maxCount, nowMs) {
     let entries = buckets.get(key);
     if (!entries) {
+      if (buckets.size >= MAX_RATE_BUCKETS) {
+        pruneBuckets(nowMs);
+      }
       entries = [];
       buckets.set(key, entries);
     }
@@ -411,14 +442,14 @@ function requireAuth(db, token, nowMs) {
     throw new OnlineError(401, "unauthorized", "Authentication token is required.");
   }
   const tokenHash = sha256Hex(token.trim());
-  const session = db.sessions[tokenHash];
+  const session = Object.hasOwn(db.sessions, tokenHash) ? db.sessions[tokenHash] : null;
   if (!session || typeof session.expiresAt !== "number" || session.expiresAt <= nowMs) {
     if (session) {
       delete db.sessions[tokenHash];
     }
     throw new OnlineError(401, "unauthorized", "Invalid or expired session token.");
   }
-  const user = db.users[session.username];
+  const user = Object.hasOwn(db.users, session.username) ? db.users[session.username] : null;
   if (!user) {
     delete db.sessions[tokenHash];
     throw new OnlineError(401, "unauthorized", "Session user no longer exists.");
@@ -498,6 +529,11 @@ export function createOnline(options = {}) {
   const limits = { ...DEFAULT_RATE_LIMITS, ...(options.rateLimits || {}) };
   const checkLimit = createRateLimiter(limits);
 
+  const onlineFilePath = path.join(resolvedDataDir, ONLINE_FILENAME);
+  let cachedDb = null;
+  let cachedFileSig = null;
+  const persistedLastActive = new Map();
+
   let queue = Promise.resolve();
 
   function enqueue(fn) {
@@ -506,15 +542,90 @@ export function createOnline(options = {}) {
     return next;
   }
 
-  async function withLockedDb(fn) {
+  async function statOnlineFileSig() {
+    try {
+      const st = await fs.stat(onlineFilePath);
+      return `${st.ino}:${st.size}:${st.mtimeMs}`;
+    } catch (err) {
+      if (err?.code === "ENOENT") return "ENOENT";
+      throw err;
+    }
+  }
+
+  function recordPersistedPresence(db) {
+    persistedLastActive.clear();
+    for (const [uname, u] of Object.entries(db.users || {})) {
+      if (u && typeof u.lastActiveAt === "number") {
+        persistedLastActive.set(uname, u.lastActiveAt);
+      }
+    }
+  }
+
+  function isReadOnlyAction(act, payload) {
+    if (act === "me" || act === "state") return true;
+    if (act === "arcade" && payload?.op === "state") return true;
+    if (act === "experiments" && (payload?.op === "list" || payload?.op === "history")) return true;
+    if (act === "social" && payload?.op === "journalGet") return true;
+    return false;
+  }
+
+  async function withOnlineDb(readOnly, fn) {
+    if (readOnly) {
+      const sig = await statOnlineFileSig();
+      if (!cachedDb || sig !== cachedFileSig) {
+        cachedDb = await loadOnlineDb(resolvedDataDir);
+        cachedFileSig = sig;
+        recordPersistedPresence(cachedDb);
+      }
+      const result = await fn(cachedDb);
+      if (!result.dirty) {
+        return result.response;
+      }
+      // Read action triggered a persistence-worthy state change (e.g. session prune or presence sync):
+      // persist atomically under the file lock.
+      const release = await acquireOnlineLock(resolvedDataDir);
+      try {
+        const latestSig = await statOnlineFileSig();
+        if (latestSig !== cachedFileSig) {
+          cachedDb = await loadOnlineDb(resolvedDataDir);
+          cachedFileSig = latestSig;
+          const retryResult = await fn(cachedDb);
+          if (retryResult.dirty) {
+            await saveOnlineDb(resolvedDataDir, cachedDb);
+            cachedFileSig = await statOnlineFileSig();
+            recordPersistedPresence(cachedDb);
+          }
+          return retryResult.response;
+        }
+        await saveOnlineDb(resolvedDataDir, cachedDb);
+        cachedFileSig = await statOnlineFileSig();
+        recordPersistedPresence(cachedDb);
+        return result.response;
+      } finally {
+        await release();
+      }
+    }
+
     const release = await acquireOnlineLock(resolvedDataDir);
     try {
-      const db = await loadOnlineDb(resolvedDataDir);
-      const result = await fn(db);
+      const sig = await statOnlineFileSig();
+      if (!cachedDb || sig !== cachedFileSig) {
+        cachedDb = await loadOnlineDb(resolvedDataDir);
+        cachedFileSig = sig;
+        recordPersistedPresence(cachedDb);
+      }
+      const result = await fn(cachedDb);
       if (result.dirty) {
-        await saveOnlineDb(resolvedDataDir, db);
+        await saveOnlineDb(resolvedDataDir, cachedDb);
+        cachedFileSig = await statOnlineFileSig();
+        recordPersistedPresence(cachedDb);
       }
       return result.response;
+    } catch (err) {
+      // Drop cache if a mutation threw mid-way so partial in-memory changes cannot linger.
+      cachedDb = null;
+      cachedFileSig = null;
+      throw err;
     } finally {
       await release();
     }
@@ -527,10 +638,12 @@ export function createOnline(options = {}) {
    */
   async function dispatch({ action, body, token } = {}) {
     try {
+      const actPreview = typeof action === "string" ? action.trim() : "";
+      const readOnlyHint = isReadOnlyAction(actPreview, isPlainObject(body) ? body : {});
       return await enqueue(() =>
-        withLockedDb(async (db) => {
+        withOnlineDb(readOnlyHint, async (db) => {
           const nowMs = nowFn();
-          pruneExpiredSessions(db, nowMs);
+          const prunedSessions = pruneExpiredSessions(db, nowMs);
           const payload = requireBodyObject(body);
 
           if (typeof action !== "string" || !action.trim()) {
@@ -678,6 +791,8 @@ export function createOnline(options = {}) {
           const { tokenHash, user } = requireAuth(db, token, nowMs);
           checkLimit(`action:${user.username}`, limits.actionWindowMs, limits.actionMax, nowMs);
           user.lastActiveAt = nowMs;
+          const prevPersistedAt = persistedLastActive.get(user.username) ?? 0;
+          const readNeedsFlush = prunedSessions || nowMs - prevPersistedAt >= LAST_ACTIVE_PERSIST_INTERVAL_MS;
 
           if (act === "logout") {
             delete db.sessions[tokenHash];
@@ -689,7 +804,7 @@ export function createOnline(options = {}) {
 
           if (act === "me") {
             return {
-              dirty: true,
+              dirty: readNeedsFlush,
               response: { status: 200, body: { user: toSelfUser(user, db, nowMs) } },
             };
           }
@@ -948,7 +1063,7 @@ export function createOnline(options = {}) {
 
           if (act === "state") {
             return {
-              dirty: true,
+              dirty: readNeedsFlush,
               response: {
                 status: 200,
                 body: buildStatePayload(db, user.username, nowMs),
@@ -966,7 +1081,7 @@ export function createOnline(options = {}) {
             try {
               const result = await applySocial(ctx, payload);
               return {
-                dirty: true,
+                dirty: payload?.op === "journalGet" ? readNeedsFlush : true,
                 response: {
                   status: 200,
                   body: result,
@@ -990,7 +1105,7 @@ export function createOnline(options = {}) {
             try {
               const result = applyArcade(ctx, payload);
               return {
-                dirty: true,
+                dirty: payload?.op === "state" ? readNeedsFlush : true,
                 response: {
                   status: 200,
                   body: result,
@@ -1013,8 +1128,9 @@ export function createOnline(options = {}) {
             };
             try {
               const result = applyExperiments(ctx, payload);
+              const isExpRead = payload?.op === "list" || payload?.op === "history";
               return {
-                dirty: true,
+                dirty: isExpRead ? readNeedsFlush : true,
                 response: {
                   status: 200,
                   body: result,
@@ -1049,7 +1165,7 @@ export function createOnline(options = {}) {
         status: 500,
         body: {
           error: "internal_error",
-          message: err?.message || "Internal server error.",
+          message: "Internal server error.",
         },
       };
     }

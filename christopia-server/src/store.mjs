@@ -8,6 +8,14 @@ export const STATE_FILENAME = "state.json";
 export const LOCK_FILENAME = ".christopia.lock";
 
 const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
+const RESERVED_OBJECT_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "toString",
+  "valueOf",
+  "hasOwnProperty",
+]);
 
 export class StoreError extends Error {
   /**
@@ -120,12 +128,33 @@ export async function atomicWriteRaw(filePath, payload) {
  * @param {unknown} data
  */
 export async function atomicWriteJson(filePath, data) {
-  const payload = JSON.stringify(data, null, 2) + "\n";
+  const payload = JSON.stringify(data) + "\n";
   await atomicWriteRaw(filePath, payload);
 }
 
 export function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+export function hasForbiddenPrototypeKey(value, depth = 0) {
+  if (depth > 32 || value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (hasForbiddenPrototypeKey(value[i], depth + 1)) return true;
+    }
+    return false;
+  }
+  for (const key of Object.keys(value)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      return true;
+    }
+    if (hasForbiddenPrototypeKey(value[key], depth + 1)) return true;
+  }
+  return false;
 }
 
 /**
@@ -403,7 +432,13 @@ export class Store {
    * @param {{ id: string, expectedRevision: number, mutationId: string, item: Record<string, unknown> }} params
    */
   async putFile({ id, expectedRevision, mutationId, item }) {
-    if (typeof id !== "string" || id.length === 0 || id.length > this.#limits.maxFileIdLength || !SAFE_ID_RE.test(id)) {
+    if (
+      typeof id !== "string" ||
+      id.length === 0 ||
+      id.length > this.#limits.maxFileIdLength ||
+      !SAFE_ID_RE.test(id) ||
+      RESERVED_OBJECT_KEYS.has(id)
+    ) {
       throw new StoreError(
         "invalid_file_id",
         400,
@@ -424,8 +459,8 @@ export class Store {
         `mutationId must be a non-empty string of at most ${this.#limits.maxMutationIdLength} characters.`
       );
     }
-    if (!isPlainObject(item)) {
-      throw new StoreError("invalid_item", 400, "item must be a JSON object.");
+    if (!isPlainObject(item) || hasForbiddenPrototypeKey(item)) {
+      throw new StoreError("invalid_item", 400, "item must be a safe JSON object.");
     }
     const itemBytes = Buffer.byteLength(JSON.stringify(item), "utf8");
     if (itemBytes > this.#limits.maxItemBytes) {
@@ -440,7 +475,9 @@ export class Store {
     const payloadHash = hashMutationPayload(expectedRevision, item);
 
     return this.#withLock(async () => {
-      const existingIdem = this.#state.idempotency[idempotencyKey];
+      const existingIdem = Object.hasOwn(this.#state.idempotency, idempotencyKey)
+        ? this.#state.idempotency[idempotencyKey]
+        : null;
       if (existingIdem) {
         if (existingIdem.payloadHash === payloadHash) {
           return {
@@ -455,7 +492,7 @@ export class Store {
         );
       }
 
-      const existingFile = this.#state.files[id];
+      const existingFile = Object.hasOwn(this.#state.files, id) ? this.#state.files[id] : null;
       const currentRevision = existingFile ? existingFile.revision : 0;
 
       if (!existingFile && Object.keys(this.#state.files).length >= this.#limits.maxFiles) {

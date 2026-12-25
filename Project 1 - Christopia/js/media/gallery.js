@@ -1345,7 +1345,14 @@ export function mount({ root, notify, clientFactory } = {}) {
               el(
                 "li",
                 { className: "mg-share-item" },
-                el("img", { className: "mg-share-thumb", src: item.image, alt: item.title || `Photo from @${item.from}` }),
+                el("img", {
+                  className: "mg-share-thumb",
+                  src: item.image,
+                  alt: item.title || `Photo from @${item.from}`,
+                  loading: "lazy",
+                  decoding: "async",
+                  referrerPolicy: "no-referrer",
+                }),
                 el(
                   "div",
                   { className: "mg-share-info" },
@@ -1370,7 +1377,14 @@ export function mount({ root, notify, clientFactory } = {}) {
               el(
                 "li",
                 { className: "mg-share-item" },
-                el("img", { className: "mg-share-thumb", src: item.image, alt: item.title || `Photo to @${item.to}` }),
+                el("img", {
+                  className: "mg-share-thumb",
+                  src: item.image,
+                  alt: item.title || `Photo to @${item.to}`,
+                  loading: "lazy",
+                  decoding: "async",
+                  referrerPolicy: "no-referrer",
+                }),
                 el(
                   "div",
                   { className: "mg-share-info" },

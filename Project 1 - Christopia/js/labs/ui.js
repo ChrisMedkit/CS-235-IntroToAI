@@ -1,17 +1,23 @@
 import { createPlayback } from "./playback.js";
-import { labs as mathLabs } from "./math.js";
-import { labs as csLabs } from "./cs.js";
 import { createLabRenderer } from "./render.js";
 
 const AUDIO_SAMPLE_RATE = 8000;
 
 const LABS_BY_CATEGORY = {
-  math: mathLabs,
-  cs: csLabs,
+  math: null,
+  cs: null,
 };
 
+async function loadCategoryLabs(category) {
+  const cat = category === "cs" ? "cs" : "math";
+  if (LABS_BY_CATEGORY[cat]) return LABS_BY_CATEGORY[cat];
+  const mod = await import(cat === "cs" ? "./cs.js" : "./math.js");
+  LABS_BY_CATEGORY[cat] = mod.labs;
+  return mod.labs;
+}
+
 function getDefaultLabId(category) {
-  const list = LABS_BY_CATEGORY[category] || mathLabs;
+  const list = LABS_BY_CATEGORY[category] || [];
   if (category === "math") {
     return list.find((lab) => lab.id === "transform")?.id ?? list[0]?.id ?? "";
   }
@@ -206,7 +212,7 @@ function initLabUI() {
   }
 
   function populatePicker(category, selectedId) {
-    const list = LABS_BY_CATEGORY[category] || mathLabs;
+    const list = LABS_BY_CATEGORY[category] || [];
     picker.replaceChildren();
     for (const lab of list) {
       const opt = document.createElement("option");
@@ -303,6 +309,10 @@ function initLabUI() {
     const nextCategory =
       state.category === "math" || state.category === "cs" ? state.category : activeCategory;
     activeCategory = nextCategory;
+
+    if (!LABS_BY_CATEGORY[nextCategory]) {
+      return loadCategoryLabs(nextCategory).then(() => writeState(state));
+    }
 
     const requestedLabId =
       typeof state.labId === "string" && state.labId.length > 0
@@ -491,9 +501,12 @@ function initLabUI() {
   window.christopiaClose = close;
 
   // Initialize default simulation without marking the window dirty.
-  const defaultLabId = getDefaultLabId(activeCategory);
-  populatePicker(activeCategory, defaultLabId);
-  applyExample(0, { run: true });
+  void loadCategoryLabs(activeCategory).then(() => {
+    if (closed) return;
+    const defaultLabId = getDefaultLabId(activeCategory);
+    populatePicker(activeCategory, defaultLabId);
+    applyExample(0, { run: true });
+  });
 }
 
 if (document.readyState === "loading") {

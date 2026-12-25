@@ -39,6 +39,9 @@ function validateAndNormalizeBaseUrl(baseUrl) {
   if (parsed.username || parsed.password) {
     throw new DriveError("VALIDATION_ERROR", "Sync baseUrl must not contain embedded credentials.");
   }
+  if (parsed.search || parsed.hash) {
+    throw new DriveError("VALIDATION_ERROR", "Sync baseUrl must not contain query parameters or fragments.");
+  }
   if (parsed.protocol !== "https:") {
     if (parsed.protocol !== "http:" || !isLoopbackHostname(parsed.hostname)) {
       throw new DriveError(

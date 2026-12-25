@@ -1,7 +1,19 @@
 import crypto from "node:crypto";
 import http from "node:http";
+import zlib from "node:zlib";
+import { promisify } from "node:util";
 import { AiError, askAi } from "./ai.mjs";
-import { isPlainObject, StoreError } from "./store.mjs";
+import { hasForbiddenPrototypeKey, isPlainObject, StoreError } from "./store.mjs";
+
+const gzipAsync = promisify(zlib.gzip);
+const GZIP_MIN_BYTES = 1024;
+const SECURITY_HEADERS = Object.freeze({
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "Cache-Control": "no-store",
+});
 
 class HttpError extends Error {
   constructor(statusCode, code, message, details = undefined) {
@@ -17,7 +29,7 @@ function sha256(text) {
   return crypto.createHash("sha256").update(text, "utf8").digest();
 }
 
-function verifyBearerToken(authHeader, expectedToken) {
+function verifyBearerToken(authHeader, expectedTokenDigest) {
   if (typeof authHeader !== "string") {
     return false;
   }
@@ -29,7 +41,7 @@ function verifyBearerToken(authHeader, expectedToken) {
   if (!provided) {
     return false;
   }
-  return crypto.timingSafeEqual(sha256(provided), sha256(expectedToken));
+  return crypto.timingSafeEqual(sha256(provided), expectedTokenDigest);
 }
 
 function extractRawBearerToken(authHeader) {
@@ -40,16 +52,34 @@ function extractRawBearerToken(authHeader) {
   return match ? match[1].trim() : "";
 }
 
-function sendJson(res, statusCode, body, extraHeaders = {}) {
-  const payload = JSON.stringify(body);
-  res.writeHead(statusCode, {
+function acceptsGzip(req) {
+  const enc = req?.headers?.["accept-encoding"];
+  return typeof enc === "string" && /\bgzip\b/i.test(enc);
+}
+
+async function sendJson(res, statusCode, body, extraHeaders = {}, req = null) {
+  const payloadBuf = Buffer.from(JSON.stringify(body), "utf8");
+  const headers = {
     "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(payload, "utf8"),
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
+    ...SECURITY_HEADERS,
     ...extraHeaders,
-  });
-  res.end(payload);
+  };
+
+  if (payloadBuf.length >= GZIP_MIN_BYTES && acceptsGzip(req)) {
+    const compressed = await gzipAsync(payloadBuf, { level: 1 });
+    if (compressed.length < payloadBuf.length) {
+      headers["Content-Encoding"] = "gzip";
+      headers["Content-Length"] = compressed.length;
+      headers["Vary"] = headers["Vary"] ? `${headers["Vary"]}, Accept-Encoding` : "Accept-Encoding";
+      res.writeHead(statusCode, headers);
+      res.end(compressed);
+      return;
+    }
+  }
+
+  headers["Content-Length"] = payloadBuf.length;
+  res.writeHead(statusCode, headers);
+  res.end(payloadBuf);
 }
 
 async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
@@ -93,6 +123,9 @@ async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
   if (!isPlainObject(parsed)) {
     throw new HttpError(400, "invalid_body", "Request body must be a JSON object.");
   }
+  if (hasForbiddenPrototypeKey(parsed)) {
+    throw new HttpError(400, "invalid_body", "Request body contains disallowed property keys.");
+  }
 
   return parsed;
 }
@@ -111,6 +144,7 @@ async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
  */
 export function createAppServer(config, store, options = {}) {
   const allowedOriginSet = new Set(config.allowedOrigins);
+  const expectedTokenDigest = sha256(config.token);
   let onlineDispatchPromise = null;
 
   async function getOnlineDispatch() {
@@ -149,8 +183,7 @@ export function createAppServer(config, store, options = {}) {
 
       if (req.method === "OPTIONS") {
         res.writeHead(204, {
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "no-store",
+          ...SECURITY_HEADERS,
           ...corsHeaders,
         });
         res.end();
@@ -162,7 +195,7 @@ export function createAppServer(config, store, options = {}) {
 
       // Only guest endpoint: GET /health
       if (req.method === "GET" && pathname === "/health") {
-        sendJson(res, 200, { ok: true }, corsHeaders);
+        await sendJson(res, 200, { ok: true }, corsHeaders, req);
         return;
       }
 
@@ -212,33 +245,34 @@ export function createAppServer(config, store, options = {}) {
           return;
         }
 
-        sendJson(res, result.status, result.body ?? {}, corsHeaders);
+        await sendJson(res, result.status, result.body ?? {}, corsHeaders, req);
         return;
       }
 
       // All other endpoints require bearer authentication.
-      if (!verifyBearerToken(req.headers.authorization, config.token)) {
-        sendJson(
+      if (!verifyBearerToken(req.headers.authorization, expectedTokenDigest)) {
+        await sendJson(
           res,
           401,
           { error: "unauthorized" },
           {
             ...corsHeaders,
             "WWW-Authenticate": "Bearer",
-          }
+          },
+          req
         );
         return;
       }
 
       if (req.method === "GET" && pathname === "/status") {
         const status = await store.getStatus();
-        sendJson(res, 200, status, corsHeaders);
+        await sendJson(res, 200, status, corsHeaders, req);
         return;
       }
 
       if (req.method === "GET" && pathname === "/files") {
         const files = await store.listFiles();
-        sendJson(res, 200, files, corsHeaders);
+        await sendJson(res, 200, files, corsHeaders, req);
         return;
       }
 
@@ -261,14 +295,14 @@ export function createAppServer(config, store, options = {}) {
           mutationId: body.mutationId,
           item: body.item,
         });
-        sendJson(res, 200, record, corsHeaders);
+        await sendJson(res, 200, record, corsHeaders, req);
         return;
       }
 
       if (req.method === "POST" && pathname === "/jobs") {
         const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
         const job = await store.runSummaryJob(body.values);
-        sendJson(res, 201, job, corsHeaders);
+        await sendJson(res, 201, job, corsHeaders, req);
         return;
       }
 
@@ -280,11 +314,11 @@ export function createAppServer(config, store, options = {}) {
           timeoutMs: options.aiTimeoutMs,
           maxResponseBytes: options.aiMaxResponseBytes,
         });
-        sendJson(res, 200, result, corsHeaders);
+        await sendJson(res, 200, result, corsHeaders, req);
         return;
       }
 
-      sendJson(res, 404, { error: "not_found" }, corsHeaders);
+      await sendJson(res, 404, { error: "not_found" }, corsHeaders, req);
     } catch (err) {
       if (res.headersSent) {
         res.destroy();

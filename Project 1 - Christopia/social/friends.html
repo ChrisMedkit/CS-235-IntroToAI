@@ -3,12 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Friends</title>
     <script src="../js/embedded.js"></script>
+    <link rel="modulepreload" href="../js/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
     <link rel="stylesheet" href="../css/style.css" />
     <link rel="stylesheet" href="../css/embedded.css" />
+    <link rel="stylesheet" href="../css/social-pages.css" />
   </head>
   <body data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -77,8 +81,7 @@
               src="../images/badges/christopia.svg"
               alt="The Christopia 88 by 31 button"
               width="88"
-              height="31"
-            />
+              height="31" loading="lazy" decoding="async" />
             <label for="button-code">Copy this HTML</label>
             <textarea id="button-code" rows="4" readonly>
 &lt;a href="https://chrismedkit.github.io/CS-235-IntroToAI/Project%201%20-%20Christopia/index.html"&gt;&lt;img src="https://chrismedkit.github.io/CS-235-IntroToAI/Project%201%20-%20Christopia/images/badges/christopia.svg" alt="Christopia" width="88" height="31"&gt;&lt;/a&gt;</textarea
@@ -134,18 +137,17 @@
       <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
       <ul class="badges" aria-label="Site badges">
         <li>
-          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" />
+          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
-          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
           <img
             src="../images/badges/any-browser.svg"
             alt="Best viewed in any browser"
             width="88"
-            height="31"
-          />
+            height="31" loading="lazy" decoding="async" />
         </li>
       </ul>
       <p>

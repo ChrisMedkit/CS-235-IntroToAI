@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Social</title>
+    <link rel="modulepreload" href="../js/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
     <link rel="stylesheet" href="../css/style.css" />
@@ -66,14 +69,14 @@
           <ul class="tool-gallery" id="tool-gallery" data-section="social">
             <li class="tool-card">
               <a href="../social/forum.html">
-                <img src="../images/forum.svg" alt="Forum preview" width="640" height="360" />
+                <img src="../images/forum.svg" alt="Forum preview" width="640" height="360" loading="lazy" decoding="async" />
                 <h3>Forum</h3>
                 <p>Threads and replies for classes, projects and anything else.</p>
               </a>
             </li>
             <li class="tool-card">
               <a href="../social/events.html">
-                <img src="../images/events.svg" alt="Events preview" width="640" height="360" />
+                <img src="../images/events.svg" alt="Events preview" width="640" height="360" loading="lazy" decoding="async" />
                 <h3>Events</h3>
                 <p>Create events, RSVP, and add them to your calendar.</p>
               </a>
@@ -84,15 +87,14 @@
                   src="../images/journal.svg"
                   alt="Private Journal preview"
                   width="640"
-                  height="360"
-                />
+                  height="360" loading="lazy" decoding="async" />
                 <h3>Private Journal</h3>
                 <p>Password-locked, encrypted notes with a Notion-style editor.</p>
               </a>
             </li>
             <li class="tool-card">
               <a href="../social/friends.html">
-                <img src="../images/friends.svg" alt="Friends preview" width="640" height="360" />
+                <img src="../images/friends.svg" alt="Friends preview" width="640" height="360" loading="lazy" decoding="async" />
                 <h3>Friends</h3>
                 <p>Friends' buttons, neighbor sites and a guestbook.</p>
               </a>
@@ -106,18 +108,17 @@
       <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
       <ul class="badges" aria-label="Site badges">
         <li>
-          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" />
+          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
-          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
           <img
             src="../images/badges/any-browser.svg"
             alt="Best viewed in any browser"
             width="88"
-            height="31"
-          />
+            height="31" loading="lazy" decoding="async" />
         </li>
       </ul>
       <p>

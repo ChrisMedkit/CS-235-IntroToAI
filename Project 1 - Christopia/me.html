@@ -3,10 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Me</title>
+    <link rel="modulepreload" href="js/script.js" />
     <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="vendor/98.css/98.css" />
     <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/me.css" />
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -42,13 +46,18 @@
       <div class="desk-layout">
         <article class="sticky-note note-about" id="about" aria-labelledby="about-heading">
           <h2 id="about-heading">about.txt</h2>
-          <img
-            class="me-photo"
-            src="images/me/me.jpg"
-            alt="Chris in a maroon long-sleeve shirt, slouched in a striped camp chair with a takeout tray, giving the camera a sleepy look"
-            width="96"
-            height="96"
-          />
+          <picture>
+            <source srcset="images/me/me.webp" type="image/webp" />
+            <img
+              class="me-photo"
+              src="images/me/me.jpg"
+              alt="Chris in a maroon long-sleeve shirt, slouched in a striped camp chair with a takeout tray, giving the camera a sleepy look"
+              width="96"
+              height="96"
+              fetchpriority="high"
+              decoding="async"
+            />
+          </picture>
           <p>Hello im Chris, enjoy</p>
           <dl class="facts">
             <div>
@@ -88,21 +97,21 @@
           <ul>
             <li class="scene-item desk-calculator">
               <a href="tools.html"
-                ><img src="images/me/calculator.svg" alt="" /><span class="scene-label"
+                ><img src="images/me/calculator.svg" alt="" width="120" height="120" loading="lazy" decoding="async" /><span class="scene-label"
                   ><span class="visually-hidden">Calculator: </span>Tools</span
                 ></a
               >
             </li>
             <li class="scene-item desk-notebook">
               <a href="social/journal.html"
-                ><img src="images/me/notebook.svg" alt="" /><span class="scene-label"
+                ><img src="images/me/notebook.svg" alt="" width="120" height="120" loading="lazy" decoding="async" /><span class="scene-label"
                   ><span class="visually-hidden">Notebook: </span>Journal</span
                 ></a
               >
             </li>
             <li class="scene-item desk-phone">
               <a href="social/index.html"
-                ><img src="images/me/phone.svg" alt="" /><span class="scene-label"
+                ><img src="images/me/phone.svg" alt="" width="120" height="120" loading="lazy" decoding="async" /><span class="scene-label"
                   ><span class="visually-hidden">Phone: </span>Social</span
                 ></a
               >
@@ -112,21 +121,21 @@
                 href="https://open.spotify.com/user/7uwuwcvbcmrpahqd10aedct3b"
                 target="_blank"
                 rel="noopener noreferrer"
-                ><img src="images/me/headphones.svg" alt="" /><span class="scene-label"
+                ><img src="images/me/headphones.svg" alt="" width="120" height="120" loading="lazy" decoding="async" /><span class="scene-label"
                   ><span class="visually-hidden">Headphones: </span>Spotify</span
                 ></a
               >
             </li>
             <li class="scene-item desk-floppy">
               <a href="home.html#services"
-                ><img src="images/stickers/floppy.svg" alt="" /><span class="scene-label"
+                ><img src="images/stickers/floppy.svg" alt="" width="120" height="120" loading="lazy" decoding="async" /><span class="scene-label"
                   ><span class="visually-hidden">Floppy disk: </span>Services</span
                 ></a
               >
             </li>
             <li class="scene-item desk-polaroid">
               <a href="#about"
-                ><img src="images/me/polaroid.svg" alt="" /><span class="scene-label"
+                ><img src="images/me/polaroid.svg" alt="" width="120" height="120" loading="lazy" decoding="async" /><span class="scene-label"
                   ><span class="visually-hidden">Photo: </span>About me</span
                 ></a
               >
@@ -154,17 +163,16 @@
     <footer class="site-footer">
       <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
       <ul class="badges" aria-label="Site badges">
-        <li><img src="images/badges/christopia.svg" alt="Christopia" width="88" height="31" /></li>
+        <li><img src="images/badges/christopia.svg" alt="Christopia" width="88" height="31" loading="lazy" decoding="async" /></li>
         <li>
-          <img src="images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+          <img src="images/badges/math-inside.svg" alt="Math inside" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
           <img
             src="images/badges/any-browser.svg"
             alt="Best viewed in any browser"
             width="88"
-            height="31"
-          />
+            height="31" loading="lazy" decoding="async" />
         </li>
       </ul>
       <p>

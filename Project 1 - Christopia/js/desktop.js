@@ -814,7 +814,7 @@ function openApp(appId, { launcher } = {}) {
   const standalone = el("a", {
     href: tool.href,
     target: "_blank",
-    rel: "noopener",
+    rel: "noopener noreferrer",
     textContent: "Open in new tab",
   });
   const menuBtn = el(
@@ -864,7 +864,15 @@ function openApp(appId, { launcher } = {}) {
   );
 
   const actions = el("div", { className: "app-actions" }, standalone, menuBtn, minBtn, maxBtn, closeBtn);
-  const frame = el("iframe", { className: "app-frame", title, src: tool.href });
+  const frame = el("iframe", {
+    className: "app-frame",
+    title,
+    src: tool.href,
+    allow:
+      tool.id === "scanner"
+        ? "camera 'self'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'"
+        : "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'",
+  });
   const handles = RESIZE_EDGES.map((edge) => {
     const h = el("div", { className: "app-resize", ariaHidden: "true" });
     h.dataset.edge = edge;
@@ -1501,9 +1509,40 @@ document.addEventListener("DOMContentLoaded", async () => {
   installFiles(shell);
   await installSession(shell);
 
-  void import("./universe.js")
-    .then(({ installUniverse }) => installUniverse?.(shell))
-    .catch(() => {
-      /* Universe view is optional; keep desktop functional if unavailable. */
-    });
+  const universeBar = document.getElementById("universe-bar");
+  const universeOpenBtn = document.getElementById("universe-open");
+  if (universeBar && universeOpenBtn) {
+    universeBar.hidden = false;
+    universeOpenBtn.hidden = false;
+    let universeBoot = null;
+    const ensureUniverse = () => {
+      if (!universeBoot) {
+        universeBoot = import("./universe.js")
+          .then(({ installUniverse }) => installUniverse?.(shell) ?? null)
+          .catch(() => {
+            universeBoot = null;
+            return null;
+          });
+      }
+      return universeBoot;
+    };
+    universeOpenBtn.addEventListener("pointerenter", () => void ensureUniverse(), { once: true });
+    universeOpenBtn.addEventListener("focus", () => void ensureUniverse(), { once: true });
+    const warmUniverse = () => setTimeout(() => void ensureUniverse(), 0);
+    if (document.readyState === "complete") warmUniverse();
+    else window.addEventListener("load", warmUniverse, { once: true });
+    universeOpenBtn.addEventListener(
+      "click",
+      async (e) => {
+        if (universeOpenBtn.dataset.universeWired === "true") return;
+        e.preventDefault();
+        const handle = await ensureUniverse();
+        if (handle) {
+          universeOpenBtn.dataset.universeWired = "true";
+          handle.open?.();
+        }
+      },
+      { capture: true },
+    );
+  }
 });

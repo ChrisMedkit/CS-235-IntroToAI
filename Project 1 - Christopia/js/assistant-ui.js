@@ -4,7 +4,7 @@
 // local-only voice controls with explicit activation, and action preview integration.
 
 import { listSources, searchSources, offlineTutor, askModel } from "./assistant-core.js";
-import { initAssistantActions } from "./assistant-actions.js";
+import { loadStylesheetOnce } from "./vendor-loader.js";
 import {
   listTutorTopics,
   createTutorSession,
@@ -12,6 +12,8 @@ import {
   buildTutorDriveQuery,
   getCanonicalTutorSolution,
 } from "./assistant-tutor.js";
+
+const ASSISTANT_ACTIONS_CSS_URL = new URL("../css/assistant-actions.css", import.meta.url).href;
 
 function isLoopbackHostname(hostname) {
   if (typeof hostname !== "string") return false;
@@ -1093,14 +1095,32 @@ export function initAssistantUI() {
     );
   }
 
-  // Initialize action preview section.
+  // Defer action preview bundle + stylesheet until after initial paint so startup stays light.
   if (actionsRoot) {
-    actionsHandle = initAssistantActions({
-      root: actionsRoot,
-      notify,
-      getSelectedIds,
-      getLastAnswer,
-    });
+    const mountActions = () => {
+      if (cleanedUp) return;
+      void Promise.all([
+        loadStylesheetOnce(ASSISTANT_ACTIONS_CSS_URL),
+        import("./assistant-actions.js"),
+      ])
+        .then(([, mod]) => {
+          if (cleanedUp || !actionsRoot.isConnected) return;
+          actionsHandle = mod.initAssistantActions({
+            root: actionsRoot,
+            notify,
+            getSelectedIds,
+            getLastAnswer,
+          });
+        })
+        .catch(() => {
+          // Keep core Assistant chat & tutor operational if action preview fails to load.
+        });
+    };
+    if (typeof window !== "undefined" && document.readyState !== "complete") {
+      window.addEventListener("load", () => setTimeout(mountActions, 0), { once: true, ...listenerOpts });
+    } else {
+      setTimeout(mountActions, 0);
+    }
   }
 
   function suspend() {

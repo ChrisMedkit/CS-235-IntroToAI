@@ -1,7 +1,79 @@
-// Matrix Lab page. RREF is ours (utils.js, with steps); det/inv/eigs use the math global (math.js).
+// Matrix Lab page. RREF (utils.js), transpose, determinant, and inverse run natively;
+// eigenvalues lazily load bundled math.js on demand.
 import { parseMatrix, rref, formatNumber } from "./utils.js";
+import { loadScriptOnce } from "./vendor-loader.js";
 
+const MATHJS_URL = new URL("../vendor/mathjs/math.min.js", import.meta.url).href;
 const $ = (id) => document.getElementById(id);
+
+async function ensureMathJs() {
+  if (typeof globalThis.math === "undefined") {
+    await loadScriptOnce(MATHJS_URL);
+  }
+  return globalThis.math;
+}
+
+/** Exact-enough Gaussian elimination with partial pivoting for real square matrices. */
+function nativeDet(A) {
+  const n = A.length;
+  const M = A.map((row) => row.slice());
+  let det = 1;
+  for (let col = 0; col < n; col++) {
+    let pivotRow = col;
+    let maxVal = Math.abs(M[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      const v = Math.abs(M[r][col]);
+      if (v > maxVal) {
+        maxVal = v;
+        pivotRow = r;
+      }
+    }
+    if (maxVal < 1e-12) return 0;
+    if (pivotRow !== col) {
+      [M[col], M[pivotRow]] = [M[pivotRow], M[col]];
+      det = -det;
+    }
+    const pivot = M[col][col];
+    det *= pivot;
+    for (let r = col + 1; r < n; r++) {
+      const factor = M[r][col] / pivot;
+      if (factor === 0) continue;
+      for (let c = col + 1; c < n; c++) M[r][c] -= factor * M[col][c];
+    }
+  }
+  return Object.is(det, -0) ? 0 : det;
+}
+
+/** Gauss-Jordan inverse with partial pivoting on [A | I]. */
+function nativeInv(A) {
+  const n = A.length;
+  const aug = A.map((row, i) => [
+    ...row,
+    ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)),
+  ]);
+  for (let col = 0; col < n; col++) {
+    let pivotRow = col;
+    let maxVal = Math.abs(aug[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      const v = Math.abs(aug[r][col]);
+      if (v > maxVal) {
+        maxVal = v;
+        pivotRow = r;
+      }
+    }
+    if (maxVal < 1e-12) return null;
+    if (pivotRow !== col) [aug[col], aug[pivotRow]] = [aug[pivotRow], aug[col]];
+    const pivot = aug[col][col];
+    for (let c = 0; c < 2 * n; c++) aug[col][c] /= pivot;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = aug[r][col];
+      if (factor === 0) continue;
+      for (let c = 0; c < 2 * n; c++) aug[r][c] -= factor * aug[col][c];
+    }
+  }
+  return aug.map((row) => row.slice(n));
+}
 
 /** A number, or a math.js Complex from eigs, as text: 2, 0.5, 1 + 2i. */
 function formatValue(v) {
@@ -40,7 +112,7 @@ const para = (text) => Object.assign(document.createElement("p"), { textContent:
  * @param {number[][]} A
  * @param {"rref"|"det"|"inv"|"eigs"|"transpose"} op
  */
-function compute(A, op) {
+async function compute(A, op) {
   const result = $("matrix-result");
   const steps = $("matrix-steps");
   result.replaceChildren();
@@ -70,21 +142,24 @@ function compute(A, op) {
     Object.assign(document.createElement("li"), { textContent: "Steps are shown for RREF only." }),
   );
   if (op === "transpose") {
-    result.append(para(`Transpose (${A[0].length}×${A.length}):`), matrixTable(math.transpose(A)));
+    const transposed = A[0].map((_, j) => A.map((row) => row[j]));
+    result.append(para(`Transpose (${A[0].length}×${A.length}):`), matrixTable(transposed));
   } else if (op === "det") {
     requireSquare(A, "The determinant");
-    result.append(para(`det(A) = ${formatNumber(math.det(A))}`));
+    result.append(para(`det(A) = ${formatNumber(nativeDet(A))}`));
   } else if (op === "inv") {
     requireSquare(A, "The inverse");
     // A zero row in the RREF means singular; safer than det ≈ 0, which depends on the entries' scale.
-    if (rref(A).matrix.some((row) => row.every((v) => v === 0))) {
+    const inv = rref(A).matrix.some((row) => row.every((v) => v === 0)) ? null : nativeInv(A);
+    if (!inv) {
       result.append(para("This matrix is singular (determinant 0), so it has no inverse."));
     } else {
-      result.append(para("A⁻¹ ="), matrixTable(math.inv(A)));
+      result.append(para("A⁻¹ ="), matrixTable(inv));
     }
   } else if (op === "eigs") {
     requireSquare(A, "Eigenvalues");
-    const { values } = math.eigs(A);
+    const mathLib = await ensureMathJs();
+    const { values } = mathLib.eigs(A);
     const list = document.createElement("ul");
     for (const v of values) {
       list.append(
@@ -97,12 +172,12 @@ function compute(A, op) {
 
 document.addEventListener("DOMContentLoaded", () => {
   const form = $("matrix-form");
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     $("matrix-error").textContent = "";
     try {
       const A = parseMatrix($("matrix-text").value);
-      compute(A, document.querySelector('[name="op"]:checked').value);
+      await compute(A, document.querySelector('[name="op"]:checked').value);
     } catch (err) {
       $("matrix-result").replaceChildren();
       $("matrix-steps").replaceChildren();

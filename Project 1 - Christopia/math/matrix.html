@@ -3,8 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Matrix Lab</title>
     <script src="../js/embedded.js"></script>
+    <link rel="modulepreload" href="../js/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
     <link rel="stylesheet" href="../css/style.css" />
@@ -122,18 +125,17 @@
       <p>You are visitor <span class="hit-counter">000000</span> (from this browser)</p>
       <ul class="badges" aria-label="Site badges">
         <li>
-          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" />
+          <img src="../images/badges/christopia.svg" alt="Christopia" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
-          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" />
+          <img src="../images/badges/math-inside.svg" alt="Math inside" width="88" height="31" loading="lazy" decoding="async" />
         </li>
         <li>
           <img
             src="../images/badges/any-browser.svg"
             alt="Best viewed in any browser"
             width="88"
-            height="31"
-          />
+            height="31" loading="lazy" decoding="async" />
         </li>
       </ul>
       <p>
@@ -147,8 +149,7 @@
       </p>
     </footer>
 
-    <script src="../vendor/mathjs/math.min.js"></script>
     <script type="module" src="../js/script.js"></script>
-    <script type="module" src="../js/matrix.js"></script>
+    <script type="module" src="../js/matrix.js" data-mathjs="../vendor/mathjs/math.min.js"></script>
   </body>
 </html>

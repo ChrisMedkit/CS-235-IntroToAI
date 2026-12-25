@@ -518,6 +518,25 @@ export function mount({ root, notify } = {}) {
     updateTimeDisplay();
   }
 
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (ch) => {
+      switch (ch) {
+        case "&":
+          return "&amp;";
+        case "<":
+          return "&lt;";
+        case ">":
+          return "&gt;";
+        case '"':
+          return "&quot;";
+        case "'":
+          return "&#39;";
+        default:
+          return ch;
+      }
+    });
+  }
+
   function renderPanel() {
     for (const btn of tabBtns) {
       const selected = btn.dataset.tab === activeLibraryTab;
@@ -531,10 +550,10 @@ export function mount({ root, notify } = {}) {
             .map((cd) => {
               const isCurrent = activeSourceType === "cd" && activeSourceId === cd.id;
               return `
-                <button type="button" class="music-deck__source-card" data-select-cd="${cd.id}" aria-current="${isCurrent}">
+                <button type="button" class="music-deck__source-card" data-select-cd="${escapeHtml(cd.id)}" aria-current="${isCurrent}">
                   <span class="music-deck__source-thumb">${renderDiscArtSvg(cd.artKey)}</span>
                   <span class="music-deck__source-info">
-                    <span class="music-deck__source-name">${cd.name}</span>
+                    <span class="music-deck__source-name">${escapeHtml(cd.name)}</span>
                     <span class="music-deck__source-sub">${cd.trackIds.length} tracks • Virtual CD</span>
                   </span>
                 </button>
@@ -553,10 +572,10 @@ export function mount({ root, notify } = {}) {
             .map((st) => {
               const isCurrent = activeSourceType === "station" && activeSourceId === st.id;
               return `
-                <button type="button" class="music-deck__source-card" data-select-station="${st.id}" aria-current="${isCurrent}">
+                <button type="button" class="music-deck__source-card" data-select-station="${escapeHtml(st.id)}" aria-current="${isCurrent}">
                   <span class="music-deck__source-thumb">${renderDiscArtSvg(st.id)}</span>
                   <span class="music-deck__source-info">
-                    <span class="music-deck__source-name">${st.name}</span>
+                    <span class="music-deck__source-name">${escapeHtml(st.name)}</span>
                     <span class="music-deck__source-sub">${st.trackIds.length} tracks • Offline Radio</span>
                   </span>
                 </button>
@@ -581,12 +600,12 @@ export function mount({ root, notify } = {}) {
             (item, idx) => `
           <li class="music-deck__queue-item" data-active="${idx === currentIndex}">
             <button type="button" class="music-deck__queue-btn" data-queue-index="${idx}">
-              <span class="music-deck__queue-name">${idx + 1}. ${item.title}</span>
+              <span class="music-deck__queue-name">${idx + 1}. ${escapeHtml(item.title)}</span>
               <span class="music-deck__queue-dur">${item.duration > 0 ? formatTime(item.duration) : "LOCAL"}</span>
             </button>
             ${
               item.isLocal
-                ? `<button type="button" class="music-deck__queue-remove" data-remove-index="${idx}" aria-label="Remove ${item.title}">&times;</button>`
+                ? `<button type="button" class="music-deck__queue-remove" data-remove-index="${idx}" aria-label="Remove ${escapeHtml(item.title)}">&times;</button>`
                 : ""
             }
           </li>

@@ -1,0 +1,251 @@
+/* ---------- Sorting ---------- */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px; /* 120 bars must fit a 375 px phone */
+  height: 320px;
+  padding: 0.5rem;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+}
+.bar {
+  flex: 1;
+  min-width: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--gloss-accent);
+}
+.bar.comparing {
+  background: #ffcf3f;
+}
+.bar.swapping {
+  background: #ff6b6b;
+}
+.bar.sorted {
+  background: #4cd08a;
+}
+.pseudocode {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  padding-left: 2rem;
+}
+.pseudocode li {
+  white-space: pre;
+  padding: 0 0.3rem;
+}
+.pseudocode li.active {
+  background: var(--select);
+  color: #ffffff;
+}
+
+/* ---------- Data structures ---------- */
+.ds-scroll {
+  overflow-x: auto;
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  padding: 0.5rem 0;
+}
+.ds-canvas {
+  display: block;
+  margin: 0 auto; /* centered when small; auto margins drop to 0 when it overflows */
+}
+/* SVG nodes drawn by structures.js. .hit = on the search path, .focus = the target. */
+.ds-node rect,
+.ds-node circle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.ds-node text,
+.ds-label {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 15px;
+  dominant-baseline: central;
+}
+.ds-node text {
+  fill: var(--text);
+  text-anchor: middle;
+}
+.ds-node.hit rect,
+.ds-node.hit circle {
+  fill: #ffe94a;
+  stroke: #c9a800;
+}
+.ds-node.hit text {
+  fill: #1b2733;
+}
+.ds-node.focus rect,
+.ds-node.focus circle {
+  fill: var(--accent);
+  stroke: var(--accent-strong);
+}
+.ds-node.focus text {
+  fill: #ffffff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-node.hit,
+  .ds-node.focus {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ds-pop 0.45s ease-out both;
+    animation-delay: var(--d, 0ms);
+  }
+}
+@keyframes ds-pop {
+  from {
+    transform: scale(1.25);
+  }
+}
+.ds-edge {
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.ds-arrowhead {
+  fill: var(--muted);
+}
+.ds-pointer {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.ds-label {
+  fill: var(--muted);
+}
+.log {
+  max-height: 14rem;
+  overflow-y: auto;
+  font-size: 0.9rem;
+}
+
+/* ---------- Graphs ---------- */
+.grid-board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 41), 1fr);
+  gap: 1px;
+  background: var(--border); /* shows through the 1px gaps as grid lines */
+  border: 2px solid transparent;
+  box-shadow: var(--bevel-in);
+  overflow: hidden;
+  touch-action: none; /* drag to draw on touch screens */
+}
+.cell {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+.grid-board .cell:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.grid-board .cell:active {
+  transform: none; /* the shared button press effect would jiggle the grid */
+}
+.cell:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+/* background-color (not the shorthand) so the weight dot survives visited/path colors. */
+.cell.wall {
+  background-color: #34495e;
+}
+.cell.weight {
+  background-color: #f5b041;
+  background-image: radial-gradient(circle, #8a5a00 28%, transparent 32%);
+}
+.cell.visited {
+  background-color: #9fdcf7;
+}
+.cell.path {
+  background-color: #ffe94a;
+}
+.cell.start {
+  background-color: #2ecc71;
+}
+.cell.end {
+  background-color: #e74c3c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cell.visited,
+  .cell.path {
+    animation: cell-in 0.3s ease-out;
+  }
+}
+@keyframes cell-in {
+  from {
+    transform: scale(0.4);
+  }
+}
+.legend {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+.legend .cell {
+  display: inline-block;
+  width: 1rem;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+}
+
+/* ---------- Regex ---------- */
+.regex-input {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--mono);
+  font-size: 1.2rem;
+}
+.regex-input input {
+  font-family: var(--mono);
+}
+#regex-pattern {
+  flex: 1;
+  min-width: 0;
+}
+.token-palette h3 {
+  font-size: 0.95rem;
+  margin: 0.75rem 0 0.35rem;
+}
+.token-palette button {
+  padding: 0.25rem 0.7rem;
+}
+.explain {
+  font-size: 0.9rem;
+}
+.explain code,
+.data-table code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0 0.3rem;
+}
+.highlight {
+  white-space: pre-wrap;
+  font-family: var(--mono);
+  background: var(--surface);
+  box-shadow: var(--bevel-in);
+  padding: 0.6rem;
+  min-height: 3rem;
+}
+.highlight .empty-match {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin: 0 -1px;
+  vertical-align: text-bottom;
+  background: #e74c3c;
+}
+#regex-flags-help code {
+  font-weight: 700;
+}
+.highlight mark {
+  background: #ffe94a;
+  color: #1b2733;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #c9a800;
+}

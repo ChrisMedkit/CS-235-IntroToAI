@@ -4,7 +4,28 @@
 // Decrypted pages: [{id, parentId, order, icon, title, blocks: [{id, type, text, html?, checked?, body?, open?}],
 //                    favorite, trashed, createdAt, updatedAt}]
 import { el } from "./dom.js";
+import { loadScriptOnce, loadStylesheetOnce } from "./vendor-loader.js";
 import { isConflictError, loadRecord, saveRecord } from "./storage.js";
+
+const KATEX_CSS_URL = new URL("../vendor/katex/katex.min.css", import.meta.url).href;
+const KATEX_JS_URL = new URL("../vendor/katex/katex.min.js", import.meta.url).href;
+let katexLoadPromise = null;
+
+function ensureKatexLoaded() {
+  if (typeof globalThis.katex !== "undefined") return Promise.resolve(true);
+  if (!katexLoadPromise) {
+    katexLoadPromise = Promise.all([
+      loadStylesheetOnce(KATEX_CSS_URL),
+      loadScriptOnce(KATEX_JS_URL),
+    ])
+      .then(() => typeof globalThis.katex !== "undefined")
+      .catch(() => {
+        katexLoadPromise = null;
+        return false;
+      });
+  }
+  return katexLoadPromise;
+}
 import {
   deriveKey,
   encryptJSON,
@@ -1136,7 +1157,7 @@ function renderBreadcrumb(page) {
 /* ---------------- Blocks ---------------- */
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const KEEP = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u" };
+const KEEP = Object.assign(Object.create(null), { B: "b", STRONG: "b", I: "i", EM: "i", U: "u" });
 
 /** Only bold / italic / underline / line breaks survive; everything else becomes its text. */
 function cleanHtml(html) {
@@ -1149,7 +1170,7 @@ function cleanHtml(html) {
         if (n.nodeType !== Node.ELEMENT_NODE) return "";
         if (n.tagName === "BR") return "<br>";
         const inner = walk(n);
-        if (KEEP[n.tagName]) return `<${KEEP[n.tagName]}>${inner}</${KEEP[n.tagName]}>`;
+        if (Object.hasOwn(KEEP, n.tagName)) return `<${KEEP[n.tagName]}>${inner}</${KEEP[n.tagName]}>`;
         return n.tagName === "DIV" || n.tagName === "P" ? `<br>${inner}` : inner;
       })
       .join("");
@@ -1185,9 +1206,22 @@ function renderMath(row) {
   const out = row.querySelector(".math-out");
   const block = row.querySelector(".block");
   const tex = (block.innerText ?? block.textContent ?? "").trim();
-  if (!tex) out.textContent = "Empty equation: click to write LaTeX";
-  else if (typeof katex !== "undefined") katex.render(tex, out, { throwOnError: false, displayMode: true });
-  else out.textContent = tex;
+  if (!tex) {
+    out.textContent = "Empty equation: click to write LaTeX";
+    return;
+  }
+  if (typeof globalThis.katex !== "undefined") {
+    globalThis.katex.render(tex, out, { throwOnError: false, displayMode: true });
+    return;
+  }
+  out.textContent = tex;
+  void ensureKatexLoaded().then((ready) => {
+    if (!ready || !row.isConnected) return;
+    const latestTex = (row.querySelector(".block")?.innerText ?? row.querySelector(".block")?.textContent ?? "").trim();
+    if (latestTex) {
+      globalThis.katex.render(latestTex, out, { throwOnError: false, displayMode: true });
+    }
+  });
 }
 
 function blockRow(b) {
