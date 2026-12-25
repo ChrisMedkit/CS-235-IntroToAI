@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="css/style.css" />
     <link rel="stylesheet" href="css/windows.css" />
     <link rel="stylesheet" href="css/widgets.css" />
+    <link rel="stylesheet" href="css/workspaces.css" />
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -42,6 +43,13 @@
     <main class="desktop-main">
       <h1 class="visually-hidden">Tools</h1>
       <div class="universe-bar" id="universe-bar" hidden>
+        <div
+          class="workspace-bar"
+          id="workspace-bar"
+          role="toolbar"
+          aria-label="Workspaces and window snap"
+          hidden
+        ></div>
         <button type="button" id="universe-open" class="universe-open-btn" hidden>
           <svg
             class="universe-planet-icon"

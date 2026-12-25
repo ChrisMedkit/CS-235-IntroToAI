@@ -1,5 +1,7 @@
 # Christopia
 
+[Arrange windows across desktops and plan a week of practice](docs/release-uv.md)
+
 [Performance measurements, account access and backup verification](docs/release-st.md)
 
 [Personalize the desktop and find files in Drive](docs/release-qr.md)

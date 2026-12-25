@@ -1,0 +1,230 @@
+/* Christopia Workspaces: compact Win98 glass-blue workspace switcher, move select, and snap picker. */
+
+[data-workspace-inactive="true"],
+.desktop-window[data-workspace-inactive="true"],
+.app-window[data-workspace-inactive="true"],
+.app-task-button[data-workspace-inactive="true"] {
+  display: none !important;
+}
+
+.universe-bar {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.workspace-bar[hidden] {
+  display: none;
+}
+
+.workspace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  padding: 3px 6px;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--glass, rgb(236 247 253 / 0.72));
+  background: color-mix(
+    in srgb,
+    var(--glass, rgb(236 247 253 / 0.72)) 88%,
+    var(--surface, #ffffff) 12%
+  );
+  box-shadow: var(--bevel-out);
+  color: var(--text, #000000);
+  font: 700 11px var(--font-ui, Arial, sans-serif);
+}
+
+.workspace-switcher,
+.workspace-snap-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workspace-group-label {
+  margin-right: 2px;
+  color: var(--muted, #444444);
+  font: 700 11px/1 var(--font-ui, Arial, sans-serif);
+  white-space: nowrap;
+}
+
+.workspace-switch-btn,
+.workspace-snap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  background: var(
+    --gloss,
+    linear-gradient(180deg, #ffffff 0%, #f1f8fc 48%, #dceef8 52%, #f4fafd 100%)
+  );
+  box-shadow: var(--bevel-out);
+  color: var(--text, #000000);
+  font: 700 11px/1 var(--font-ui, Arial, sans-serif);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.workspace-switch-btn:hover,
+.workspace-switch-btn:focus-visible,
+.workspace-snap-btn:not(:disabled):hover,
+.workspace-snap-btn:not(:disabled):focus-visible {
+  background: linear-gradient(180deg, #ffffff 0%, #e5f5ff 50%, #cde9fa 100%);
+  outline: 1px dotted var(--accent-strong, #0b5f8f);
+  outline-offset: -3px;
+}
+
+.workspace-switch-btn:active,
+.workspace-switch-btn[aria-pressed="true"],
+.workspace-snap-btn:not(:disabled):active {
+  box-shadow: var(--bevel-in);
+  background: var(--pressed, #cfe8f7);
+}
+
+.workspace-switch-btn[aria-pressed="true"] {
+  background: var(--select, #0b6fa4);
+  color: var(--accent-text, #ffffff);
+}
+
+.workspace-switch-btn[aria-pressed="true"]:focus-visible {
+  outline-color: var(--accent-text, #ffffff);
+}
+
+.workspace-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  background: rgb(255 255 255 / 0.72);
+  box-shadow: var(--bevel-in);
+  color: var(--accent-strong, #0b5f8f);
+  font: 700 10px/1 var(--mono, monospace);
+}
+
+.workspace-switch-btn[aria-pressed="true"] .workspace-count {
+  background: rgb(255 255 255 / 0.92);
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.workspace-move-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workspace-move-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.workspace-move-select {
+  min-height: 24px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  background: var(--surface, #ffffff);
+  box-shadow: var(--bevel-in);
+  color: var(--text, #000000);
+  font: 700 11px/1.2 var(--font-ui, Arial, sans-serif);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.workspace-move-select:focus-visible {
+  outline: 1px dotted var(--accent-strong, #0b5f8f);
+  outline-offset: -3px;
+}
+
+.workspace-move-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.workspace-snap-btn {
+  min-width: 24px;
+  padding: 2px 4px;
+}
+
+.workspace-snap-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.workspace-snap-icon {
+  display: block;
+  flex: none;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .universe-bar {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .workspace-bar {
+    flex: 1 1 100%;
+    width: 100%;
+    margin-right: 0;
+    justify-content: space-between;
+    padding: 5px 6px;
+  }
+
+  .workspace-switch-btn,
+  .workspace-snap-btn,
+  .workspace-move-select {
+    min-height: 30px;
+  }
+
+  .workspace-snap-btn {
+    min-width: 30px;
+  }
+}
+
+@media (max-width: 479px) {
+  .workspace-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .workspace-switcher,
+  .workspace-move-wrap,
+  .workspace-snap-group {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .workspace-move-select {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-bar * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .workspace-bar {
+    border: 1px solid CanvasText;
+  }
+
+  .workspace-switch-btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

@@ -1,0 +1,236 @@
+/* Adaptive Study Plan panel styles (glass-blue Win98, phone-responsive). */
+
+.study-plan-panel {
+  gap: 8px;
+}
+
+.study-plan-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.study-plan-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.study-goal-field {
+  margin: 0;
+  flex: 0 1 150px;
+  min-width: 120px;
+}
+
+.study-goal-field label {
+  margin-top: 0;
+  font-size: 0.85rem;
+}
+
+.study-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.study-progress-bar {
+  width: 100%;
+  height: 12px;
+  background: var(--surface, #ffffff);
+  box-shadow: var(--bevel-in);
+  overflow: hidden;
+}
+
+.study-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: #0b5f8f;
+  transition: width 0.2s ease;
+}
+
+.study-topics-fieldset {
+  margin: 0;
+  padding: 6px 8px 8px;
+  border: 1px solid #8ab8d4;
+  background: rgb(255 255 255 / 0.45);
+  min-width: 0;
+}
+
+.study-topics-fieldset > legend {
+  padding: 0 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-strong, #0b5f8f);
+}
+
+.study-topics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 4px 10px;
+}
+
+.study-topic-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  min-width: 0;
+}
+
+/* 98.css hides inputs and draws a box on an adjacent label. Here the label wraps the input. */
+.study-topic-item input[type="checkbox"] {
+  position: static;
+  appearance: auto;
+  opacity: 1;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--select, #0b6fa4);
+}
+
+.study-topic-item input:focus-visible {
+  outline: 2px solid var(--accent-strong, #0b5f8f);
+  outline-offset: 2px;
+}
+
+.study-topic-item span {
+  overflow-wrap: anywhere;
+}
+
+.study-remember-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--muted, #415563);
+}
+
+.study-remember-row label {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.study-plan-status {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.study-days-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 6px;
+}
+
+.study-day-card {
+  background: var(--surface, #ffffff);
+  box-shadow: var(--bevel-in);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.study-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.84rem;
+  border-bottom: 1px solid #d5e6f2;
+  padding-bottom: 3px;
+}
+
+.study-day-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.82rem;
+}
+
+.study-day-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0;
+}
+
+.study-day-item.is-done {
+  color: #0c4d24;
+}
+
+.study-item-reason {
+  font-size: 0.76rem;
+  color: var(--muted, #415563);
+}
+
+.study-day-empty {
+  font-size: 0.85rem;
+  color: var(--muted, #415563);
+}
+
+.study-coach-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.study-coach-preview {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.study-coach-output {
+  background: #edf7fc;
+  border: 1px solid #8ab8d4;
+  padding: 6px 8px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .study-plan-actions button {
+    flex: 1 1 auto;
+  }
+
+  .study-topics-grid,
+  .study-days-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .study-topic-item {
+    min-height: 36px;
+  }
+
+  .study-topic-item input[type="checkbox"],
+  .study-remember-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .study-day-card {
+    padding: 5px 6px;
+  }
+}

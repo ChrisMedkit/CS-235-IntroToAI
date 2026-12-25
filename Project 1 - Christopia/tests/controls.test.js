@@ -109,6 +109,12 @@ class MockElement {
       this.children.unshift(n);
     }
   }
+  replaceChildren(...nodes) {
+    for (const child of this.children) child.parentNode = null;
+    this.children = [];
+    this.textContent = "";
+    this.append(...nodes);
+  }
   remove() {
     if (!this.parentNode) return;
     const idx = this.parentNode.children.indexOf(this);
@@ -213,6 +219,16 @@ function createMockDocument() {
       if (!list) return;
       const idx = list.indexOf(fn);
       if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatchEvent(event) {
+      const ev = event && typeof event === "object" ? event : { type: String(event) };
+      ev.target = ev.target ?? this;
+      ev.preventDefault = ev.preventDefault ?? (() => {});
+      ev.stopPropagation = ev.stopPropagation ?? (() => {});
+      for (const fn of [...(this.listeners.get(ev.type) ?? [])]) {
+        fn.call(this, ev);
+      }
+      return true;
     },
     getElementById(id) {
       return doc.body.querySelector(`#${id}`);
@@ -403,6 +419,227 @@ test("Astra Settings synchronizes selects, theme swatches, wallpaper thumbnails,
     assert.equal(persisted.shutdownSequence, true);
     assert.equal(persisted.notificationsEnabled, false);
     assert.deepEqual(persisted.disabledApps, ["matrix"]);
+  } finally {
+    controller.destroy();
+    globalThis.document = prevDoc;
+  }
+});
+
+function getText(node) {
+  if (!node) return "";
+  let text = node.textContent ?? "";
+  for (const child of node.children ?? []) {
+    text += getText(child);
+  }
+  return text;
+}
+
+function createMockAppWindow(doc, { id, appId, title, workspace, dirty = false }) {
+  const win = doc.createElement("div");
+  win.id = id;
+  win.dataset.appId = appId;
+  if (workspace !== undefined) win.dataset.workspace = String(workspace);
+  if (dirty) win.dataset.dirty = "true";
+  const titleEl = doc.createElement("span");
+  titleEl.className = "title-bar-text";
+  titleEl.textContent = title;
+  win.append(titleEl);
+  return win;
+}
+
+test("cycleWindow and focus-window-n shortcuts are restricted to current workspace", () => {
+  const prevDoc = globalThis.document;
+  const doc = createMockDocument();
+  globalThis.document = doc;
+
+  let currentWorkspace = 1;
+  let activeWin = null;
+  const focused = [];
+
+  const win1 = createMockAppWindow(doc, { id: "win-1", appId: "calculator", title: "Calculator" }); // default workspace 1
+  const win2 = createMockAppWindow(doc, { id: "win-2", appId: "terminal", title: "Terminal", workspace: "1" });
+  const win3 = createMockAppWindow(doc, { id: "win-3", appId: "archive", title: "Archive", workspace: "2" });
+  const win4 = createMockAppWindow(doc, { id: "win-4", appId: "matrix", title: "Matrix", workspace: "2" });
+  const allWins = [win1, win2, win3, win4];
+  activeWin = win1;
+
+  const shell = {
+    apps: () => allWins,
+    active: () => activeWin,
+    workspace: () => currentWorkspace,
+    focus(win) {
+      focused.push(win);
+      activeWin = win;
+    },
+  };
+
+  const controller = installControls(shell, {
+    document: doc,
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    },
+    storage: createMemoryStorage(),
+  });
+
+  try {
+    // Workspace 1: cycles only between win1 and win2
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "BracketRight", key: "]" });
+    assert.equal(focused.at(-1), win2);
+
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "BracketRight", key: "]" });
+    assert.equal(focused.at(-1), win1);
+
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "BracketLeft", key: "[" });
+    assert.equal(focused.at(-1), win2);
+
+    // focus-window-n on workspace 1
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "Digit1", key: "1" });
+    assert.equal(focused.at(-1), win1);
+
+    const countBeforeOutOfBounds = focused.length;
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "Digit3", key: "3" });
+    assert.equal(focused.length, countBeforeOutOfBounds);
+
+    // Switch to workspace 2: cycles only between win3 and win4
+    currentWorkspace = 2;
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "BracketRight", key: "]" });
+    assert.equal(focused.at(-1), win3);
+
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "Digit2", key: "2" });
+    assert.equal(focused.at(-1), win4);
+
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "BracketLeft", key: "[" });
+    assert.equal(focused.at(-1), win3);
+
+    // Empty workspace 3: does not focus windows on other workspaces
+    currentWorkspace = 3;
+    const countBeforeEmpty = focused.length;
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "BracketRight", key: "]" });
+    doc.dispatchEvent({ type: "keydown", altKey: true, shiftKey: true, code: "Digit1", key: "1" });
+    assert.equal(focused.length, countBeforeEmpty);
+  } finally {
+    controller.destroy();
+    globalThis.document = prevDoc;
+  }
+});
+
+test("Task Manager stays global, labels Desktop N without exposing private data, and focuses any workspace", () => {
+  const prevDoc = globalThis.document;
+  const doc = createMockDocument();
+  globalThis.document = doc;
+
+  const focused = [];
+  const win1 = createMockAppWindow(doc, { id: "win-calc", appId: "calculator", title: "Calculator" });
+  const win2 = createMockAppWindow(doc, {
+    id: "win-journal",
+    appId: "journal",
+    title: "My Secret Journal",
+    workspace: "2",
+    dirty: true,
+  });
+  const win3 = createMockAppWindow(doc, {
+    id: "win-term",
+    appId: "terminal",
+    title: "Terminal",
+    workspace: "4",
+  });
+
+  const shell = {
+    apps: () => [win1, win2, win3],
+    active: () => win1,
+    workspace: () => 1,
+    focus(win) {
+      focused.push(win);
+    },
+  };
+
+  const controller = installControls(shell, {
+    document: doc,
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    },
+    storage: createMemoryStorage(),
+  });
+
+  try {
+    controller.openTaskManager();
+    const rows = doc.querySelectorAll(".astra-tm-table")[0]?.querySelectorAll("tr").slice(1) ?? [];
+    assert.equal(rows.length, 3);
+
+    const row1Text = getText(rows[0]);
+    const row2Text = getText(rows[1]);
+    const row3Text = getText(rows[2]);
+
+    assert.match(row1Text, /Desktop 1/);
+    assert.match(row2Text, /Desktop 2/);
+    assert.match(row3Text, /Desktop 4/);
+
+    // Journal privacy preserved
+    assert.match(row2Text, /Private \(not inspected\)/);
+    assert.doesNotMatch(row2Text, /Unsaved edits/);
+
+    // Switch to button on workspace 4 window still calls shell.focus(win3)
+    const switchBtn = rows[2].querySelectorAll("button").find((b) => b.textContent === "Switch to");
+    assert.ok(switchBtn);
+    switchBtn.click();
+    assert.equal(focused.at(-1), win3);
+  } finally {
+    controller.destroy();
+    globalThis.document = prevDoc;
+  }
+});
+
+test("shell.open wrapper forwards workspace option for restore and blocks disabled apps", () => {
+  const prevDoc = globalThis.document;
+  const doc = createMockDocument();
+  globalThis.document = doc;
+
+  const calls = [];
+  const shell = {
+    apps: () => [],
+    active: () => null,
+    workspace: () => 1,
+    open(appId, opts) {
+      calls.push({ appId, opts });
+      return { id: `win-${appId}` };
+    },
+  };
+
+  const storage = createMemoryStorage({
+    [PREFS_KEY]: JSON.stringify({
+      version: 1,
+      disabledApps: ["matrix"],
+    }),
+  });
+
+  const controller = installControls(shell, {
+    document: doc,
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    },
+    storage,
+  });
+
+  try {
+    const opened = shell.open("plotter", { workspace: 3, restore: true });
+    assert.deepEqual(opened, { id: "win-plotter" });
+    assert.deepEqual(calls, [{ appId: "plotter", opts: { workspace: 3, restore: true } }]);
+
+    const blocked = shell.open("matrix", { workspace: 2 });
+    assert.equal(blocked, null);
+    assert.equal(calls.length, 1);
   } finally {
     controller.destroy();
     globalThis.document = prevDoc;

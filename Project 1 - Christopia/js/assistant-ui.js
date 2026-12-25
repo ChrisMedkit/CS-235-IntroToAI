@@ -14,6 +14,7 @@ import {
 } from "./assistant-tutor.js";
 
 const ASSISTANT_ACTIONS_CSS_URL = new URL("../css/assistant-actions.css", import.meta.url).href;
+const STUDY_PLAN_CSS_URL = new URL("../css/study-plan.css", import.meta.url).href;
 
 function isLoopbackHostname(hostname) {
   if (typeof hostname !== "string") return false;
@@ -73,6 +74,8 @@ export function initAssistantUI() {
   const voiceDictateBtn = document.getElementById("voice-dictate-btn");
 
   const actionsRoot = document.getElementById("assistant-actions-root");
+  const studyPlanRoot = document.getElementById("study-plan");
+  const studyProgressEl = document.getElementById("study-progress");
 
   const notifyEl = document.getElementById("assistant-notify");
   const errorEl = document.getElementById("assistant-error");
@@ -132,6 +135,7 @@ export function initAssistantUI() {
   let isSpeaking = false;
   let voiceStopReason = "";
   let actionsHandle = null;
+  let studyPlanHandle = null;
   const tutorSession = tutorForm ? createTutorSession({ topic: "all" }) : null;
 
   function notify(message) {
@@ -373,6 +377,7 @@ export function initAssistantUI() {
     homeToken = "";
     if (aiTokenInput) aiTokenInput.value = "";
     if (aiOptInCheckbox) aiOptInCheckbox.checked = false;
+    studyPlanHandle?.onHomeAIDisconnect?.();
     clearStaleGroundedState();
     updateModeUI();
     if (!silent) {
@@ -1039,7 +1044,11 @@ export function initAssistantUI() {
     tutorHintBtn?.addEventListener(
       "click",
       () => {
-        tutorSession.nextHint();
+        const before = tutorSession.getState();
+        const hintRes = tutorSession.nextHint();
+        if (hintRes?.hint && !before.solved) {
+          studyPlanHandle?.recordHint?.(before.problem.id);
+        }
         renderTutorState();
       },
       listenerOpts,
@@ -1049,7 +1058,14 @@ export function initAssistantUI() {
       "submit",
       (ev) => {
         ev.preventDefault();
+        const before = tutorSession.getState();
         const result = tutorSession.submitAnswer(tutorAnswerInput?.value ?? "");
+        if (result.valid && !before.solved) {
+          studyPlanHandle?.recordAttempt?.(before.problem.id, {
+            valid: result.valid,
+            correct: result.correct,
+          });
+        }
         renderTutorState();
         if (!result.valid && tutorFeedbackEl) {
           tutorFeedbackEl.textContent = result.feedback;
@@ -1123,8 +1139,51 @@ export function initAssistantUI() {
     }
   }
 
+  // Defer study plan bundle + stylesheet until after initial paint so startup stays light.
+  if (studyPlanRoot && tutorSession) {
+    const mountStudyPlan = () => {
+      if (cleanedUp) return;
+      void Promise.all([
+        loadStylesheetOnce(STUDY_PLAN_CSS_URL),
+        import("./study-plan.js"),
+      ])
+        .then(([, mod]) => {
+          if (cleanedUp || !studyPlanRoot.isConnected) return;
+          studyPlanHandle = mod.initStudyPlan({
+            root: studyPlanRoot,
+            progressEl: studyProgressEl,
+            tutorSession,
+            onNavigateToProblem: (state) => {
+              if (tutorTopicSelect) tutorTopicSelect.value = state.topic;
+              if (tutorAnswerInput) tutorAnswerInput.value = "";
+              renderTutorState();
+              tutorAnswerInput?.focus();
+            },
+            getHomeAIConfig: () => ({
+              connected: homeConnected,
+              optedIn: Boolean(aiOptInCheckbox?.checked),
+              baseUrl: homeBaseUrl,
+              token: homeToken,
+            }),
+          });
+        })
+        .catch(() => {
+          // Keep core Assistant chat & tutor operational if study plan fails to load.
+        });
+    };
+    if (typeof window !== "undefined" && document.readyState !== "complete") {
+      window.addEventListener("load", () => setTimeout(mountStudyPlan, 0), {
+        once: true,
+        ...listenerOpts,
+      });
+    } else {
+      setTimeout(mountStudyPlan, 0);
+    }
+  }
+
   function suspend() {
     invalidateInFlight();
+    studyPlanHandle?.cancelAI?.();
     stopAllVoice("Stopped on minimize");
     return true;
   }
@@ -1144,6 +1203,12 @@ export function initAssistantUI() {
       // Ignore action cleanup errors.
     }
     actionsHandle = null;
+    try {
+      studyPlanHandle?.destroy?.();
+    } catch {
+      // Ignore study plan cleanup errors.
+    }
+    studyPlanHandle = null;
     lifecycleAc.abort();
     return true;
   }

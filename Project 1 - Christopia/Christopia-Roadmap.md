@@ -174,3 +174,11 @@ Measure all 24 pages in five conditions. Check startup resource budgets in CI, l
 ### T • Account access and recovery
 
 Sign out of all Online sessions, validate Drive bundles before importing and check backup integrity without touching the active database. See the [server guide](../christopia-server/README.md) for CLI commands.
+
+### U • Virtual desktops and corner snapping
+
+Organize tools across four desktops, move open windows between them and snap windows to halves or quarters. Restore the layout on the next visit.
+
+### V • Adaptive study plans
+
+Build a seven-day plan from guided practice, review difficult problems sooner and optionally remember progress or request coaching. See the [workspaces and study plans guide](docs/release-uv.md).
