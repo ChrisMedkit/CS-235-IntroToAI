@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-f8f6e8f8bba4";
+const CACHE_VERSION = "christopia-offline-e97016d93e4e";
 const PRECACHE_ASSETS = [
   "arcade.html",
   "assistant.html",
@@ -168,6 +168,7 @@ const PRECACHE_ASSETS = [
   "js/media/shell.js",
   "js/media/soundtrack.js",
   "js/media/tv.js",
+  "js/named-layouts.js",
   "js/offline.js",
   "js/online-client.js",
   "js/online-sharing.js",
@@ -188,6 +189,7 @@ const PRECACHE_ASSETS = [
   "js/storage.js",
   "js/structures.js",
   "js/study-coach.js",
+  "js/study-history.js",
   "js/study-plan.js",
   "js/tools.js",
   "js/universe-expedition.js",
@@ -315,14 +317,14 @@ const PRECACHE_HASHES = {
   "css/online.css": "82b69047fd135c5d9e40f9fe4b954de9ad770d43b1359cafd5451ab5aa637daf",
   "css/services.css": "8187e1a9f197eac5ac0f8337cb3465cdef989b336d4cef5ec79d5a8ef07f0845",
   "css/social-pages.css": "fef14db171653a46b53f45762af71cefe4ee92c2afe97c9d673874d46afca5e9",
-  "css/study-plan.css": "4e20ba42839e024ea5334d066c29c4ea1d263827364f8e023666d49d52267ef1",
+  "css/study-plan.css": "322479522b4734972b732a316b6ef98f83970ff81474a74a0ea378690d40bc67",
   "css/style.css": "f96f15566a629a62f8a3a4660baacab53307ff3c1e62dc68667743ca3b0fc5b8",
   "css/universe-expedition.css": "70bd7bef478877cf4674945870be9f5a4b854bf7883c585f027c0068f43a89f4",
   "css/universe-scene.css": "b50632df8a721dd0423aa7eb205de9c988464bd829ac79f01d7359c08f652aca",
   "css/universe.css": "8f641eeadf01518ef59a7dc3683bfe91ca1c66e766f5f0592bee343a7dd88769",
   "css/widgets.css": "0a23a958235dab0b7a2637c2cfb320c2b0de1bc42c8fb716aae6b5a3d7c0d27d",
   "css/windows.css": "70614827e09a800d0385a8bd7af3258b8736d4fbc344056617af3933704aaa59",
-  "css/workspaces.css": "6d00113e46f9f41baf08d1152a3f1c6a0c7d33ee1693dd39357c81bcf97a4b42",
+  "css/workspaces.css": "1934dafeb17b0989e42605ba9f5638aeba089a8e17b3b8e119712264427c7b08",
   "fonts/digit-lo-fi.woff": "a65f5cae98bd6870de497f3bd16457a42804c4881ebec12c78320563479c6155",
   "fonts/minecraft.ttf": "bd47314d301e50ff4d109bff28dfcf637cb7eb13945480259878b848875acc65",
   "fonts/rocketpop.woff": "30c18b0c72567ac5f9d080bbfec76c74aaad1c670c0620b3b3e79cec15b99532",
@@ -401,7 +403,7 @@ const PRECACHE_HASHES = {
   "js/controls.js": "5639814ec890646b7ff859f5cf255aaffedfce3b46e0bd30d670faecaeb2a430",
   "js/cs-documents.js": "bb881839a8f5c43947ebbe2e464c2d9ca1a26f97bd71b3ef2c4d4f0f580f87a8",
   "js/cs-lib.js": "1b5defcda04cd792da6ba7a3cbea147738ace8e121a06b889fb0390897c07859",
-  "js/desktop.js": "1afe409c8504cffb47f81840af98c4fe62bf654929748265ff54ed693226968a",
+  "js/desktop.js": "32993c82b6d6e35d98d6b1bfac39d4dd64495d9df96a80643bffd6952e73f3f7",
   "js/dom.js": "c92b298021c9140c19f9569b4f495523b4bf60a8f8da11eee2b04acc9470add7",
   "js/drive-import.js": "513f2ab67479354730bdb8c531945cb2f50cb95ec8a7f99e98cfea214df06bb3",
   "js/drive-preview.js": "48fa7fbce7a3938e4c3f959f9c86870f333df04845ba9459b631899f7b220b88",
@@ -441,6 +443,7 @@ const PRECACHE_HASHES = {
   "js/media/shell.js": "8fcb76bc6ce12e6e806169ea4500fd903e31446b738bdce63b4ae09623683e09",
   "js/media/soundtrack.js": "977ebce9fd48e826ec3c183a2e2365927c3c3729b27680facdf85cf24abde61b",
   "js/media/tv.js": "359d357b5ad404b7a28feb9925e55999034ad3967dacc2ed803327bcdf23c4dc",
+  "js/named-layouts.js": "ca6d320e304c8c41f2aa5d8d9c1605b212500afb5f99abcc42d2227d46d2444d",
   "js/offline.js": "829f1347cda57bcc97bbd763c6354c97029f577cba295615595b7579581d570c",
   "js/online-client.js": "2a13f794b1993452a9443994a697a9c9dc7d2f4000008e2abb69453471131143",
   "js/online-sharing.js": "0612ff03f7e6520a561c23656cc066b9126763cd33640baf8d38f4d01f2c5f97",
@@ -461,7 +464,8 @@ const PRECACHE_HASHES = {
   "js/storage.js": "7711192514dfe28df522877ae929831cd8c0ea8d342a73b3bb93348c38efd2ee",
   "js/structures.js": "49384aa05b693e8f7192514025d6450141b44bf58115f4f0d3984f3fd6d01b54",
   "js/study-coach.js": "8a0303f3118ea1e631265d5e85e05854508358a98eaaddb92440d0b8bdef5e2c",
-  "js/study-plan.js": "26bd5dc7d92ede9573ae8b9ea27285461c9ff950e4ffbbc09c867674a01fc98b",
+  "js/study-history.js": "8f6a1c1e929cf68078f95041c4600b793fb45da38af1ec09680315023939cfb4",
+  "js/study-plan.js": "840ff1f512872349df7b298f84e8b4987cf15dff8dc5f66f8b23f2bd7d0b7099",
   "js/tools.js": "84003d3c6bc30a46a4afde7ac5eacb59f479e8e5c8d39bbabb7183ce0ff61bb4",
   "js/universe-expedition.js": "455473dfd1f5d46768fdfa8ad0681face0867585f785d75c7e4824c20adb6451",
   "js/universe-model.js": "01a84a2972d3cb6862093ad23e8f48309a415db580f76c5547d547fa0e75eee0",

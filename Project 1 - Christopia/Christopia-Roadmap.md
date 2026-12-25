@@ -182,3 +182,11 @@ Organize tools across four desktops, move open windows between them and snap win
 ### V • Adaptive study plans
 
 Build a seven-day plan from guided practice, review difficult problems sooner and optionally remember progress or request coaching. See the [workspaces and study plans guide](docs/release-uv.md).
+
+### W • Named workspace layouts
+
+Save and reapply named arrangements across four desktops. Reuse open windows, launch missing tools and preserve unrelated work.
+
+### X • Study progress and review history
+
+See distinct problems solved per topic, revisit due questions and practice from a local history of answers and hints. See the [layouts and history guide](docs/release-wx.md) for storage and verification.

@@ -183,6 +183,25 @@ async function runDesktopJourney(browser, base, records) {
     await verifyMatrixUnsavedState(matrix.win, matrix.frame, "1 2\n3 4", "det(A) = -2", canary);
   }
 
+  // Save both desktops and move a live editor before applying the preset.
+  await page.locator('[data-workspace-snap="top-right"]').click();
+  await page.locator("#workspace-layouts").click();
+  const library = page.locator(".named-layouts");
+  await library.getByLabel("Layout name").fill("Lab day");
+  await library.getByText("Save layout", {exact:true}).click();
+  await library.getByText("Lab day", {exact:true}).waitFor();
+  const saved = await page.evaluate(() => localStorage.getItem("christopia:layouts:v1"));
+  assert.equal(JSON.parse(saved)[0].windows.length, 2);
+  assert.ok(!saved.includes(canary) && !saved.includes("1 2"));
+  await library.getByText("Close", {exact:true}).click();
+  await page.locator("#workspace-move").selectOption("4");
+  await page.locator("#workspace-layouts").click();
+  await library.getByText("Apply", {exact:true}).click();
+  await library.waitFor({state:"detached"});
+  assert.equal(await matrix.win.getAttribute("data-workspace"), "1");
+  assert.equal(await matrix.win.getAttribute("data-mode"), "top-right");
+  await verifyMatrixUnsavedState(matrix.win, matrix.frame, "1 2\n3 4", "det(A) = -2", canary);
+
   // Test quarter snapping across all 4 corners in picker.
   const cornerBoxes = {};
   for (const corner of QUARTER_SNAPS) {
@@ -243,6 +262,19 @@ async function runDesktopJourney(browser, base, records) {
   assert.equal(await restoredPlotter.isVisible(), true, "Restored WS 3 shows Plotter");
   assert.equal(await restoredMatrix.isVisible(), false, "Restored WS 2 Matrix hides in WS 3");
 
+  await restoredPlotter.locator(".app-close").click();
+  await restoredPlotter.waitFor({state:"detached"});
+  await page.locator("#workspace-layouts").click();
+  await library.getByText("Apply", {exact:true}).click();
+  await library.waitFor({state:"detached"});
+  await restoredPlotter.waitFor({state:"attached"});
+  assert.equal(await restoredPlotter.getAttribute("data-workspace"), "3");
+  assert.equal(await restoredMatrix.getAttribute("data-workspace"), "1");
+  await page.locator("#workspace-layouts").click();
+  page.once("dialog", d => d.accept());
+  await library.getByText("Delete", {exact:true}).click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("christopia:layouts:v1")), "[]");
+  assert.equal(await page.locator(".app-window").count(), 2);
   assert.deepEqual(errors, [], `Unexpected page errors on desktop: ${errors.join("; ")}`);
   await page.close();
 }
@@ -275,6 +307,9 @@ async function runTouchJourney(browser, base, engine, records) {
   const moveBox = await moveSelect.boundingBox();
   assert.ok(moveBox && moveBox.x >= 0 && moveBox.x + moveBox.width <= 390, "#workspace-move fits 390px width");
 
+  await page.locator("#workspace-layouts").tap();
+  assert.ok(await page.locator(".named-layouts").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.locator(".named-layouts").getByText("Close", {exact:true}).tap();
   const matrix = await launchApp(page, "matrix", "Matrix Lab 1", true);
   await matrix.frame.locator("#matrix-text").fill("2 0\n1 5");
   const canary = "touch-matrix-identity";

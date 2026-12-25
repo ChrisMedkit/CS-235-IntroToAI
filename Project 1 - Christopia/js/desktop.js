@@ -771,7 +771,7 @@ function confirmUnsavedClose(win) {
 
 function handleKeyboardShortcut(e, fallbackWin = null) {
   if (e.defaultPrevented) return;
-  if (document.getElementById("universe-dialog")?.open) return;
+  if (document.getElementById("universe-dialog")?.open || document.querySelector(".named-layouts[open]")) return;
 
   if (keyboardMode) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1411,6 +1411,27 @@ const shell = {
   workspace: () => currentWorkspace,
   switchWorkspace,
   moveToWorkspace,
+  describeWindow(win) {
+    snapshotNormalRect(win);
+    return { appId: win.dataset.appId, workspace: getWindowWorkspace(win),
+      mode: win.dataset.mode || "normal", minimized: win.hidden, rect: savedNormalRects.get(win) };
+  },
+  async placeWindow(win, entry) {
+    moveToWorkspace(win, entry.workspace);
+    if (entry.rect) savedNormalRects.set(win, entry.rect);
+    else savedNormalRects.delete(win);
+    restoreNormalRect(win);
+    win.dataset.mode = entry.mode;
+    if (!entry.minimized && win.hidden) {
+      win.hidden = false;
+      if (entry.workspace === currentWorkspace) resumeWindowFrame(win);
+    }
+    updateWindowChrome(win);
+    layoutApps();
+    syncTaskbar();
+    emitChange();
+    return !entry.minimized || minimizeWindow(win, { moveFocusToTaskbar: false });
+  },
   canSnap: () => draggable.matches,
   open: openApp,
   focus: focusWindow,
@@ -1848,6 +1869,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   installControls(shell);
   installFiles(shell);
   await installWorkspaceBar(shell);
+  const layouts = el("button", { textContent: "Layouts", id: "workspace-layouts" });
+  layouts.setAttribute("aria-haspopup", "dialog");
+  document.getElementById("workspace-bar")?.append(layouts);
+  layouts.onclick = async () => {
+    layouts.disabled = true;
+    try {
+      const { showLayouts } = await import("./named-layouts.js");
+      layouts.disabled = false;
+      layouts.focus();
+      showLayouts(shell);
+    } catch {
+      layouts.disabled = false;
+      alert("Could not open layouts. Please retry.");
+    }
+  };
   await installSession(shell);
 
   const universeBar = document.getElementById("universe-bar");

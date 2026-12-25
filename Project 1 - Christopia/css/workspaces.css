@@ -228,3 +228,21 @@
     outline: 2px solid Highlight;
   }
 }
+
+dialog.named-layouts {
+  width: min(460px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface, #e2f0ff);
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.named-layouts form { display:flex; gap: 6px; flex-wrap:wrap }
+.named-layouts input { flex: 1; min-width: 120px }
+.named-layouts section { padding: 10px 0; border-top: 1px solid var(--border, #7795a6) }
+.named-layouts small { display: block; margin: 4px 0 8px; font-size: .83rem }
+.named-layouts button { margin-right: 4px }
+@media (pointer: coarse), (max-width: 640px) {
+  #workspace-layouts, .named-layouts button, .named-layouts input { min-height: 40px }
+}
