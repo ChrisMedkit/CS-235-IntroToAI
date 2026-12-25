@@ -7,7 +7,7 @@ few visible TODOs. Work top to bottom: the earlier steps protect the most points
 ## Where it stands (estimate)
 | Criterion | Now | What holds it back |
 |---|---|---|
-| Content & structure | 18–20 | 13 tool card images are still gray "(placeholder)" boxes |
+| Content & structure | 18–20 | Tool card images are now real SVG art (no placeholder boxes remain) |
 | Design & CSS | 20 | Consistent 98 + glass look, checked at 375 px and desktop |
 | JavaScript feature | 20 | Many working tools, edge cases handled, 59 unit tests |
 | Code quality | 20 | Prettier-formatted, semantic, alt text everywhere, contrast checked |
@@ -30,7 +30,7 @@ few visible TODOs. Work top to bottom: the earlier steps protect the most points
 
 ### Step 4: Placeholder images (Content)
 - [x] Your portrait (`images/me/me.jpg`) and the Home welcome image (`images/hero.jpg`) are your photos.
-- [ ] *(optional, +polish)* The 13 tool card images: Claude can replace them with screenshots of each working tool.
+- [x] Tool card images are real SVGs in `images/` (no gray placeholder boxes remain in the code).
 
 ### Step 5: Consistent formatting — done
 - [x] Prettier 3.3.3 with your `.prettierrc` over all HTML, CSS and JS; tests and page checks re-run after.
