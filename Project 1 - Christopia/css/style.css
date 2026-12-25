@@ -1077,6 +1077,7 @@ body.splash-page {
   scroll-snap-align: start;
   background: var(--glass);
   box-shadow: var(--bevel-out), var(--shadow);
+  contain: layout style;
   transition: transform 0.15s;
 }
 .tool-card:hover,
@@ -1369,6 +1370,7 @@ main,
   z-index: 0;
   overflow: hidden; /* a sticker near the edge must never cause sideways scrolling */
   pointer-events: none;
+  contain: layout style paint;
 }
 .sticker-layer.front {
   z-index: 5;
@@ -1412,6 +1414,7 @@ main,
   position: fixed;
   z-index: 100;
   pointer-events: none;
+  contain: layout style;
   color: var(--splash);
   font-size: 14px;
   text-shadow: 0 0 6px #ffffff;
@@ -1558,5 +1561,29 @@ kbd {
 @media (min-width: 1000px) {
   .portal {
     grid-template-columns: 200px minmax(0, 1fr) 250px;
+  }
+}
+
+/* ---------- Idle / hidden-tab / reduced-motion lifecycle ---------- */
+.is-idle .splash,
+.is-idle .ticker-track,
+.is-idle .chrome-title,
+.is-idle .autorun img,
+.is-idle .led-amber,
+.is-idle .sparkle {
+  animation-play-state: paused !important;
+}
+
+.is-idle .sparkle {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-card {
+    transition: none;
+  }
+  .sparkle {
+    animation: none;
+    display: none;
   }
 }

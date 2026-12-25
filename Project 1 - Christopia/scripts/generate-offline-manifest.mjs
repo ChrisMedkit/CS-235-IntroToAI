@@ -127,29 +127,38 @@ function splitSwMarkers(swSource) {
   return { before, after };
 }
 
-function computeCacheVersion(assets, before, after, siteRoot = SITE_ROOT) {
+function computeManifestData(assets, before, after, siteRoot = SITE_ROOT) {
   const hash = createHash("sha256");
+  const assetHashes = {};
   hash.update("sw-template:\n");
   hash.update(before.replace(/\r\n/g, "\n"));
   hash.update("\n--MANIFEST--\n");
   hash.update(after.replace(/\r\n/g, "\n"));
   hash.update("\nassets:\n");
   for (const relPath of assets) {
+    const content = readFileSync(resolve(siteRoot, relPath));
+    assetHashes[relPath] = createHash("sha256").update(content).digest("hex");
     hash.update(relPath);
     hash.update("\0");
-    hash.update(readFileSync(resolve(siteRoot, relPath)));
+    hash.update(content);
     hash.update("\0");
   }
-  return `${CACHE_PREFIX}${hash.digest("hex").slice(0, 12)}`;
+  return {
+    version: `${CACHE_PREFIX}${hash.digest("hex").slice(0, 12)}`,
+    assetHashes,
+  };
 }
 
-function formatManifestBlock(version, assets) {
+function formatManifestBlock(version, assets, assetHashes) {
   const lines = [
     "",
     `const CACHE_VERSION = ${JSON.stringify(version)};`,
     "const PRECACHE_ASSETS = [",
     ...assets.map((asset) => `  ${JSON.stringify(asset)},`),
     "];",
+    "const PRECACHE_HASHES = {",
+    ...assets.map((asset) => `  ${JSON.stringify(asset)}: ${JSON.stringify(assetHashes[asset])},`),
+    "};",
     "",
   ];
   return lines.join("\n");
@@ -168,8 +177,8 @@ export function generateOfflineManifest({ checkOnly = false, siteRoot = SITE_ROO
   verifyCdnAliases(swSource, new Set(assets), siteRoot);
 
   const { before, after } = splitSwMarkers(swSource);
-  const version = computeCacheVersion(assets, before, after, siteRoot);
-  const nextSource = `${before}${formatManifestBlock(version, assets)}${after}`;
+  const { version, assetHashes } = computeManifestData(assets, before, after, siteRoot);
+  const nextSource = `${before}${formatManifestBlock(version, assets, assetHashes)}${after}`;
   const changed = nextSource !== swSource;
 
   if (!checkOnly && changed) {

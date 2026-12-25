@@ -83,6 +83,26 @@
                 >Signed out</span
               >
               <button type="button" id="online-logout-btn" hidden>Log out</button>
+              <button type="button" id="online-logout-all-btn" hidden>Sign out everywhere</button>
+            </div>
+          </div>
+
+          <div
+            id="online-logout-all-confirm"
+            class="online-confirm-box"
+            role="region"
+            aria-label="Confirm sign out everywhere"
+            hidden
+          >
+            <p id="online-logout-all-confirm-text">
+              Sign out everywhere? This revokes all active sessions on every device, including this
+              one.
+            </p>
+            <div class="button-row">
+              <button type="button" id="online-logout-all-confirm-yes">
+                Confirm sign out everywhere
+              </button>
+              <button type="button" id="online-logout-all-confirm-no">Cancel</button>
             </div>
           </div>
 

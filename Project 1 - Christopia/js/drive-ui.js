@@ -1,10 +1,26 @@
 // Local Drive dialog UI for Christopia (Roadmap A8).
 // Injects css/drive.css dynamically and integrates with ./drive-store.js and ./records.js.
-import { list, get, create, update, history } from "./drive-store.js";
-import { validateRecord, destinations } from "./records.js";
+import { list, get, create, createBundle, update, history } from "./drive-store.js";
+import { destinations } from "./records.js";
 import { filterAndSearchItems } from "./drive-search.js";
 import { el, download } from "./dom.js";
 import { TOOLS } from "./tools.js";
+import {
+  MAX_IMPORT_BYTES,
+  MAX_BUNDLE_ITEMS,
+  MAX_NAME_LENGTH,
+  ALLOWED_TYPES,
+  FORBIDDEN_TYPES,
+  SOCIAL_APP_IDS,
+  byteLength,
+  isPlainObject,
+  sanitizeName,
+  normalizeTypedRecord,
+  parseImportedPayload,
+  planBundleImport,
+} from "./drive-import.js";
+
+export { normalizeTypedRecord, parseImportedPayload, planBundleImport };
 
 const PINNED_STORAGE_KEY = "christopia:drive:pinned-folders:v1";
 const MAX_PINNED_FOLDERS = 20;
@@ -54,19 +70,9 @@ function writePinnedFolderIds(ids) {
   }
 }
 
-const MAX_IMPORT_BYTES = 512 * 1024;
 const MAX_EXPORT_BYTES = 512 * 1024;
-const MAX_BUNDLE_ITEMS = 200;
-const MAX_NAME_LENGTH = 120;
 
-const ALLOWED_TYPES = new Set(["matrix", "function", "table", "note", "image", "experiment"]);
 const INLINE_EDITABLE_TYPES = new Set(["matrix", "function", "note"]);
-const FORBIDDEN_TYPES = new Set(["social", "journal", "forum", "events", "friends", "vault"]);
-const SOCIAL_APP_IDS = new Set([
-  ...TOOLS.filter((tool) => tool.category === "social").map((tool) => tool.id),
-  "social",
-  "journal",
-]);
 
 const MATRIX_OPS = [
   { value: "rref", label: "RREF (with steps)" },
@@ -106,38 +112,6 @@ function ensureStylesheet() {
   link.dataset.driveCss = "true";
   document.head.append(link);
   return link;
-}
-
-const byteLength = (text) =>
-  typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).length : text.length;
-
-function isPlainObject(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-function cloneSafeJson(value) {
-  if (Array.isArray(value)) return value.map((entry) => cloneSafeJson(entry));
-  if (!isPlainObject(value)) return value;
-  const out = {};
-  for (const [key, val] of Object.entries(value)) {
-    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
-    out[key] = cloneSafeJson(val);
-  }
-  return out;
-}
-
-function sanitizeName(raw) {
-  const cleaned = String(raw ?? "")
-    .replace(/[\x00-\x1f\x7f]/g, " ")
-    .trim();
-  if (!cleaned) throw new Error("Enter a name.");
-  if (cleaned === "." || cleaned === "..") throw new Error("Choose a different name.");
-  if (cleaned.length > MAX_NAME_LENGTH) {
-    throw new Error(`Name must be ${MAX_NAME_LENGTH} characters or fewer.`);
-  }
-  return cleaned;
 }
 
 function safeFilename(name) {
@@ -182,37 +156,6 @@ function formatTimestamp(value) {
   });
 }
 
-/** Validate and normalize a typed record using ./records.js, rejecting social/journal schemas. */
-export function normalizeTypedRecord(raw) {
-  if (!isPlainObject(raw)) throw new Error("Record must be a typed JSON object.");
-  if (raw.version !== 1) throw new Error("Unsupported record version; expected version 1.");
-  if (typeof raw.type !== "string" || !raw.type) throw new Error("Record type is required.");
-  if (FORBIDDEN_TYPES.has(raw.type) || !ALLOWED_TYPES.has(raw.type)) {
-    throw new Error(`Unsupported record type "${raw.type}".`);
-  }
-  if (!isPlainObject(raw.data)) throw new Error("Record data must be an object.");
-  if (
-    raw.type === "experiment" &&
-    (FORBIDDEN_TYPES.has(raw.data.appId) || SOCIAL_APP_IDS.has(raw.data.appId))
-  ) {
-    throw new Error(`Unsupported experiment app "${raw.data.appId}".`);
-  }
-  const candidate = {
-    version: 1,
-    type: raw.type,
-    data: cloneSafeJson(raw.data),
-  };
-  const validated = validateRecord(candidate) ?? candidate;
-  if (
-    !isPlainObject(validated) ||
-    FORBIDDEN_TYPES.has(validated.type) ||
-    !ALLOWED_TYPES.has(validated.type)
-  ) {
-    throw new Error("Record failed validation.");
-  }
-  return validated;
-}
-
 /** Safe wrapper around ./records.js destinations(record), blocking social/journal apps. */
 export function safeDestinations(record) {
   if (!record || FORBIDDEN_TYPES.has(record.type) || !ALLOWED_TYPES.has(record.type)) return [];
@@ -235,72 +178,6 @@ export function isRecordValid(record) {
   } catch {
     return false;
   }
-}
-
-/** Parse bounded JSON input into either a single typed item or a Drive bundle. */
-export function parseImportedPayload(jsonText, fallbackName) {
-  if (typeof jsonText !== "string" || !jsonText.trim()) {
-    throw new Error("Choose a JSON file or paste typed JSON first.");
-  }
-  if (byteLength(jsonText) > MAX_IMPORT_BYTES) {
-    throw new Error("Import exceeds the 512 KB size limit.");
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    throw new Error("Invalid JSON: check formatting and try again.");
-  }
-  if (!isPlainObject(parsed)) {
-    throw new Error("Imported JSON must be an object.");
-  }
-  if (parsed.kind === "christopia-drive-bundle" || Array.isArray(parsed.items)) {
-    if (parsed.version !== 1) throw new Error("Bundle must specify version 1.");
-    if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
-      throw new Error("Bundle contains no items to import.");
-    }
-    if (parsed.items.length > MAX_BUNDLE_ITEMS) {
-      throw new Error(`Bundle exceeds the ${MAX_BUNDLE_ITEMS}-item limit.`);
-    }
-    const entries = parsed.items.map((rawEntry, index) => {
-      if (!isPlainObject(rawEntry)) {
-        throw new Error(`Bundle item ${index + 1} must be an object.`);
-      }
-      const name = sanitizeName(rawEntry.name);
-      const record = rawEntry.record === null ? null : normalizeTypedRecord(rawEntry.record);
-      const sourceId = typeof rawEntry.id === "string" && rawEntry.id ? rawEntry.id : `b-${index}`;
-      const sourceParentId =
-        typeof rawEntry.parentId === "string" && rawEntry.parentId ? rawEntry.parentId : null;
-      return { sourceId, sourceParentId, name, record };
-    });
-    const bySourceId = new Map(entries.map((entry) => [entry.sourceId, entry]));
-    for (const entry of entries) {
-      const seen = new Set([entry.sourceId]);
-      let pid = entry.sourceParentId;
-      while (pid !== null) {
-        if (seen.has(pid)) throw new Error("Bundle contains a circular folder reference.");
-        seen.add(pid);
-        const parent = bySourceId.get(pid);
-        if (!parent) break;
-        if (parent.record !== null) throw new Error("Bundle parentId must reference a folder.");
-        pid = parent.sourceParentId;
-      }
-    }
-    return { kind: "bundle", items: entries };
-  }
-
-  if (parsed.record !== undefined) {
-    if (parsed.version !== undefined && parsed.version !== 1) {
-      throw new Error("Unsupported item version; expected version 1.");
-    }
-    const record = normalizeTypedRecord(parsed.record);
-    const name = sanitizeName(parsed.name || fallbackName || `Imported ${record.type}`);
-    return { kind: "single", name, record };
-  }
-
-  const record = normalizeTypedRecord(parsed);
-  const name = sanitizeName(fallbackName || `Imported ${record.type}`);
-  return { kind: "single", name, record };
 }
 
 function defaultFormValues(type) {
@@ -1467,6 +1344,11 @@ export function installDrive(shell, openFile) {
       }
       try {
         const text = await file.text();
+        if (byteLength(text) > MAX_IMPORT_BYTES) {
+          notifyError(`"${file.name}" exceeds the 512 KB import limit.`);
+          fileInput.value = "";
+          return;
+        }
         state.importText = text;
         jsonInput.value = text;
         if (!state.importName.trim()) {
@@ -1575,70 +1457,30 @@ export function installDrive(shell, openFile) {
         return;
       }
 
-      // Bundle import: create folders top-down, then documents, mapping source IDs safely.
+      // Bundle import: validate tree/conflicts completely before writing any items.
+      let plan;
+      try {
+        plan = planBundleImport(payload, state.items, {
+          targetFolderId: state.currentFolderId,
+          autoRename: state.importAutoRename,
+        });
+      } catch (err) {
+        notifyError(err);
+        return;
+      }
+
       await runMutation(async () => {
-        const remaining = [...payload.items];
-        const sourceIdSet = new Set(remaining.map((entry) => entry.sourceId));
-        const createdIds = new Map();
-        const ordered = [];
-        while (remaining.length) {
-          let progressed = false;
-          for (let i = 0; i < remaining.length; ) {
-            const entry = remaining[i];
-            const parentInBundle = entry.sourceParentId && sourceIdSet.has(entry.sourceParentId);
-            if (!parentInBundle || createdIds.has(entry.sourceParentId)) {
-              ordered.push(entry);
-              createdIds.set(entry.sourceId, true);
-              remaining.splice(i, 1);
-              progressed = true;
-            } else {
-              i++;
-            }
-          }
-          if (!progressed) throw new Error("Bundle folder hierarchy could not be resolved.");
-        }
-
-        const realIds = new Map();
-        let count = 0;
-        let lastCreated = null;
-        try {
-          for (const entry of ordered) {
-            const targetParent =
-              entry.sourceParentId && realIds.has(entry.sourceParentId)
-                ? realIds.get(entry.sourceParentId)
-                : state.currentFolderId;
-            let entryName = entry.name;
-            if (hasSiblingConflict(entryName, targetParent)) {
-              if (state.importAutoRename) {
-                entryName = suggestUniqueName(entryName, targetParent);
-              } else {
-                throw new Error(`Duplicate name "${entryName}" in destination folder.`);
-              }
-            }
-            const created = await create({
-              name: entryName,
-              parentId: targetParent,
-              record: entry.record,
-            });
-            realIds.set(entry.sourceId, created.id);
-            state.items.push(created);
-            lastCreated = created;
-            count++;
-          }
-        } catch (err) {
-          await refreshItems({ keepSelection: false, quiet: true });
-          const prefix = count > 0 ? `Imported ${count} item(s) before stopping: ` : "";
-          throw new Error(`${prefix}${safeErrorText(err)}`);
-        }
-
+        const createdItems = await createBundle(plan, {
+          targetFolderId: state.currentFolderId,
+        });
         state.importText = "";
         state.importName = "";
         await refreshItems({ keepSelection: false, quiet: true });
-        state.selectedId = lastCreated?.id ?? null;
+        state.selectedId = createdItems.at(-1)?.id ?? null;
         state.mode = "inspect";
         state.subMode = "overview";
-        return count;
-      }, `Imported ${payload.items.length} item(s)`);
+        return createdItems.length;
+      }, `Imported ${plan.length} item(s)`);
     });
 
     domRefs.inspector.replaceChildren(form);

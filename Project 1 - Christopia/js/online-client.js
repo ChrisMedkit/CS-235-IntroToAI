@@ -1,6 +1,6 @@
 // Opt-in Online client for Christopia Release D.
 // Loopback http/https only (default http://127.0.0.1:8787), memory-only bearer token,
-// no redirects/cache/cookies, abort and ignore stale responses on disconnect/logout.
+// no redirects/cache/cookies, abort and ignore stale responses on disconnect/logout/logoutAll.
 // Deliberate opt-in encrypted journal-vault sync and read-only local migration previews.
 
 import { loadRecord, saveRecord } from "./storage.js";
@@ -126,7 +126,7 @@ function createCodedError(message, code, extra = {}) {
 /**
  * Create a memory-only Online client for POST /online/<action>.
  * Never persists tokens or credentials; rejects redirects, caches, and cookies;
- * aborts and ignores stale responses on disconnect or logout.
+ * aborts and ignores stale responses on disconnect, logout, or logoutAll.
  * @param {{ fetchImpl?: typeof fetch }} [options]
  */
 export function createOnlineClient({ fetchImpl } = {}) {
@@ -182,7 +182,7 @@ export function createOnlineClient({ fetchImpl } = {}) {
     const payload = JSON.stringify(body === undefined ? {} : body);
     const activeToken = token;
 
-    if (action === "logout") {
+    if (action === "logout" || action === "logoutAll") {
       // Invalidate any prior in-flight requests and drop the memory bearer immediately.
       connectionGen += 1;
       abortAllInFlight();

@@ -1,5 +1,7 @@
 # Christopia
 
+[Performance measurements, account access and backup verification](docs/release-st.md)
+
 [Personalize the desktop and find files in Drive](docs/release-qr.md)
 
 [Install Christopia 2.0, use offline scanning and recover drafts](docs/release-op.md)

@@ -11,7 +11,7 @@ Local-test-only online social service module (`src/online.mjs`) and local provis
 - **Cryptography & sessions**:
   - Passwords and one-time recovery codes are hashed with `crypto.scrypt` (random 16-byte salt) and verified with `crypto.timingSafeEqual`.
   - Session tokens and signup codes are cryptographically random and stored as SHA-256 hashes.
-  - Sessions expire (`sessionTtlMs`, default 24 hours) and are revocable via `logout`, `recover`, or moderator suspension.
+  - Sessions expire (`sessionTtlMs`, default 24 hours) and are revocable via `logout`, `logoutAll`, `recover`, or moderator suspension. A new sign-in keeps at most ten sessions for that account, expiring the oldest first.
 - **Rate limiting**: Sliding-window rate limits on auth actions (`register`, `login`, `recover`) and authenticated actions (`429 rate_limited`).
 - **Minimal data exposure**: Public profiles expose only `{ username, role, displayName, bio, decoration, privacy, away, awayMessage, presence, badges, suspended }`, hiding `bio`, `away`, and `presence` (`"hidden"`) when `privacy === "private"` for non-self viewers, and hiding `awayMessage` (`""`) from other users when the user is not `away`, has `privacy === "private"`, is not a reciprocal friend (including non-friends and revoked friendships), or is blocked. `away` remains boolean-only, and `awayMessage` is an optional plain string up to 160 characters without control characters.
 
@@ -49,6 +49,7 @@ const { status, body } = await dispatch({ action, body: reqBody, token });
 | `register` | Public (requires `CHRISTOPIA_ONLINE_INVITES=1` + valid one-use `code`) | `{ username, password, code }` | `201` `{ token, user, recoveryCode }` |
 | `login` | Public | `{ username, password }` | `200` `{ token, user }` |
 | `recover` | Public | `{ username, recoveryCode, password }` | `200` `{ ok: true, recoveryCode }` (rotates recovery code, revokes all sessions) |
+| `logoutAll` | Token | `{}` | `200` `{ ok: true }` revokes every session of the authenticated account, including the caller |
 | `logout` | Token | `{}` | `200` `{ ok: true }` (revokes current session) |
 | `me` | Token | `{}` | `200` `{ user }` |
 | `profile` | Token | `{ displayName?, bio?, decoration?, privacy?, away?, awayMessage? }` | `200` `{ user }` |

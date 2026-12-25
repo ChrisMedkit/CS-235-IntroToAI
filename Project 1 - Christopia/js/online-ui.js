@@ -71,6 +71,10 @@ export function initOnlineUi() {
   const refreshBtn = $("online-refresh-btn");
   const reconnectBtn = $("online-reconnect-btn");
   const logoutBtn = $("online-logout-btn");
+  const logoutAllBtn = $("online-logout-all-btn");
+  const logoutAllConfirmBox = $("online-logout-all-confirm");
+  const logoutAllConfirmYes = $("online-logout-all-confirm-yes");
+  const logoutAllConfirmNo = $("online-logout-all-confirm-no");
   const sessionBadge = $("online-session-badge");
   const statusEl = $("online-status");
   const errorEl = $("online-error");
@@ -186,6 +190,10 @@ export function initOnlineUi() {
     pendingJournalAction = null;
     journalConfirmText.textContent = "";
     journalConfirmBox.hidden = true;
+  }
+
+  function closeLogoutAllConfirm() {
+    if (logoutAllConfirmBox) logoutAllConfirmBox.hidden = true;
   }
 
   let windowSuspended = false;
@@ -347,6 +355,8 @@ export function initOnlineUi() {
     sessionBadge.textContent = "Signed out";
     sessionBadge.className = "online-pill online-pill--muted";
     logoutBtn.hidden = true;
+    if (logoutAllBtn) logoutAllBtn.hidden = true;
+    closeLogoutAllConfirm();
     refreshBtn.disabled = true;
 
     friendsGuestNotice.hidden = false;
@@ -579,6 +589,7 @@ export function initOnlineUi() {
     sessionBadge.textContent = `@${user.username} (${PRESENCE_LABELS[presence] || presence})`;
     sessionBadge.className = `online-pill ${user.away ? "online-pill--away" : ""}`;
     logoutBtn.hidden = false;
+    if (logoutAllBtn) logoutAllBtn.hidden = false;
     refreshBtn.disabled = false;
 
     friendsGuestNotice.hidden = true;
@@ -678,15 +689,61 @@ export function initOnlineUi() {
   logoutBtn.addEventListener("click", async () => {
     sessionGen += 1;
     stateSeq += 1;
+    const myGen = sessionGen;
     clearError();
+    const logoutPromise = client.request("logout", {});
+    scrubPrivateState();
     try {
-      await client.request("logout", {});
+      await logoutPromise;
     } catch {
       // Memory token is already dropped by online-client.js on logout.
     }
-    scrubPrivateState();
+    if (destroyed || myGen !== sessionGen || client.isSignedIn()) return;
     notify("Signed out. Memory session and private state cleared.");
   });
+
+  if (logoutAllBtn && logoutAllConfirmBox && logoutAllConfirmYes && logoutAllConfirmNo) {
+    logoutAllBtn.addEventListener("click", () => {
+      if (!client.isSignedIn()) return;
+      clearError();
+      logoutAllConfirmBox.hidden = false;
+      logoutAllConfirmNo.focus?.();
+    });
+
+    logoutAllConfirmNo.addEventListener("click", () => {
+      closeLogoutAllConfirm();
+      notify("Sign out everywhere cancelled.");
+      if (!logoutAllBtn.hidden) logoutAllBtn.focus?.();
+    });
+
+    logoutAllConfirmYes.addEventListener("click", async () => {
+      closeLogoutAllConfirm();
+      if (!client.isSignedIn()) return;
+      sessionGen += 1;
+      stateSeq += 1;
+      const myGen = sessionGen;
+      clearError();
+      const logoutAllPromise = client.request("logoutAll", {});
+      scrubPrivateState();
+      let logoutAllErr = null;
+      try {
+        await logoutAllPromise;
+      } catch (err) {
+        logoutAllErr = err;
+      }
+      if (destroyed || myGen !== sessionGen || client.isSignedIn()) return;
+      if (logoutAllErr) {
+        showError(
+          logoutAllErr?.message
+            ? `Sign out everywhere failed: ${logoutAllErr.message}`
+            : "Sign out everywhere failed.",
+        );
+        notify("Local session and private state cleared, but sign out everywhere failed.");
+      } else {
+        notify("Signed out everywhere. All sessions revoked and local private state cleared.");
+      }
+    });
+  }
 
   copyRecoveryBtn.addEventListener("click", async () => {
     const code = recoveryValueEl.textContent;
@@ -723,6 +780,8 @@ export function initOnlineUi() {
   // Auth forms
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    sessionGen += 1;
+    stateSeq += 1;
     const myGen = sessionGen;
     clearError();
     hideRecoveryBanner();
@@ -742,6 +801,8 @@ export function initOnlineUi() {
 
   registerForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    sessionGen += 1;
+    stateSeq += 1;
     const myGen = sessionGen;
     clearError();
     hideRecoveryBanner();
@@ -766,6 +827,8 @@ export function initOnlineUi() {
 
   recoverForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    sessionGen += 1;
+    stateSeq += 1;
     const myGen = sessionGen;
     clearError();
     const username = recUsernameInput.value.trim();

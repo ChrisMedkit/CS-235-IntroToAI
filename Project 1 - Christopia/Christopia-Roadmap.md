@@ -166,3 +166,11 @@ Choose a palette and wallpaper in Desktop Preferences. Add an optional clock, ca
 ### R • Local Drive
 
 Pin folders to Quick Access, search by path and content, narrow results by type or folder, and preview files before opening them. See the [desktop and Drive guide](docs/release-qr.md) for storage details and verification.
+
+### S • Startup and offline updates
+
+Measure all 24 pages in five conditions. Check startup resource budgets in CI, load Universe on demand and suspend background work when hidden. Reuse matching files during offline updates. The [S and T guide](docs/release-st.md) includes measurements and reproduction steps.
+
+### T • Account access and recovery
+
+Sign out of all Online sessions, validate Drive bundles before importing and check backup integrity without touching the active database. See the [server guide](../christopia-server/README.md) for CLI commands.

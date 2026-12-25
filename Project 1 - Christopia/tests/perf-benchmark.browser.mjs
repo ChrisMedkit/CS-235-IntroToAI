@@ -47,54 +47,35 @@ const ALL_PAGES = [
   "social/online.html",
 ];
 
-// Core + heaviest pages tested across Mobile, Offline, and Slow Network scenarios
-const SCENARIO_PAGES = [
-  "index.html",
-  "home.html",
-  "tools.html",
-  "me.html",
-  "arcade.html",
-  "media.html",
-  "assistant.html",
-  "math/plotter.html",
-  "math/matrix.html",
-  "math/latex.html",
-  "math/scanner.html",
-  "math/lab.html",
-  "cs/sorting.html",
-  "cs/big-o.html",
-  "cs/lab.html",
-  "social/index.html",
-  "social/journal.html",
-  "social/online.html",
-];
+// All 24 pages tested across all five scenarios (Cold Desktop, Warm Desktop, Offline, Cold Mobile, Slow Network)
+const SCENARIO_PAGES = ALL_PAGES;
 
-// Page-specific "usable" selector ensuring real readiness, not just HTML parse
+// Page-specific "usable" selector ensuring real JS hydration/readiness, not just static HTML parse
 const PAGE_READY_SELECTORS = {
-  "index.html": ".autorun",
+  "index.html": ".start-button",
   "home.html": "#rack-units .rack-unit",
   "tools.html": ".start-button",
-  "me.html": ".desk-layout",
+  "me.html": ".start-button",
   "arcade.html": "#arcade-cabinet-grid .arcade-cabinet",
   "media.html": "#media-panel-music > *",
-  "assistant.html": "#tutor-problem-title",
+  "assistant.html": "#tutor-topic-select option",
   "math/plotter.html": "#plot .plot-container, #plot canvas, #plot svg",
   "math/matrix.html": '#matrix-form button[type="submit"]:not([disabled])',
-  "math/latex.html": "#latex-preview .katex, #latex-preview",
+  "math/latex.html": "#latex-preview .katex",
   "math/scanner.html": '#scan-form button[type="submit"]:not([disabled])',
   "math/lab.html": "#lab-picker option",
-  "cs/sorting.html": "#sort-bars, canvas, .start-button",
-  "cs/data-structures.html": "main .window",
-  "cs/graphs.html": "main .window",
+  "cs/sorting.html": "#sort-bars > *",
+  "cs/data-structures.html": "#ds-ops button, #ds-canvas > *",
+  "cs/graphs.html": "#graph-grid > *",
   "cs/big-o.html": "#bigo-plot .plot-container, #bigo-plot canvas, #bigo-plot svg",
-  "cs/regex.html": "main .window",
+  "cs/regex.html": "#regex-explain > *",
   "cs/lab.html": "#lab-picker option",
   "social/index.html": "#tool-gallery .tool-card",
-  "social/forum.html": "main .window",
-  "social/events.html": "main .window",
-  "social/journal.html": "#journal-lock, #journal-setup, main .window",
-  "social/friends.html": "main .window",
-  "social/online.html": "#online-login-form",
+  "social/forum.html": "#thread-list > *",
+  "social/events.html": "#event-list > *, #past-event-list > *, #event-empty:not([hidden])",
+  "social/journal.html": "#setup-form:not([hidden]), #journal-app:not([hidden])",
+  "social/friends.html": "#friend-list > *, #gb-entries > *",
+  "social/online.html": "#online-status:not(:empty)",
 };
 
 const MIME = {
@@ -220,12 +201,19 @@ async function measurePageOnce(browser, baseUrl, relPath, opts = {}) {
   const loadWallMs = performance.now() - t0;
 
   const readySelector = PAGE_READY_SELECTORS[relPath];
-  if (readySelector) {
-    try {
-      await page.locator(readySelector).first().waitFor({ state: "attached", timeout: 15000 });
-    } catch {
-      // Some fallbacks may differ when offline or slow; record wall time anyway.
-    }
+  if (!readySelector) {
+    throw new Error(`Missing readiness selector for page: ${relPath}`);
+  }
+  try {
+    await page.locator(readySelector).first().waitFor({
+      state: "attached",
+      timeout: networkProfile ? 30000 : 15000,
+    });
+  } catch (err) {
+    throw new Error(
+      `Page ${relPath} failed readiness check (${readySelector}): ${err?.message || err}`,
+      { cause: err },
+    );
   }
   const usableMs = performance.now() - t0;
 
