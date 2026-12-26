@@ -172,12 +172,12 @@ export function loadStudyPlanState({
   }
 }
 
-export function saveStudyPlanState(state, { storage } = {}) {
+export function saveStudyPlanState(state, { storage, todayKey = getLocalDateKey() } = {}) {
   if (!state || state.remember !== true) return false;
   const store = resolveStorage(storage);
   if (!store) return false;
 
-  const clean = sanitizeStudyPlanState(state);
+  const clean = sanitizeStudyPlanState(state, undefined, undefined, todayKey);
   const payload = {
     version: 1,
     remember: true,
@@ -618,7 +618,7 @@ export function initStudyPlan({
   function persistIfRemembered() {
     limitGoalToAvailableProblems();
     if (!state.remember) return true;
-    const ok = saveStudyPlanState(state, { storage });
+    const ok = saveStudyPlanState(state, { storage, todayKey: currentToday() });
     if (!ok) {
       statusMessage = "Local storage is unavailable; keeping study plan in memory only.";
     }
@@ -995,7 +995,7 @@ export function initStudyPlan({
     () => {
       if (rememberCb.checked) {
         state = { ...state, remember: true };
-        const ok = saveStudyPlanState(state, { storage });
+        const ok = saveStudyPlanState(state, { storage, todayKey: currentToday() });
         if (!ok) state.remember = false;
         statusMessage = ok
           ? "Study plan saved locally (including review history)."

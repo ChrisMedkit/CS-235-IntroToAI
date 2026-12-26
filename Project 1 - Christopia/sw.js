@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-d244e1e15214";
+const CACHE_VERSION = "christopia-offline-c41e6a99d32f";
 const PRECACHE_ASSETS = [
   "apps/arcade/adventure-view.js",
   "apps/arcade/adventures.js",
@@ -313,7 +313,7 @@ const PRECACHE_HASHES = {
   "apps/assistant/study-coach.js": "8a0303f3118ea1e631265d5e85e05854508358a98eaaddb92440d0b8bdef5e2c",
   "apps/assistant/study-history.js": "3e5734d64f9f092635fa85427b777669a7fd7c5184389a12bd5e5275f5685422",
   "apps/assistant/study-plan.css": "322479522b4734972b732a316b6ef98f83970ff81474a74a0ea378690d40bc67",
-  "apps/assistant/study-plan.js": "840ff1f512872349df7b298f84e8b4987cf15dff8dc5f66f8b23f2bd7d0b7099",
+  "apps/assistant/study-plan.js": "9997bc9b028ae13f02959c25d2dc2c44b8b48c38ce4f3ffd9d2258f6003e088e",
   "apps/computer-science/bigo.js": "a4f0c23c8b36eb5ce7198691773656fcb16c307b085b47c4b253f6714d22a099",
   "apps/computer-science/cs-documents.js": "eaabe0d45e5cd8e2f08ff9619bdac694be591de5cf1521296640d3738fcc8da7",
   "apps/computer-science/cs-lib.js": "1b5defcda04cd792da6ba7a3cbea147738ace8e121a06b889fb0390897c07859",

@@ -230,8 +230,11 @@ test("storage helpers are opt-in, handle day rollover, and tolerate unavailable 
       },
     },
   };
-  assert.equal(saveStudyPlanState(optIn, { storage }), true);
+  assert.equal(saveStudyPlanState(optIn, { storage, todayKey: "2026-12-25" }), true);
   assert.ok(storage._map.has(STUDY_PLAN_STORAGE_KEY));
+
+  const sameDay = loadStudyPlanState({ storage, todayKey: "2026-12-25" });
+  assert.deepEqual(sameDay.solvedTodayIds, ["sorting-1"]);
 
   const nextDay = loadStudyPlanState({ storage, todayKey: "2026-12-26" });
   assert.deepEqual(nextDay.solvedTodayIds, []);
