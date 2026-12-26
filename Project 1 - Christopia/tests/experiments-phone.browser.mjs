@@ -124,7 +124,7 @@ async function registerSyntheticAccount(browser, staticOrigin, serverUrl, creds,
   page.setDefaultTimeout(BOUNDED_TIMEOUT_MS);
   attachErrorListeners(page, errors);
   try {
-    await page.goto(`${staticOrigin}/index.html`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${staticOrigin}/social/online.html`, { waitUntil: "domcontentloaded" });
     const reg = await page.evaluate(
       async ({ url, username, password, code }) => {
         const { createOnlineClient } = await import("/core/networking/online-client.js");

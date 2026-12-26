@@ -194,3 +194,19 @@ test("no page pulls heavy lazy-loaded vendor libraries into its startup dependen
 
   assert.deepEqual(violations, [], `Heavy vendor startup regressions:\n${violations.join("\n")}`);
 });
+
+test("lab catalogs fit a 16 KiB budget each and keep simulation code out of the page", () => {
+  for (const category of ["cs", "math"]) {
+    const page = analyzePageStartup(resolve(SITE_ROOT, category, "lab.html"));
+    const catalog = `apps/labs/${category}-catalog.js`;
+    assert.ok(page.resources.includes(catalog), catalog);
+    const modules = new Set();
+    collectJsGraph(resolve(SITE_ROOT, catalog), modules);
+    let bytes = 0;
+    for (const file of modules) bytes += statSync(file).size;
+    assert.ok(bytes <= 16 * KB, `${category} picker dependencies reached ${bytes} bytes`);
+    for (const path of page.resources) {
+      assert.doesNotMatch(path, /^apps\/labs\/(?:cs|math)(?:\/|\.js$)/, path);
+    }
+  }
+});

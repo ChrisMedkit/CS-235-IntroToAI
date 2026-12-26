@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { labs } from "../apps/labs/cs.js";
 
 const EXPECTED_IDS = [
@@ -86,7 +86,9 @@ test("catalog exports all 11 required labs with valid contract and worker-safe s
     assert.equal(typeof lab.run, "function");
   }
 
-  const src = readFileSync(new URL("../apps/labs/cs.js", import.meta.url), "utf8");
+  const root = new URL("../apps/labs/", import.meta.url);
+  const src = ["cs.js", "cs-catalog.js", "seed.js", ...readdirSync(new URL("cs/", root)).map(name => "cs/" + name)]
+    .map(name => readFileSync(new URL(name, root), "utf8")).join("\n");
   assert.equal(/\beval\s*\(/.test(src), false, "must not use eval()");
   assert.equal(/\bnew\s+Function\b/.test(src), false, "must not use new Function");
   assert.equal(/\b(document|window)\b/.test(src), false, "must be worker compatible (no DOM)");

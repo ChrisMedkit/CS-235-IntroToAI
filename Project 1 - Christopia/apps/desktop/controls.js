@@ -1,3 +1,7 @@
+import { describeTask, formatElapsed } from "./window-chrome.js";
+export { formatElapsed };
+import { SHORTCUTS, isEditableTarget, matchShortcut } from "./shortcuts.js";
+export { SHORTCUTS, matchShortcut };
 // Desktop controls (Roadmap A4): preferences, themes, wallpapers, high contrast,
 // reduced motion, optional startup/shutdown sequences, notifications, shortcuts,
 // bundled catalog toggles, and Task Manager.
@@ -7,108 +11,8 @@ export { PREFS_KEY, PREFS_VERSION, THEMES, WALLPAPERS, defaultPreferences, sanit
 import { HOME_SERVICES } from "../../shared/contracts/service-catalog.js";
 import { el } from "../../shared/components/dom.js";
 
-export const SHORTCUTS = [
-  { id: "next-window", keys: "Alt + Shift + ] or F6", label: "Focus next open app window" },
-  {
-    id: "prev-window",
-    keys: "Alt + Shift + [ or Shift + F6",
-    label: "Focus previous open app window",
-  },
-  { id: "focus-window-n", keys: "Alt + Shift + 1..9", label: "Focus open app window 1-9" },
-  { id: "close-window", keys: "Alt + Shift + W", label: "Close active app window (warns if unsaved)" },
-  { id: "start-menu", keys: "Alt + Shift + S", label: "Toggle Start menu" },
-  { id: "preferences", keys: "Alt + Shift + P", label: "Open Desktop Preferences" },
-  { id: "task-manager", keys: "Alt + Shift + M", label: "Open Task Manager" },
-  { id: "catalog", keys: "Alt + Shift + C", label: "Open Bundled Apps Catalog" },
-  { id: "notifications", keys: "Alt + Shift + K", label: "Open Notifications" },
-  { id: "commands", keys: "Alt + Shift + F", label: "Search desktop commands" },
-  { id: "shortcuts", keys: "Alt + Shift + / (or ?)", label: "Open Keyboard Shortcuts" },
-  { id: "dismiss", keys: "Escape", label: "Close active controls dialog, Start menu, or sequence" },
-];
-
 const VALID_APP_IDS = new Set(TOOLS.map((tool) => tool.id));
 const installedDocuments = new WeakMap();
-
-export function formatElapsed(ms) {
-  const totalSeconds = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (totalMinutes < 60) return `${totalMinutes}m ${String(seconds).padStart(2, "0")}s`;
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
-}
-
-function isEditableTarget(target) {
-  if (!target || typeof target !== "object") return false;
-  const tag = target.tagName?.toUpperCase?.() ?? "";
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return Boolean(target.isContentEditable);
-}
-
-const CODE_SHORTCUTS = new Map([
-  ["BracketRight", "next-window"],
-  ["BracketLeft", "prev-window"],
-  ["KeyW", "close-window"],
-  ["KeyS", "start-menu"],
-  ["KeyF", "commands"],
-  ["KeyP", "preferences"],
-  ["KeyM", "task-manager"],
-  ["KeyC", "catalog"],
-  ["KeyK", "notifications"],
-  ["Slash", "shortcuts"],
-]);
-
-const KEY_SHORTCUTS = new Map([
-  ["]", "next-window"],
-  ["}", "next-window"],
-  ["[", "prev-window"],
-  ["{", "prev-window"],
-  ["w", "close-window"],
-  ["s", "start-menu"],
-  ["f", "commands"],
-  ["p", "preferences"],
-  ["m", "task-manager"],
-  ["c", "catalog"],
-  ["k", "notifications"],
-  ["/", "shortcuts"],
-  ["?", "shortcuts"],
-]);
-
-/** Match desktop keyboard shortcuts without hijacking browser, journal, or plain text input keys. */
-export function matchShortcut(event, { inFrame = false } = {}) {
-  if (!event || event.defaultPrevented) return null;
-  if (event.ctrlKey || event.metaKey) return null;
-
-  const key = typeof event.key === "string" ? event.key : "";
-  const code = typeof event.code === "string" ? event.code : "";
-
-  if (!inFrame && key === "Escape" && !event.altKey && !event.shiftKey) {
-    return { action: "dismiss" };
-  }
-
-  if ((code === "F6" || key === "F6") && !event.altKey) {
-    return { action: event.shiftKey ? "prev-window" : "next-window" };
-  }
-
-  if (event.altKey && event.shiftKey) {
-    const digitMatch = /^Digit([1-9])$/.exec(code) || /^([1-9])$/.exec(key);
-    if (digitMatch) {
-      return { action: "focus-window-n", index: Number(digitMatch[1]) - 1 };
-    }
-    const byCode = CODE_SHORTCUTS.get(code);
-    if (byCode) return { action: byCode };
-    const byKey = KEY_SHORTCUTS.get(key.toLowerCase());
-    if (byKey) return { action: byKey };
-  }
-
-  if (!inFrame && !event.altKey && key === "?" && !isEditableTarget(event.target)) {
-    return { action: "shortcuts" };
-  }
-
-  return null;
-}
 
 function resolveAsset(relPath) {
   return new URL("../../" + relPath.replace(/^\/+/, ""), import.meta.url).href;
@@ -184,16 +88,6 @@ function getWindowIcon(win) {
   const appId = win?.dataset?.appId;
   const tool = TOOLS.find((item) => item.id === appId);
   return tool ? resolveAsset(tool.icon) : "";
-}
-
-function isWindowMinimized(win) {
-  if (!win) return false;
-  return Boolean(
-    win.hidden ||
-      win.classList?.contains?.("is-minimized") ||
-      win.dataset?.minimized === "true" ||
-      win.getAttribute?.("aria-hidden") === "true",
-  );
 }
 
 /**
@@ -1240,25 +1134,7 @@ export function installControls(shell, options = {}) {
         edited: false,
       };
 
-      const isActive = active === appWin;
-      const minimized = isWindowMinimized(appWin);
-      let stateLabel = "Ready";
-      if (minimized) stateLabel = "Minimized";
-      else if (isActive) stateLabel = "Active";
-      else if (meta.status === "loading") stateLabel = "Loading…";
-      else if (meta.status === "error") stateLabel = "Load error";
-
-      let activityText;
-      if (isJournal) {
-        activityText = "Private (not inspected)";
-      } else {
-        const lastAge = meta.lastActivityAt
-          ? `last ${formatElapsed(now - meta.lastActivityAt)} ago`
-          : "idle";
-        const loadPart = meta.loadMs != null ? ` · load ${meta.loadMs} ms` : "";
-        activityText = `${meta.interactions} event${meta.interactions === 1 ? "" : "s"} (${lastAge})${loadPart}`;
-      }
-
+      const { stateLabel, activityText } = describeTask(appWin, active, meta, now);
       const workspace = getWindowWorkspace(appWin);
       const appTitleNode = el(
         "span",

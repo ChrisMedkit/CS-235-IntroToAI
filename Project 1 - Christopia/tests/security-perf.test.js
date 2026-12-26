@@ -37,6 +37,9 @@ test("all 24 HTML files enforce referrer policy, defensive CSP, and local preloa
     );
     const cspMatch = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
     assert.ok(cspMatch, `${rel}: missing CSP content`);
+    if (!["home.html", "assistant.html", "media.html", "arcade.html", "social/online.html", "tools.html"].includes(rel)) {
+      assert.match(cspMatch[1], /connect-src 'self';/, rel);
+    }
     const scriptSrc = cspMatch[1].match(/script-src\s+([^;]+)/i)?.[1] || "";
     assert.doesNotMatch(scriptSrc, /unsafe-inline/i, `${rel}: script-src must never allow unsafe-inline`);
     if (rel !== "math/plotter.html") {
@@ -97,6 +100,8 @@ test("vendor-loader blocks cross-origin script and stylesheet URLs", async () =>
   const prevWin = globalThis.window;
   globalThis.window = { location: { href: "http://127.0.0.1:8124/tools.html", origin: "http://127.0.0.1:8124" } };
   try {
+    await assert.rejects(() => loadScriptOnce("http://user:pass@127.0.0.1:8124/vendor.js"), /credential-bearing/);
+    await assert.rejects(() => loadStylesheetOnce("blob:http://127.0.0.1:8124/styles"), /unsupported/);
     await assert.rejects(() => loadScriptOnce("https://evil.example/payload.js"), /non-same-origin/i);
     await assert.rejects(() => loadStylesheetOnce("https://evil.example/style.css"), /non-same-origin/i);
   } finally {
