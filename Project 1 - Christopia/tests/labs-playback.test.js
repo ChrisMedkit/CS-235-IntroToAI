@@ -382,3 +382,24 @@ test("worker handleLabMessage dispatches math/cs labs and reports errors", async
   );
   assert.deepEqual(posted.at(-1), { requestId: 5, error: "lab exploded" });
 });
+
+test("all worker routes match the synchronous catalogs and reject unknown engines", async () => {
+  for (const category of ["math", "cs"]) {
+    const { labs } = await import(`../apps/labs/${category}.js`);
+    const catalog = await import(`../apps/labs/${category}-catalog.js`);
+    assert.deepEqual(catalog.labs.map(lab => lab.id), labs.map(lab => lab.id));
+    for (const lab of labs) {
+      const input = lab.example(42);
+      let reply;
+      await handleLabMessage({ category, labId: lab.id, input, seed: 42, requestId: lab.id },
+        { postMessage: result => { reply = result; } });
+      assert.equal(reply.error, undefined, lab.id);
+      assert.deepEqual(reply.frames, lab.run(input, 42), lab.id);
+    }
+  }
+  for (const [category, labId] of [["constructor", "math"], ["cs", "toString"], ["math", "../worker"]]) {
+    let reply;
+    await handleLabMessage({ category, labId }, { postMessage: result => { reply = result; } });
+    assert.match(reply.error, /unknown lab category|not found/i);
+  }
+});

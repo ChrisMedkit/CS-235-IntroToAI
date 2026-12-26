@@ -17,32 +17,23 @@ export function getSameOriginDoc(win) {
   }
   const frame = win.querySelector("iframe.app-frame");
   if (!frame) throw new Error("Window frame is missing.");
-  const src = frame.getAttribute("src");
-  if (src && src !== "about:blank") {
-    let parsedOrigin;
-    try {
-      parsedOrigin = new URL(src, window.location.href).origin;
-    } catch {
-      throw new Error("Blocked document with invalid frame URL.");
-    }
-    if (parsedOrigin !== window.location.origin) {
-      throw new Error("Blocked cross-origin document.");
-    }
-  }
+  // A same-origin navigation can still leave the original tool (including for
+  // a private Social page). Check the live URL before reading the document.
+  const expected = new URL(getTool(win.dataset.appId).href, window.location.href);
   try {
-    const cwin = frame.contentWindow;
-    if (cwin?.location) {
-      const href = cwin.location.href;
-      const origin = cwin.location.origin;
-      if (href && href !== "about:blank" && origin !== "null" && origin !== window.location.origin) {
-        throw new Error("Blocked cross-origin document.");
+    for (const href of [frame.getAttribute("src"), frame.contentWindow?.location?.href]) {
+      if (!href) throw new Error("Blocked missing frame URL.");
+      const url = new URL(href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname !== expected.pathname ||
+          url.protocol !== expected.protocol || url.username || url.password) {
+        throw new Error("Blocked frame outside the selected tool.");
       }
     }
     const doc = frame.contentDocument;
     if (!doc) throw new Error("Document is not loaded yet.");
     return doc;
   } catch (err) {
-    if (err?.message?.startsWith("Blocked cross-origin")) throw err;
+    if (err?.message?.startsWith("Blocked ")) throw err;
     throw new Error("Blocked cross-origin or inaccessible document.");
   }
 }

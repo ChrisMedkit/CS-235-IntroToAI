@@ -181,6 +181,7 @@ const clockState = {
   el: null,
   timerId: null,
   lastText: "",
+  formatter: null,
 };
 
 const isPageHidden = () =>
@@ -188,7 +189,8 @@ const isPageHidden = () =>
 
 function updateClock(clock) {
   const now = new Date();
-  const nextText = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  clockState.formatter ??= new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+  const nextText = clockState.formatter.format(now);
   if (nextText !== clockState.lastText) {
     clockState.lastText = nextText;
     clock.dateTime = now.toISOString();
@@ -205,7 +207,11 @@ function stopClock() {
 
 function startClock() {
   if (!clockState.el || isPageHidden() || clockState.timerId !== null) return;
-  updateClock(clockState.el);
+  // Locale setup can be expensive on a cold page. Keep controls responsive first.
+  if (clockState.formatter) updateClock(clockState.el);
+  else scheduleNonVital(() => {
+    if (clockState.timerId !== null && !isPageHidden()) updateClock(clockState.el);
+  });
   clockState.timerId = setInterval(() => updateClock(clockState.el), 15_000);
 }
 
@@ -250,7 +256,6 @@ function initTaskbar() {
   const clock = el("time", { className: "clock" });
   clockState.el = clock;
   clockState.lastText = "";
-  updateClock(clock);
   startClock();
   const bar = el(
     "div",

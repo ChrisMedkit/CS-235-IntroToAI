@@ -11,7 +11,7 @@ const LABS_BY_CATEGORY = {
 async function loadCategoryLabs(category) {
   const cat = category === "cs" ? "cs" : "math";
   if (LABS_BY_CATEGORY[cat]) return LABS_BY_CATEGORY[cat];
-  const mod = await import(cat === "cs" ? "./cs.js" : "./math.js");
+  const mod = cat === "cs" ? await import("./cs-catalog.js") : await import("./math-catalog.js");
   LABS_BY_CATEGORY[cat] = mod.labs;
   return mod.labs;
 }

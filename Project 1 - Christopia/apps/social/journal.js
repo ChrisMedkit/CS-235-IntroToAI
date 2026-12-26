@@ -1,3 +1,5 @@
+import { isPlainObject, isValidVault, isValidConflictStore } from "../../shared/contracts/journal-vault.js";
+import { pageContentSignature, snapshotPageMap, changedPageIds } from "./journal-snapshots.js";
 // Private Journal page: Notion-style block editor over an encrypted vault.
 // Vault in storage.js ("journal-vault"): {salt: base64, iterations, check: {iv, data}, pages: {iv, data}}.
 // `check` is encryptJSON(key, "christopia") so a wrong password fails fast and clearly.
@@ -79,79 +81,6 @@ let pendingRecoveryDraft = null;
 
 const current = () => pages.find((p) => p.id === currentId);
 const newBlock = (type = "text", text = "") => ({ id: crypto.randomUUID(), type, text });
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-function isValidBase64(text) {
-  if (typeof text !== "string" || !text.length) return false;
-  try {
-    atob(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isEncryptedBlob(blob) {
-  return isPlainObject(blob) && isValidBase64(blob.iv) && isValidBase64(blob.data);
-}
-
-function isValidVault(v) {
-  return (
-    isPlainObject(v) &&
-    isValidBase64(v.salt) &&
-    (v.iterations === undefined || (Number.isSafeInteger(v.iterations) && v.iterations >= 1)) &&
-    isEncryptedBlob(v.check) &&
-    isEncryptedBlob(v.pages)
-  );
-}
-
-function isValidConflictEntry(entry) {
-  return (
-    isPlainObject(entry) &&
-    typeof entry.id === "string" &&
-    entry.id.length > 0 &&
-    isValidBase64(entry.salt) &&
-    (entry.iterations === undefined ||
-      (Number.isSafeInteger(entry.iterations) && entry.iterations >= 1)) &&
-    isEncryptedBlob(entry.payload)
-  );
-}
-
-function isValidConflictStore(entries) {
-  return Array.isArray(entries) && entries.every(isValidConflictEntry);
-}
-
-function pageContentSignature(page) {
-  return JSON.stringify({
-    icon: page?.icon ?? "📄",
-    title: page?.title ?? "",
-    blocks: Array.isArray(page?.blocks) ? page.blocks : [],
-    favorite: Boolean(page?.favorite),
-    trashed: Boolean(page?.trashed),
-  });
-}
-
-function snapshotPageMap(list) {
-  return new Map(
-    list
-      .filter((p) => p && typeof p.id === "string")
-      .map((p) => [p.id, pageContentSignature(p)]),
-  );
-}
-
-function changedPageIds(list) {
-  const ids = [];
-  for (const p of list) {
-    if (!p || typeof p.id !== "string") continue;
-    if (syncedPageSnapshots.get(p.id) !== pageContentSignature(p)) ids.push(p.id);
-  }
-  return ids;
-}
 
 /* ---------------- Lock, unlock, save ---------------- */
 
@@ -722,7 +651,7 @@ function stashPendingRecoveryDraft() {
   if (!dirty && !lastSaveError) return;
   pendingRecoveryDraft = {
     pages: structuredClone(pages),
-    changedIds: changedPageIds(pages),
+    changedIds: changedPageIds(pages, syncedPageSnapshots),
     vault: structuredClone(vault),
     vaultRevision,
     currentId,
@@ -816,7 +745,7 @@ function flush() {
     key,
     vault,
     structuredClone(pages),
-    changedPageIds(pages),
+    changedPageIds(pages, syncedPageSnapshots),
   ];
   saving = saving.catch(() => {}).then(() => persist(k, v, snapshot, changedIds));
   return saving;

@@ -8,47 +8,8 @@ import { loadRecord, saveRecord } from "../storage/storage.js";
 export const DEFAULT_ONLINE_BASE_URL = "http://127.0.0.1:8787";
 
 const ACTION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return false;
-  }
-  return true;
-}
-
-function isValidBase64(text) {
-  if (typeof text !== "string" || !text.length) return false;
-  try {
-    atob(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isEncryptedBlob(blob) {
-  return isPlainObject(blob) && isValidBase64(blob.iv) && isValidBase64(blob.data);
-}
-
-/**
- * Validate encrypted local journal-vault shape matching apps/social/journal.js:
- * { salt: base64, iterations?: safeInt >= 1, check: { iv, data }, pages: { iv, data } }.
- * @param {unknown} v
- * @returns {boolean}
- */
-export function isValidVault(v) {
-  return (
-    isPlainObject(v) &&
-    isValidBase64(v.salt) &&
-    (v.iterations === undefined || (Number.isSafeInteger(v.iterations) && v.iterations >= 1)) &&
-    isEncryptedBlob(v.check) &&
-    isEncryptedBlob(v.pages)
-  );
-}
+import { isPlainObject, isValidVault } from "../../shared/contracts/journal-vault.js";
+export { isValidVault };
 
 function vaultsEqual(a, b) {
   return (
@@ -180,6 +141,13 @@ export function createOnlineClient({ fetchImpl } = {}) {
     }
 
     const payload = JSON.stringify(body === undefined ? {} : body);
+    const authenticating = action === "login" || action === "register" || action === "recover";
+    // Invalidate older account responses, even when a transport ignores abort.
+    // Let any pending sign-out reach the server before its result is ignored.
+    if (authenticating) {
+      connectionGen += 1;
+      token = "";
+    }
     const activeToken = token;
 
     if (action === "logout" || action === "logoutAll") {
@@ -257,11 +225,10 @@ export function createOnlineClient({ fetchImpl } = {}) {
         throw new Error("Invalid JSON response from server.");
       }
 
-      if (
-        (action === "login" || action === "register") &&
-        typeof data.token === "string" &&
-        data.token.length > 0
-      ) {
+      if (action === "login" || action === "register") {
+        if (typeof data.token !== "string" || !data.token.trim() || /[\r\n]/.test(data.token)) {
+          throw new Error("Invalid session response from server.");
+        }
         token = data.token;
       }
 

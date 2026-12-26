@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: CS Lab</title>
     <script src="../core/shell/embedded.js"></script>
     <link rel="modulepreload" href="../core/shell/script.js" />
@@ -13,6 +13,12 @@
     <link rel="stylesheet" href="../shared/styles/style.css" />
     <link rel="stylesheet" href="../shared/styles/embedded.css" />
     <link rel="stylesheet" href="../apps/labs/labs.css" />
+    <link rel="modulepreload" href="../shared/components/dom.js" />
+    <link rel="modulepreload" href="../shared/contracts/tools.js" />
+    <link rel="modulepreload" href="../apps/labs/playback.js" />
+    <link rel="modulepreload" href="../apps/labs/render.js" />
+    <link rel="modulepreload" href="../apps/labs/cs-catalog.js" />
+    <link rel="modulepreload" href="../apps/labs/seed.js" />
   </head>
   <body data-root="../" data-lab-category="cs">
     <!-- Shared header: identical on every page except aria-current. -->
