@@ -56,16 +56,16 @@ python3 -m http.server 8124
 
 ## 2. Adding an App
 
-1. **Register in `js/tools.js`:** Add an entry to `TOOLS` with a unique `id`, `name`, project-relative `href`, `summary`, `category` (`"math"`, `"cs"`, or `"social"`), optional `fileTypes`, `save` (`"none"`, `"export"`, `"local"`, or `"vault"`), `launch` (`"window"` or `"page"`), and `size` (`width`, `height`, `minWidth`, `minHeight`, `maxWidth`, `maxHeight`).
+1. **Register in `shared/contracts/tools.js`:** Add an entry to `TOOLS` with a unique `id`, `name`, project-relative `href`, `summary`, `category` (`"math"`, `"cs"`, or `"social"`), optional `fileTypes`, `save` (`"none"`, `"export"`, `"local"`, or `"vault"`), `launch` (`"window"` or `"page"`), and `size` (`width`, `height`, `minWidth`, `minHeight`, `maxWidth`, `maxHeight`).
    - `math` and `cs` apps default to `instancePolicy: "multiple"`; `social` apps use `"single"`.
    - Reserve unimplemented services in `PLANNED_SERVICES` rather than `TOOLS`.
 2. **Add artwork:**
-   - Card preview: `images/<id>.svg`
-   - Icon (`math` and `cs` only): `images/icons/<id>.svg` (`social` reuses `images/<id>.svg`)
+   - Card preview: `assets/images/<id>.svg`
+   - Icon (`math` and `cs` only): `assets/images/icons/<id>.svg` (`social` reuses `assets/images/<id>.svg`)
 3. **Create the page & lifecycle hooks:**
    - Add the standalone HTML page under `math/`, `cs/`, or `social/`.
-   - Load `js/embedded.js` so embedded windows add `.embedded` on `<html>` (hiding outer site chrome) and keep external/cross-page links from replacing the app iframe.
-   - If the app creates `Worker` instances or timers (`setTimeout`/`setInterval`), attach `window.christopiaSuspend`, `window.christopiaResume`, and `window.christopiaClose` so `js/desktop.js` pauses work when minimized and terminates workers/timers on close.
+   - Load `core/shell/embedded.js` so embedded windows add `.embedded` on `<html>` (hiding outer site chrome) and keep external/cross-page links from replacing the app iframe.
+   - If the app creates `Worker` instances or timers (`setTimeout`/`setInterval`), attach `window.christopiaSuspend`, `window.christopiaResume`, and `window.christopiaClose` so `apps/desktop/desktop.js` pauses work when minimized and terminates workers/timers on close.
 4. **Update fallback links & offline manifest:**
    - Add matching fallback anchors in `home.html` and `tools.html` (or `social/index.html`).
    - Regenerate the Service Worker precache manifest in `sw.js`:
@@ -73,14 +73,14 @@ python3 -m http.server 8124
      node scripts/generate-offline-manifest.mjs
      ```
 5. **Optional document exchange / Drive integration:**
-   - Add DOM adapters in `js/math-documents.js` or `js/cs-documents.js` and schema support in `js/records.js` if the app exchanges typed records or saves to Drive.
+   - Add DOM adapters in `apps/mathematics/math-documents.js` or `apps/computer-science/cs-documents.js` and schema support in `shared/contracts/records.js` if the app exchanges typed records or saves to Drive.
 6. **Verify:** Run `npm test` to catch duplicate IDs, missing assets, or broken fallback links.
 
 ---
 
 ## 3. Supported File Formats
 
-### Typed Exchange Records (`js/records.js`)
+### Typed Exchange Records (`shared/contracts/records.js`)
 
 Exchange payloads use `RECORD_VERSION = 1` (`{ version, type, data }`) with strict size and structural bounds (`LIMITS`):
 
@@ -95,19 +95,19 @@ Exchange payloads use `RECORD_VERSION = 1` (`{ version, type, data }`) with stri
 
 ### Import & Export Formats
 
-- **Local Drive (`js/drive-ui.js`):**
+- **Local Drive (`apps/drive/drive-ui.js`):**
   - Individual item export: `<name>.<type>.json` (`application/json`) for `matrix`, `function`, and `note` records.
   - Folder / full Drive export: `<name>-drive-bundle.json` (`application/json`).
   - Import accepts `.json` (`application/json`) single records or Drive bundles.
-- **LaTeX Scratchpad (`js/latex.js`):** Catalog `fileTypes: ["text/plain", "application/x-tex"]`; exports `notes.tex` (`application/x-tex`).
-- **Notes Scanner (`js/scanner.js`):** Catalog `fileTypes: ["image/*"]`; exports `notes.txt` (`text/plain`).
+- **LaTeX Scratchpad (`apps/mathematics/latex.js`):** Catalog `fileTypes: ["text/plain", "application/x-tex"]`; exports `notes.tex` (`application/x-tex`).
+- **Notes Scanner (`apps/mathematics/scanner.js`):** Catalog `fileTypes: ["image/*"]`; exports `notes.txt` (`text/plain`).
 - **Matrix Lab & Function Plotter:** Catalog `fileTypes` are `["matrix"]` and `["function"]` respectively.
 
 ---
 
 ## 4. Migration & Recovery
 
-### Desktop Session (`js/session.js`)
+### Desktop Session (`core/shell/session.js`)
 
 - Stored in `localStorage["christopia:session"]` with `SESSION_VERSION = 1`.
 - **Legacy migration:** `parseSessionSnapshot()` automatically migrates unversioned arrays, `apps` arrays, or older version numbers (`version < SESSION_VERSION`) into the versioned `{ version, activeIndex, windows }` format.
@@ -115,13 +115,13 @@ Exchange payloads use `RECORD_VERSION = 1` (`{ version, type, data }`) with stri
 - **Journal lock guarantee:** Restoring a session never unlocks `journal`; the vault always starts locked on reload.
 - **Forward compatibility:** If a stored session has `version > SESSION_VERSION`, `parseSessionSnapshot()` returns `status: "future"` and leaves the stored snapshot untouched.
 
-### Social & App Collections (`js/storage.js`)
+### Social & App Collections (`core/storage/storage.js`)
 
 - Keys use `christopia:<collection>` paired with monotonic sequence counters at `christopia:__rev__:<collection>`.
 - `loadRecord()` returns `{ status, data, revision, exists }` where `status` is `"ok"`, `"missing"`, `"corrupt"`, `"invalid"`, or `"blocked"`.
 - Corrupt or invalid records return `revision: null` with `exists: true`, preventing callers from silently overwriting damaged data. Concurrent writes from another tab throw `StorageConflictError` (`code: "CONFLICT"`).
 
-### Local Drive (`js/drive-store.js`)
+### Local Drive (`core/storage/drive-store.js`)
 
 - Stored in IndexedDB database `christopia-drive` (`DRIVE_DB_VERSION = 1`) with `items` and `revisions` object stores.
 - Deleting an item moves it to the Recycle Bin (`trashed: true`) for one-click recovery; prior versions are retained in `revisions` per `itemId`.

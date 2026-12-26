@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 const moduleUrl = pathToFileURL(
-  resolve(import.meta.dirname, "../js/online-sharing.js"),
+  resolve(import.meta.dirname, "../apps/social/online-sharing.js"),
 ).href;
 
 function runInTimezone(tz, scriptBody) {

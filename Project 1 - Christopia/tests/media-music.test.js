@@ -1,8 +1,8 @@
-// Unit tests for js/media/music.js. Run: node --test tests/media-music.test.js
+// Unit tests for apps/media/music.js. Run: node --test tests/media-music.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mount, formatTime, getVirtualCds, SKINS } from "../js/media/music.js";
-import { stations } from "../js/media/soundtrack.js";
+import { mount, formatTime, getVirtualCds, SKINS } from "../apps/media/music.js";
+import { stations } from "../apps/media/soundtrack.js";
 
 function createMockElement(tagName, doc) {
   const target = new EventTarget();

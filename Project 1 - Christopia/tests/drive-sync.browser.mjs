@@ -102,7 +102,7 @@ async function main() {
 
     // 1. Guest denial: unauthenticated request and invalid bearer token are both rejected (401).
     const guestResult = await page1.evaluate(async (serverUrl) => {
-      const { syncDrive } = await import("/js/drive-sync.js");
+      const { syncDrive } = await import("/core/networking/drive-sync.js");
 
       const unauthRes = await fetch(`${serverUrl}/files`, {
         method: "GET",
@@ -126,8 +126,8 @@ async function main() {
 
     // 2. Cross-origin sync with synthetic data.
     const initialSync = await page1.evaluate(async ({ serverUrl, authToken }) => {
-      const { create } = await import("/js/drive-store.js");
-      const { syncDrive } = await import("/js/drive-sync.js");
+      const { create } = await import("/core/storage/drive-store.js");
+      const { syncDrive } = await import("/core/networking/drive-sync.js");
 
       const folder = await create({ name: "Synthetic Lab" });
       const note = await create({
@@ -150,8 +150,8 @@ async function main() {
 
     const offlineEditAndSync = await page1.evaluate(
       async ({ serverUrl, authToken, folderId, noteId, noteRevision }) => {
-        const { create, update } = await import("/js/drive-store.js");
-        const { syncDrive } = await import("/js/drive-sync.js");
+        const { create, update } = await import("/core/storage/drive-store.js");
+        const { syncDrive } = await import("/core/networking/drive-sync.js");
 
         await update(noteId, noteRevision, {
           record: { kind: "synthetic", step: 2, values: [10, 20, 30, 40] },
@@ -196,8 +196,8 @@ async function main() {
 
     const reconnectResult = await page1.evaluate(
       async ({ serverUrl, authToken }) => {
-        const { list } = await import("/js/drive-store.js");
-        const { syncDrive } = await import("/js/drive-sync.js");
+        const { list } = await import("/core/storage/drive-store.js");
+        const { syncDrive } = await import("/core/networking/drive-sync.js");
 
         const first = await syncDrive({ baseUrl: serverUrl, token: authToken });
         const second = await syncDrive({ baseUrl: serverUrl, token: authToken });
@@ -224,8 +224,8 @@ async function main() {
     await page2.goto(`${staticServer.origin}/index.html`, { waitUntil: "domcontentloaded" });
     const freshPull = await page2.evaluate(
       async ({ serverUrl, authToken }) => {
-        const { list } = await import("/js/drive-store.js");
-        const { syncDrive } = await import("/js/drive-sync.js");
+        const { list } = await import("/core/storage/drive-store.js");
+        const { syncDrive } = await import("/core/networking/drive-sync.js");
 
         const first = await syncDrive({ baseUrl: serverUrl, token: authToken });
         const second = await syncDrive({ baseUrl: serverUrl, token: authToken });

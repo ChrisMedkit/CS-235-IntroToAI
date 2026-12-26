@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectPrecacheAssets } from "../scripts/generate-offline-manifest.mjs";
-import { getTesseractOptions, resolveTesseractAsset } from "../js/scanner.js";
+import { getTesseractOptions, resolveTesseractAsset } from "../apps/mathematics/scanner.js";
 
 const SITE_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -52,7 +52,7 @@ test("getTesseractOptions resolves explicit same-origin URLs for root, embedded,
 });
 
 test("scanner.js contains no CDN URLs or obsolete network-only claims", () => {
-  const src = readFileSync(resolve(SITE_ROOT, "js/scanner.js"), "utf8");
+  const src = readFileSync(resolve(SITE_ROOT, "apps/mathematics/scanner.js"), "utf8");
   assert.doesNotMatch(src, /cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com/i);
   assert.doesNotMatch(src, /network-only|downloads language data|Check your connection/i);
 });

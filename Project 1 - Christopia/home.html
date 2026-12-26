@@ -6,11 +6,11 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Home</title>
-    <link rel="modulepreload" href="js/script.js" />
+    <link rel="modulepreload" href="core/shell/script.js" />
     <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="vendor/98.css/98.css" />
-    <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/services.css" />
+    <link rel="stylesheet" href="shared/styles/style.css" />
+    <link rel="stylesheet" href="apps/home/services.css" />
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -58,17 +58,17 @@
               <ul class="launch-pad">
                 <li>
                   <a href="tools.html"
-                    ><img src="images/icons/folder.svg" alt="" width="16" height="16" /> Tools</a
+                    ><img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> Tools</a
                   >
                 </li>
                 <li>
                   <a href="social/index.html"
-                    ><img src="images/icons/folder.svg" alt="" width="16" height="16" /> Social</a
+                    ><img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> Social</a
                   >
                 </li>
                 <li>
                   <a href="me.html"
-                    ><img src="images/icons/folder.svg" alt="" width="16" height="16" /> Me</a
+                    ><img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> Me</a
                   >
                 </li>
               </ul>
@@ -84,10 +84,10 @@
             <div class="window-body">
               <!-- TODO: your welcome, in your words: who you are, what this place is, what to try first. -->
               <picture>
-                <source srcset="images/hero.webp" type="image/webp" />
+                <source srcset="assets/images/hero.webp" type="image/webp" />
                 <img
                   class="welcome-image"
-                  src="images/hero.jpg"
+                  src="assets/images/hero.jpg"
                   alt="Sunset over a lake from a stone shoreline path, with two friends in silhouette, one taking a photo with a small camera"
                   width="640"
                   height="360"
@@ -113,12 +113,12 @@
             </div>
             <div class="window-body">
               <!-- Sideways scroll-snap gallery. Static cards are the no-JS fallback;
-                   renderToolGallery() in js/script.js re-renders them from js/tools.js. -->
+                   renderToolGallery() in core/shell/script.js re-renders them from shared/contracts/tools.js. -->
               <ul class="tool-gallery" id="tool-gallery">
                 <li class="tool-card">
                   <a href="math/plotter.html">
                     <img
-                      src="images/plotter.svg"
+                      src="assets/images/plotter.svg"
                       alt="Function Plotter preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -129,7 +129,7 @@
                 <li class="tool-card">
                   <a href="math/matrix.html">
                     <img
-                      src="images/matrix.svg"
+                      src="assets/images/matrix.svg"
                       alt="Matrix Lab preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -140,7 +140,7 @@
                 <li class="tool-card">
                   <a href="math/latex.html">
                     <img
-                      src="images/latex.svg"
+                      src="assets/images/latex.svg"
                       alt="LaTeX Scratchpad preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -151,7 +151,7 @@
                 <li class="tool-card">
                   <a href="math/scanner.html">
                     <img
-                      src="images/scanner.svg"
+                      src="assets/images/scanner.svg"
                       alt="Notes Scanner preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -162,7 +162,7 @@
                 <li class="tool-card">
                   <a href="math/lab.html">
                     <img
-                      src="images/math-lab.svg"
+                      src="assets/images/math-lab.svg"
                       alt="Math Lab preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -173,7 +173,7 @@
                 <li class="tool-card">
                   <a href="cs/sorting.html">
                     <img
-                      src="images/sorting.svg"
+                      src="assets/images/sorting.svg"
                       alt="Sorting Visualizer preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -184,7 +184,7 @@
                 <li class="tool-card">
                   <a href="cs/data-structures.html">
                     <img
-                      src="images/structures.svg"
+                      src="assets/images/structures.svg"
                       alt="Data Structures preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -195,7 +195,7 @@
                 <li class="tool-card">
                   <a href="cs/graphs.html">
                     <img
-                      src="images/graphs.svg"
+                      src="assets/images/graphs.svg"
                       alt="Graphs &amp; Pathfinding preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -206,7 +206,7 @@
                 <li class="tool-card">
                   <a href="cs/big-o.html">
                     <img
-                      src="images/bigo.svg"
+                      src="assets/images/bigo.svg"
                       alt="Big-O Playground preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -217,7 +217,7 @@
                 <li class="tool-card">
                   <a href="cs/regex.html">
                     <img
-                      src="images/regex.svg"
+                      src="assets/images/regex.svg"
                       alt="Regex Builder preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -228,7 +228,7 @@
                 <li class="tool-card">
                   <a href="cs/lab.html">
                     <img
-                      src="images/cs-lab.svg"
+                      src="assets/images/cs-lab.svg"
                       alt="CS Lab preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -238,14 +238,14 @@
                 </li>
                 <li class="tool-card">
                   <a href="social/forum.html">
-                    <img src="images/forum.svg" alt="Forum preview" width="640" height="360" loading="lazy" decoding="async" />
+                    <img src="assets/images/forum.svg" alt="Forum preview" width="640" height="360" loading="lazy" decoding="async" />
                     <h3>Forum</h3>
                     <p>Threads and replies for classes, projects and anything else.</p>
                   </a>
                 </li>
                 <li class="tool-card">
                   <a href="social/events.html">
-                    <img src="images/events.svg" alt="Events preview" width="640" height="360" loading="lazy" decoding="async" />
+                    <img src="assets/images/events.svg" alt="Events preview" width="640" height="360" loading="lazy" decoding="async" />
                     <h3>Events</h3>
                     <p>Create events, RSVP, and add them to your calendar.</p>
                   </a>
@@ -253,7 +253,7 @@
                 <li class="tool-card">
                   <a href="social/journal.html">
                     <img
-                      src="images/journal.svg"
+                      src="assets/images/journal.svg"
                       alt="Private Journal preview"
                       width="640"
                       height="360" loading="lazy" decoding="async" />
@@ -263,7 +263,7 @@
                 </li>
                 <li class="tool-card">
                   <a href="social/friends.html">
-                    <img src="images/friends.svg" alt="Friends preview" width="640" height="360" loading="lazy" decoding="async" />
+                    <img src="assets/images/friends.svg" alt="Friends preview" width="640" height="360" loading="lazy" decoding="async" />
                     <h3>Friends</h3>
                     <p>Friends' buttons, neighbor sites and a guestbook.</p>
                   </a>
@@ -274,7 +274,7 @@
         </div>
 
         <div class="portal-col">
-          <!-- Control panel: 6-bay glass-blue services rack. initServicesRack() in js/services.js
+          <!-- Control panel: 6-bay glass-blue services rack. initServicesRack() in apps/home/services.js
                hydrates it with interactive panels; this static copy is the offline/no-JS fallback. -->
           <section class="window" id="services" aria-labelledby="services-heading">
             <div class="title-bar">
@@ -370,6 +370,6 @@
       </p>
     </footer>
 
-    <script type="module" src="js/script.js"></script>
+    <script type="module" src="core/shell/script.js"></script>
   </body>
 </html>

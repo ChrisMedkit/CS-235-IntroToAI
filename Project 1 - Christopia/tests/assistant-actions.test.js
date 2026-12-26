@@ -1,9 +1,9 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { DRIVE_DB_NAME, create, get, list, update } from "../js/drive-store.js";
-import { readCS } from "../js/cs-documents.js";
-import { exampleGraph } from "../js/assistant-graphs.js";
-import { initAssistantActions } from "../js/assistant-actions.js";
+import { DRIVE_DB_NAME, create, get, list, update } from "../core/storage/drive-store.js";
+import { readCS } from "../apps/computer-science/cs-documents.js";
+import { exampleGraph } from "../apps/assistant/assistant-graphs.js";
+import { initAssistantActions } from "../apps/assistant/assistant-actions.js";
 
 // --- Minimal IndexedDB fake (mirrors tests/assistant-core.test.js) ---
 function cloneValue(val) {

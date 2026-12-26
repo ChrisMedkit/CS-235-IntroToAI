@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createTutorSession } from "../js/assistant-tutor.js";
+import { createTutorSession } from "../apps/assistant/assistant-tutor.js";
 import {
   STUDY_PLAN_STORAGE_KEY,
   sanitizeStudyPlanState,
@@ -13,7 +13,7 @@ import {
   clearStudyPlanState,
   buildSevenDayPlan,
   initStudyPlan,
-} from "../js/study-plan.js";
+} from "../apps/assistant/study-plan.js";
 
 const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 
@@ -142,7 +142,7 @@ function createMemoryStorage() {
   };
 }
 
-test("assistant.html places #study-plan and #study-progress adjacent to #tutor-panel and css/study-plan.css is responsive", () => {
+test("assistant.html places #study-plan and #study-progress adjacent to #tutor-panel and apps/assistant/study-plan.css is responsive", () => {
   const html = readFileSync(resolve(SITE_ROOT, "assistant.html"), "utf8");
   const tutorIdx = html.indexOf('id="tutor-panel"');
   const planIdx = html.indexOf('id="study-plan"');
@@ -150,7 +150,7 @@ test("assistant.html places #study-plan and #study-progress adjacent to #tutor-p
   assert.ok(tutorIdx > 0 && planIdx > tutorIdx && chatLogIdx > planIdx);
   assert.ok(html.includes('id="study-progress"'));
 
-  const css = readFileSync(resolve(SITE_ROOT, "css/study-plan.css"), "utf8");
+  const css = readFileSync(resolve(SITE_ROOT, "apps/assistant/study-plan.css"), "utf8");
   assert.match(css, /@media \(max-width:\s*767px\)/);
   assert.match(css, /pointer:\s*coarse/);
 });
@@ -230,8 +230,11 @@ test("storage helpers are opt-in, handle day rollover, and tolerate unavailable 
       },
     },
   };
-  assert.equal(saveStudyPlanState(optIn, { storage }), true);
+  assert.equal(saveStudyPlanState(optIn, { storage, todayKey: "2026-12-25" }), true);
   assert.ok(storage._map.has(STUDY_PLAN_STORAGE_KEY));
+
+  const sameDay = loadStudyPlanState({ storage, todayKey: "2026-12-25" });
+  assert.deepEqual(sameDay.solvedTodayIds, ["sorting-1"]);
 
   const nextDay = loadStudyPlanState({ storage, todayKey: "2026-12-26" });
   assert.deepEqual(nextDay.solvedTodayIds, []);

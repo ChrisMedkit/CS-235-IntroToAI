@@ -1,7 +1,7 @@
-// Focused synthetic regression tests for js/forum.js, js/events.js, js/friends-page.js, and js/journal.js.
+// Focused synthetic regression tests for apps/social/forum.js, apps/social/events.js, apps/social/friends-page.js, and apps/social/journal.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveKey, encryptJSON, decryptJSON } from "../js/social-lib.js";
+import { deriveKey, encryptJSON, decryptJSON } from "../apps/social/social-lib.js";
 
 const delay = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -437,7 +437,7 @@ test("forum.js preserves damaged forum and vote records without overwriting", as
     buildForumDom(env.dom);
     env.store.set("christopia:forum", damagedRaw);
 
-    await import(`../js/forum.js${nextQuery()}`);
+    await import(`../apps/social/forum.js${nextQuery()}`);
     env.dom.doc.dispatchEvent({ type: "DOMContentLoaded" });
     await waitUntil(() => env.dom.doc.getElementById("thread-error").textContent.length > 0, "forum error");
 
@@ -472,7 +472,7 @@ test("forum.js preserves damaged forum and vote records without overwriting", as
   env.store.set("christopia:forum", JSON.stringify(validForum));
   env.store.set("christopia:forum-votes", "{bad-votes");
 
-  await import(`../js/forum.js${nextQuery()}`);
+  await import(`../apps/social/forum.js${nextQuery()}`);
   env.dom.doc.dispatchEvent({ type: "DOMContentLoaded" });
   await waitUntil(() => env.dom.doc.getElementById("thread-list").children.length > 0, "thread list");
 
@@ -492,7 +492,7 @@ test("events.js preserves damaged events records without overwriting", async () 
     buildEventsDom(env.dom);
     env.store.set("christopia:events", damagedRaw);
 
-    await import(`../js/events.js${nextQuery()}`);
+    await import(`../apps/social/events.js${nextQuery()}`);
     env.dom.doc.dispatchEvent({ type: "DOMContentLoaded" });
     await waitUntil(() => env.dom.doc.getElementById("event-error").textContent.length > 0, "events error");
 
@@ -519,7 +519,7 @@ test("friends-page.js preserves damaged guestbook records without overwriting", 
     buildFriendsDom(env.dom);
     env.store.set("christopia:guestbook", damagedRaw);
 
-    await import(`../js/friends-page.js${nextQuery()}`);
+    await import(`../apps/social/friends-page.js${nextQuery()}`);
     env.dom.doc.dispatchEvent({ type: "DOMContentLoaded" });
     await waitUntil(() => env.dom.doc.getElementById("gb-error").textContent.length > 0, "guestbook error");
 
@@ -551,7 +551,7 @@ test("journal.js never offers setup over corrupt, null, invalid-shape, or blocke
     buildJournalDom(env.dom);
     env.store.set("christopia:journal-vault", raw);
 
-    await import(`../js/journal.js${nextQuery()}`);
+    await import(`../apps/social/journal.js${nextQuery()}`);
     await waitUntil(() => env.dom.doc.getElementById("lock-error").textContent.length > 0, "damaged lock error");
 
     assert.equal(env.dom.doc.getElementById("setup-form").hidden, true, `setup must be hidden for ${raw}`);
@@ -573,7 +573,7 @@ test("journal.js never offers setup over corrupt, null, invalid-shape, or blocke
   const blockedEnv = setupEnvironment({ readyState: "complete", href: "http://127.0.0.1/social/journal.html" });
   buildJournalDom(blockedEnv.dom);
   blockedEnv.setBlockedRead(true);
-  await import(`../js/journal.js${nextQuery()}`);
+  await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => blockedEnv.dom.doc.getElementById("lock-error").textContent.length > 0, "blocked error");
   assert.equal(blockedEnv.dom.doc.getElementById("setup-form").hidden, true);
   assert.match(blockedEnv.dom.doc.getElementById("lock-error").textContent, /blocked/i);
@@ -591,7 +591,7 @@ test("journal.js saves conflicting draft as separately encrypted local copy, loc
   buildJournalDom(env.dom);
   env.store.set("christopia:journal-vault", JSON.stringify(initialVault));
 
-  const journalMod = await import(`../js/journal.js${nextQuery()}`);
+  const journalMod = await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => env.dom.doc.getElementById("unlock-form").hidden === false, "unlock form visible");
 
   // Unlock Tab A.
@@ -713,7 +713,7 @@ test("journal.js keeps conflict copy intact if vault save fails during unlock re
   ];
   env.store.set("christopia:journal-conflict", JSON.stringify(conflictCopy));
 
-  await import(`../js/journal.js${nextQuery()}`);
+  await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => env.dom.doc.getElementById("unlock-form").hidden === false, "unlock visible");
 
   // Make writes fail during unlock recovery: conflict copy must NOT be discarded!
@@ -738,7 +738,7 @@ test("journal.js guards beforeunload on dirty or savingInFlight, clears DOM sync
   buildJournalDom(env.dom);
   env.store.set("christopia:journal-vault", JSON.stringify(initialVault));
 
-  const journalMod = await import(`../js/journal.js${nextQuery()}`);
+  const journalMod = await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => env.dom.doc.getElementById("unlock-form").hidden === false, "unlock ready");
 
   env.dom.doc.getElementById("unlock-password").value = password;

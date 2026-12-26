@@ -2,7 +2,7 @@
 // - Alice on Chromium desktop (1440x900)
 // - Bob on WebKit mobile emulation (390x844, touch)
 // - Excluded Carol on Chromium desktop
-// - Ephemeral static site + christopia-server, real /js/online-client.js & API
+// - Ephemeral static site + christopia-server, real /core/networking/online-client.js & API
 // Covers: guest denial, invite registration, shared event creation & RSVP
 // (client.request('social', { op: 'rsvp', id, response: 'going' }) -> event.rsvp),
 // private journal encrypted transfer & clean restore across engines (Chromium -> WebKit),
@@ -200,7 +200,7 @@ async function main() {
       ["bob-webkit-390", bob.page],
     ]) {
       const guestCheck = await page.evaluate(async (serverUrl) => {
-        const { createOnlineClient } = await import("/js/online-client.js");
+        const { createOnlineClient } = await import("/core/networking/online-client.js");
         const guest = createOnlineClient();
         guest.connect(serverUrl);
         try {
@@ -217,7 +217,7 @@ async function main() {
     for (const acc of accounts) {
       const reg = await acc.page.evaluate(
         async ({ serverUrl, username, password, code }) => {
-          const { createOnlineClient } = await import("/js/online-client.js");
+          const { createOnlineClient } = await import("/core/networking/online-client.js");
           const beforeKeys = Object.keys(localStorage);
           const client = createOnlineClient();
           client.connect(serverUrl);
@@ -387,9 +387,9 @@ async function main() {
 
     const aliceVaultUpload = await alice.page.evaluate(
       async ({ pages, passphrase }) => {
-        const { deriveKey, encryptJSON, toBase64 } = await import("/js/social-lib.js");
-        const { saveRecord } = await import("/js/storage.js");
-        const { uploadVault, isValidVault } = await import("/js/online-client.js");
+        const { deriveKey, encryptJSON, toBase64 } = await import("/apps/social/social-lib.js");
+        const { saveRecord } = await import("/core/storage/storage.js");
+        const { uploadVault, isValidVault } = await import("/core/networking/online-client.js");
 
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const iterations = 1000;
@@ -417,7 +417,7 @@ async function main() {
     // Bob (WebKit) and Carol (Chromium) cannot access Alice's encrypted vault.
     for (const other of [bob, carol]) {
       const otherVaultRes = await other.page.evaluate(async () => {
-        const { downloadVault } = await import("/js/online-client.js");
+        const { downloadVault } = await import("/core/networking/online-client.js");
         try {
           await downloadVault(window.__onlineClient);
           return { isolated: false };
@@ -436,9 +436,9 @@ async function main() {
     });
     const restoreResult = await aliceWebkitRestore.page.evaluate(
       async ({ serverUrl, username, password, passphrase }) => {
-        const { createOnlineClient, downloadVault, isValidVault } = await import("/js/online-client.js");
-        const { loadRecord } = await import("/js/storage.js");
-        const { deriveKey, decryptJSON, fromBase64 } = await import("/js/social-lib.js");
+        const { createOnlineClient, downloadVault, isValidVault } = await import("/core/networking/online-client.js");
+        const { loadRecord } = await import("/core/storage/storage.js");
+        const { deriveKey, decryptJSON, fromBase64 } = await import("/apps/social/social-lib.js");
 
         const hadLocalBefore = localStorage.getItem("christopia:journal-vault") !== null;
         const client = createOnlineClient();

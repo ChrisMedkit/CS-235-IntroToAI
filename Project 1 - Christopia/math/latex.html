@@ -6,13 +6,13 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: LaTeX Scratchpad</title>
-    <script src="../js/embedded.js"></script>
+    <script src="../core/shell/embedded.js"></script>
     <link rel="stylesheet" href="../vendor/katex/katex.min.css" />
-    <link rel="modulepreload" href="../js/script.js" />
+    <link rel="modulepreload" href="../core/shell/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
-    <link rel="stylesheet" href="../css/style.css" />
-    <link rel="stylesheet" href="../css/embedded.css" />
+    <link rel="stylesheet" href="../shared/styles/style.css" />
+    <link rel="stylesheet" href="../shared/styles/embedded.css" />
   </head>
   <body class="math-bg" data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -53,7 +53,7 @@
       <section class="window" id="latex-editor" aria-labelledby="latex-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="latex-heading">
-            <img src="../images/icons/latex.svg" alt="" width="16" height="16" /> LaTeX
+            <img src="../assets/images/icons/latex.svg" alt="" width="16" height="16" /> LaTeX
             Scratchpad<span class="title-bar-program" aria-hidden="true"> - latex.exe</span>
           </h1>
         </div>
@@ -111,7 +111,7 @@
 
     <script defer src="../vendor/katex/katex.min.js"></script>
     <script defer src="../vendor/katex/contrib/auto-render.min.js"></script>
-    <script type="module" src="../js/script.js"></script>
-    <script type="module" src="../js/latex.js"></script>
+    <script type="module" src="../core/shell/script.js"></script>
+    <script type="module" src="../apps/mathematics/latex.js"></script>
   </body>
 </html>

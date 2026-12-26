@@ -13,7 +13,7 @@ import {
   sharePhoto,
   revokePhoto,
   listShares,
-} from "../js/media/library.js";
+} from "../apps/media/library.js";
 
 function makeFakeIndexedDB() {
   const databases = new Map();

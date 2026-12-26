@@ -1,4 +1,4 @@
-// Dependency-free unit and integration tests for js/drive-store.js using a transactional
+// Dependency-free unit and integration tests for core/storage/drive-store.js using a transactional
 // in-memory IndexedDB fake (with atomic rollback, serialization, upgrades, and fault injection).
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import {
   create,
   update,
   history,
-} from "../js/drive-store.js";
+} from "../core/storage/drive-store.js";
 
 function cloneValue(val) {
   return val === undefined ? undefined : structuredClone(val);

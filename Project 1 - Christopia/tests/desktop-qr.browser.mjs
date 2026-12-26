@@ -109,11 +109,11 @@ async function testSettingsAndWidgets(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      beforeClickResources.some((name) => /\/js\/widgets-launcher\.js(?:$|\?)/.test(name)),
+      beforeClickResources.some((name) => /\/apps\/desktop\/widgets-launcher\.js(?:$|\?)/.test(name)),
       "widgets-launcher.js must be loaded on tools.html",
     );
     assert.ok(
-      !beforeClickResources.some((name) => /\/js\/widgets\.js(?:$|\?)/.test(name)),
+      !beforeClickResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
       "widgets.js must NOT be loaded before clicking #astra-widgets-open on default-off profile",
     );
 
@@ -179,7 +179,7 @@ async function testSettingsAndWidgets(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      afterClickResources.some((name) => /\/js\/widgets\.js(?:$|\?)/.test(name)),
+      afterClickResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
       "widgets.js must load on first #astra-widgets-open click",
     );
 
@@ -235,7 +235,7 @@ async function testSettingsAndWidgets(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      afterRestoreResources.some((name) => /\/js\/widgets\.js(?:$|\?)/.test(name)),
+      afterRestoreResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
       "widgets.js must load eagerly on reload when saved widgets are enabled",
     );
 
@@ -296,16 +296,16 @@ async function testDriveFiltersPinsAndPreviews(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      beforeClickResources.some((name) => /\/js\/widgets-launcher\.js(?:$|\?)/.test(name)),
+      beforeClickResources.some((name) => /\/apps\/desktop\/widgets-launcher\.js(?:$|\?)/.test(name)),
       "widgets-launcher.js must be loaded on tools.html",
     );
     assert.ok(
-      !beforeClickResources.some((name) => /\/js\/widgets\.js(?:$|\?)/.test(name)),
+      !beforeClickResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
       "widgets.js must NOT be loaded before clicking #astra-widgets-open on default-off profile",
     );
 
-    // 1. Seed typed records and nested folders via js/drive-store.js
-    const storeUrl = new URL("js/drive-store.js", base).href;
+    // 1. Seed typed records and nested folders via core/storage/drive-store.js
+    const storeUrl = new URL("core/storage/drive-store.js", base).href;
     const seeded = await page.evaluate(async (moduleUrl) => {
       const { create } = await import(moduleUrl);
       const alpha = await create({ name: "Alpha Folder", parentId: null, record: null });
@@ -487,7 +487,7 @@ async function testDriveDoubleClickFirstFolder(browser, base) {
       await page.goto(toolsUrl, { waitUntil: "domcontentloaded" });
       await waitForDesktopReady(page);
 
-      const storeUrl = new URL("js/drive-store.js", base).href;
+      const storeUrl = new URL("core/storage/drive-store.js", base).href;
       await page.evaluate(async (moduleUrl) => {
         const { create } = await import(moduleUrl);
         const folder = await create({ name: "Single Folder", parentId: null, record: null });

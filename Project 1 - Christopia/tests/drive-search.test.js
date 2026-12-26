@@ -10,7 +10,7 @@ import {
   buildItemSearchText,
   sortDriveItems,
   filterAndSearchItems,
-} from "../js/drive-search.js";
+} from "../apps/drive/drive-search.js";
 
 const SAMPLE_ITEMS = [
   {

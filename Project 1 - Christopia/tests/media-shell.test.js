@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MEDIA_TABS, createMediaShell } from "../js/media/shell.js";
+import { MEDIA_TABS, createMediaShell } from "../apps/media/shell.js";
 
 const site = new URL("../", import.meta.url);
 
@@ -223,13 +223,13 @@ function createMockEnv({ reducedMotion = false } = {}) {
 
 test("media.html follows assistant.html structure, loads tab CSS, and defines accessible tabs & panels", () => {
   const html = readFileSync(new URL("media.html", site), "utf8");
-  assert.ok(html.includes('<script src="js/embedded.js"></script>'));
-  assert.ok(html.includes('<link rel="stylesheet" href="css/embedded.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="css/media.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="css/media-music.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="css/media-tv.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="css/media-gallery.css" />'));
-  assert.ok(html.includes('<script type="module" src="js/media/shell.js"></script>'));
+  assert.ok(html.includes('<script src="core/shell/embedded.js"></script>'));
+  assert.ok(html.includes('<link rel="stylesheet" href="shared/styles/embedded.css" />'));
+  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media.css" />'));
+  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media-music.css" />'));
+  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media-tv.css" />'));
+  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media-gallery.css" />'));
+  assert.ok(html.includes('<script type="module" src="apps/media/shell.js"></script>'));
   assert.ok(html.includes('role="tablist"'));
   for (const id of ["music", "tv", "gallery"]) {
     assert.ok(html.includes(`id="media-tab-${id}"`));

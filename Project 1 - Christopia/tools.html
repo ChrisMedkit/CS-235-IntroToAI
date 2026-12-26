@@ -6,13 +6,13 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Tools</title>
-    <link rel="modulepreload" href="js/script.js" />
+    <link rel="modulepreload" href="core/shell/script.js" />
     <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="vendor/98.css/98.css" />
-    <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/windows.css" />
-    <link rel="stylesheet" href="css/widgets.css" />
-    <link rel="stylesheet" href="css/workspaces.css" />
+    <link rel="stylesheet" href="shared/styles/style.css" />
+    <link rel="stylesheet" href="apps/desktop/windows.css" />
+    <link rel="stylesheet" href="apps/desktop/widgets.css" />
+    <link rel="stylesheet" href="apps/desktop/workspaces.css" />
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -114,48 +114,48 @@
         hidden
       ></section>
       <!-- The Tools desktop: folder windows you can drag by their title bars on wide screens
-           (js/desktop.js). On phones, and for keyboard use, they simply stack. -->
+           (apps/desktop/desktop.js). On phones, and for keyboard use, they simply stack. -->
       <div class="desktop" id="desktop">
         <section class="window desktop-window" id="math" aria-labelledby="math-heading">
           <div class="title-bar">
             <h2 class="title-bar-text" id="math-heading">
-              <img src="images/icons/folder.svg" alt="" width="16" height="16" /> Math
+              <img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> Math
             </h2>
           </div>
           <div class="window-body">
-            <!-- Icons come from js/tools.js (renderFolders in js/desktop.js); these are the no-JS fallback. -->
+            <!-- Icons come from shared/contracts/tools.js (renderFolders in apps/desktop/desktop.js); these are the no-JS fallback. -->
             <ul class="icon-grid" data-category="math">
               <li>
                 <a href="math/plotter.html"
-                  ><img src="images/icons/plotter.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/plotter.svg" alt="" width="48" height="48" /><span
                     >Function Plotter</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/matrix.html"
-                  ><img src="images/icons/matrix.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/matrix.svg" alt="" width="48" height="48" /><span
                     >Matrix Lab</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/latex.html"
-                  ><img src="images/icons/latex.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/latex.svg" alt="" width="48" height="48" /><span
                     >LaTeX Scratchpad</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/scanner.html"
-                  ><img src="images/icons/scanner.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/scanner.svg" alt="" width="48" height="48" /><span
                     >Notes Scanner</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/lab.html"
-                  ><img src="images/icons/math-lab.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/math-lab.svg" alt="" width="48" height="48" /><span
                     >Math Lab</span
                   ></a
                 >
@@ -171,50 +171,50 @@
         <section class="window desktop-window" id="cs" aria-labelledby="cs-heading">
           <div class="title-bar">
             <h2 class="title-bar-text" id="cs-heading">
-              <img src="images/icons/folder.svg" alt="" width="16" height="16" /> CS
+              <img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> CS
             </h2>
           </div>
           <div class="window-body">
-            <!-- Icons come from js/tools.js (renderFolders in js/desktop.js); these are the no-JS fallback. -->
+            <!-- Icons come from shared/contracts/tools.js (renderFolders in apps/desktop/desktop.js); these are the no-JS fallback. -->
             <ul class="icon-grid" data-category="cs">
               <li>
                 <a href="cs/sorting.html"
-                  ><img src="images/icons/sorting.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/sorting.svg" alt="" width="48" height="48" /><span
                     >Sorting Visualizer</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/data-structures.html"
-                  ><img src="images/icons/structures.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/structures.svg" alt="" width="48" height="48" /><span
                     >Data Structures</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/graphs.html"
-                  ><img src="images/icons/graphs.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/graphs.svg" alt="" width="48" height="48" /><span
                     >Graphs &amp; Pathfinding</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/big-o.html"
-                  ><img src="images/icons/bigo.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/bigo.svg" alt="" width="48" height="48" /><span
                     >Big-O Playground</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/regex.html"
-                  ><img src="images/icons/regex.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/regex.svg" alt="" width="48" height="48" /><span
                     >Regex Builder</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/lab.html"
-                  ><img src="images/icons/cs-lab.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/cs-lab.svg" alt="" width="48" height="48" /><span
                     >CS Lab</span
                   ></a
                 >
@@ -414,8 +414,8 @@
       </p>
     </footer>
 
-    <script type="module" src="js/script.js"></script>
-    <script type="module" src="js/desktop.js"></script>
-    <script type="module" src="js/widgets-launcher.js"></script>
+    <script type="module" src="core/shell/script.js"></script>
+    <script type="module" src="apps/desktop/desktop.js"></script>
+    <script type="module" src="apps/desktop/widgets-launcher.js"></script>
   </body>
 </html>

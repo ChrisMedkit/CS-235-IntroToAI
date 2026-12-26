@@ -162,7 +162,7 @@ async function main() {
     for (const acc of accounts) {
       const reg = await acc.page.evaluate(
         async ({ serverUrl, username, password, code }) => {
-          const { createOnlineClient } = await import("/js/online-client.js");
+          const { createOnlineClient } = await import("/core/networking/online-client.js");
           const client = createOnlineClient();
           client.connect(serverUrl);
           const res = await client.request("register", { username, password, code });
@@ -192,7 +192,7 @@ async function main() {
     // 2. Save a valid math-lab transform experiment to Drive (IndexedDB) via saveDriveCopy/readDriveExperiment.
     const initialRecord = makeTransformRecord("[[1,0,0],[0,1,0],[0,0,1]]", 0, 42);
     const savedDriveItem = await alice.page.evaluate(async (rawRecord) => {
-      const { saveDriveCopy, readDriveExperiment } = await import("/js/experiment-records.js");
+      const { saveDriveCopy, readDriveExperiment } = await import("/apps/experiments/experiment-records.js");
       const created = await saveDriveCopy("Transform Lab Baseline", rawRecord);
       const record = await readDriveExperiment(created.id);
       return {
@@ -212,7 +212,7 @@ async function main() {
     // 3. Initialize experiment-sync instances on all three pages (no UI dependency).
     for (const acc of accounts) {
       await acc.page.evaluate(async () => {
-        const { createExperimentSync } = await import("/js/experiment-sync.js");
+        const { createExperimentSync } = await import("/apps/experiments/experiment-sync.js");
         window.__expChanges = [];
         window.__expSync = createExperimentSync({
           client: window.__onlineClient,
@@ -226,7 +226,7 @@ async function main() {
     // 4. Alice creates the experiment from the Drive record read via readDriveExperiment.
     const createdExp = await alice.page.evaluate(
       async ({ title, driveId }) => {
-        const { readDriveExperiment } = await import("/js/experiment-records.js");
+        const { readDriveExperiment } = await import("/apps/experiments/experiment-records.js");
         const record = await readDriveExperiment(driveId);
         await window.__expSync.create(title, record);
         const state = window.__expSync.getState();
@@ -331,7 +331,7 @@ async function main() {
 
     // 6. Alice grants Bob "editor", sends a real social message using experimentMessage(id), and Bob parses & opens it.
     await alice.page.evaluate(async ({ id }) => {
-      const { experimentMessage } = await import("/js/experiment-records.js");
+      const { experimentMessage } = await import("/apps/experiments/experiment-records.js");
       await window.__expSync.grant("bob_synth", "editor");
       await window.__onlineClient.request("social", {
         op: "create",
@@ -343,7 +343,7 @@ async function main() {
     }, { id: expId });
 
     const bobOpenedFromMsg = await bob.page.evaluate(async () => {
-      const { parseExperimentMessage } = await import("/js/experiment-records.js");
+      const { parseExperimentMessage } = await import("/apps/experiments/experiment-records.js");
       const socialState = await window.__onlineClient.request("state");
       let parsedId = null;
       const msg = (socialState.content?.items ?? []).find((it) => {

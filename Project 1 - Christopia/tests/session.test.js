@@ -1,4 +1,4 @@
-// Tests for js/session.js (Phase I A7-A9):
+// Tests for core/shell/session.js (Phase I A7-A9):
 // legacy migration, damaged/corrupt recovery, future-version protection,
 // journal lock & privacy sanitization, layout reset, and file reference handling.
 import { test, beforeEach, afterEach } from "node:test";
@@ -13,7 +13,7 @@ import {
   isSocialApp,
   parseSessionSnapshot,
   serializeSessionSnapshot,
-} from "../js/session.js";
+} from "../core/shell/session.js";
 
 const TRANSIENT_LOAD_FAIL_SYM = Symbol.for("christopia.transientLoadFailure");
 const SYNTHETIC_SECRET = "SYNTHETIC_PRIVATE_CANARY_9912";

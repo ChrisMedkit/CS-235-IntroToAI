@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createExperimentReport } from "../js/experiment-report-ui.js";
+import { createExperimentReport } from "../apps/experiments/experiment-report-ui.js";
 
 function createMockDom() {
   const createdUrls = [];

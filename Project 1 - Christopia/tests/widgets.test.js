@@ -15,11 +15,11 @@ import {
   buildCalendarMonth,
   formatCountdown,
   installWidgets,
-} from "../js/widgets.js";
+} from "../apps/desktop/widgets.js";
 import {
   hasEnabledSavedWidget,
   installWidgetsLauncher,
-} from "../js/widgets-launcher.js";
+} from "../apps/desktop/widgets-launcher.js";
 
 const siteRoot = new URL("../", import.meta.url);
 
@@ -253,11 +253,11 @@ function createMemoryStorage() {
   };
 }
 
-test("tools.html links css/widgets.css, js/widgets-launcher.js, #astra-widgets-open, #astra-widgets-row, and preserves non-JS fallback", () => {
+test("tools.html links apps/desktop/widgets.css, apps/desktop/widgets-launcher.js, #astra-widgets-open, #astra-widgets-row, and preserves non-JS fallback", () => {
   const html = readFileSync(new URL("tools.html", siteRoot), "utf8");
-  assert.match(html, /<link\s+rel="stylesheet"\s+href="css\/widgets\.css"\s*\/?>/);
-  assert.match(html, /<script\s+type="module"\s+src="js\/widgets-launcher\.js"><\/script>/);
-  assert.doesNotMatch(html, /<script[^>]+src="js\/widgets\.js"/);
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="apps\/desktop\/widgets\.css"\s*\/?>/);
+  assert.match(html, /<script\s+type="module"\s+src="apps\/desktop\/widgets-launcher\.js"><\/script>/);
+  assert.doesNotMatch(html, /<script[^>]+src="apps\/desktop\/widgets\.js"/);
   assert.match(html, /id="universe-bar"[^>]*\bhidden\b/);
   assert.match(html, /id="astra-widgets-open"[\s\S]*?\bhidden\b/);
   assert.match(html, /id="astra-widgets-row"[\s\S]*?\bhidden\b/);
@@ -270,7 +270,7 @@ test("tools.html links css/widgets.css, js/widgets-launcher.js, #astra-widgets-o
 });
 
 test("widgets.js is self-contained with no network or account calls", () => {
-  const src = readFileSync(new URL("js/widgets.js", siteRoot), "utf8");
+  const src = readFileSync(new URL("apps/desktop/widgets.js", siteRoot), "utf8");
   assert.doesNotMatch(src, /\bfetch\s*\(/);
   assert.doesNotMatch(src, /XMLHttpRequest/);
   assert.doesNotMatch(src, /WebSocket/);
@@ -481,7 +481,7 @@ test("calendar navigation and silent focus timer pause/reset/finish + pagehide/b
 });
 
 test("widgets.js has no auto-install and installWidgets guards against duplicate installation", () => {
-  const src = readFileSync(new URL("js/widgets.js", siteRoot), "utf8");
+  const src = readFileSync(new URL("apps/desktop/widgets.js", siteRoot), "utf8");
   assert.doesNotMatch(src, /DOMContentLoaded/);
 
   const env = createMockEnv();

@@ -4,7 +4,7 @@ import {
   createExpedition,
   getPlanetConfig,
   resolveExpeditionLandmarks,
-} from "../js/universe-expedition.js";
+} from "../apps/universe/universe-expedition.js";
 
 function createMockCtx() {
   return {

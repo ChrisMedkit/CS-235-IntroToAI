@@ -1,7 +1,7 @@
 // Focused synthetic regression tests for A7 lock failure, pageshow/bfcache auth, draft recovery, and damaged vault guards.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveKey, encryptJSON, decryptJSON } from "../js/social-lib.js";
+import { deriveKey, encryptJSON, decryptJSON } from "../apps/social/social-lib.js";
 
 const delay = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -344,7 +344,7 @@ test("pageshow never exposes unsaved drafts without authentication on quota fail
   const env = setupJournalEnv();
   env.store.set("christopia:journal-vault", JSON.stringify(initialVault));
 
-  const journalMod = await import(`../js/journal.js${nextQuery()}`);
+  const journalMod = await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => env.dom.doc.getElementById("unlock-form").hidden === false, "unlock ready");
 
   env.dom.doc.getElementById("unlock-password").value = password;
@@ -413,7 +413,7 @@ test("pageshow stays locked on conflict with damaged conflict store and merges d
   const env = setupJournalEnv();
   env.store.set("christopia:journal-vault", JSON.stringify(initialVault));
 
-  await import(`../js/journal.js${nextQuery()}`);
+  await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => env.dom.doc.getElementById("unlock-form").hidden === false, "unlock ready");
 
   env.dom.doc.getElementById("unlock-password").value = password;
@@ -464,7 +464,7 @@ test("pageshow guards damaged vault without exposing drafts or offering setup", 
   const env = setupJournalEnv();
   env.store.set("christopia:journal-vault", JSON.stringify(initialVault));
 
-  await import(`../js/journal.js${nextQuery()}`);
+  await import(`../apps/social/journal.js${nextQuery()}`);
   await waitUntil(() => env.dom.doc.getElementById("unlock-form").hidden === false, "unlock ready");
 
   env.dom.doc.getElementById("unlock-password").value = password;

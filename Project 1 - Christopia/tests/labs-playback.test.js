@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPlayback } from "../js/labs/playback.js";
-import { handleLabMessage } from "../js/labs/worker.js";
+import { createPlayback } from "../apps/labs/playback.js";
+import { handleLabMessage } from "../apps/labs/worker.js";
 
 function createStubClock() {
   let nextId = 1;

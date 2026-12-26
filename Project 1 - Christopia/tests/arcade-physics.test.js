@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as orbit from "../js/arcade/orbit.js";
-import * as life from "../js/arcade/life.js";
+import * as orbit from "../apps/arcade/orbit.js";
+import * as life from "../apps/arcade/life.js";
 
 // ============================================================================
 // ORBIT ENGINE TESTS

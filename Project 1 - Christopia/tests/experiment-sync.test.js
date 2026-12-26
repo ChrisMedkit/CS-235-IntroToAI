@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createExperimentSync } from "../js/experiment-sync.js";
+import { createExperimentSync } from "../apps/experiments/experiment-sync.js";
 
 function makeSnapshot(overrides = {}) {
   return {

@@ -6,13 +6,13 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Friends</title>
-    <script src="../js/embedded.js"></script>
-    <link rel="modulepreload" href="../js/script.js" />
+    <script src="../core/shell/embedded.js"></script>
+    <link rel="modulepreload" href="../core/shell/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
-    <link rel="stylesheet" href="../css/style.css" />
-    <link rel="stylesheet" href="../css/embedded.css" />
-    <link rel="stylesheet" href="../css/social-pages.css" />
+    <link rel="stylesheet" href="../shared/styles/style.css" />
+    <link rel="stylesheet" href="../shared/styles/embedded.css" />
+    <link rel="stylesheet" href="../apps/social/social-pages.css" />
   </head>
   <body data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -60,7 +60,7 @@
           </div>
           <div class="window-body">
             <p>People I know in real life and around the web. Their buttons go to their sites.</p>
-            <!-- Drawn from js/friends.js by js/friends-page.js: add one line per friend there. -->
+            <!-- Drawn from apps/social/friends.js by apps/social/friends-page.js: add one line per friend there. -->
             <ul class="buttons-wall" id="friend-buttons"></ul>
             <ul class="friend-list" id="friend-list"></ul>
             <p class="empty-state" id="friends-empty" hidden>No friends listed yet.</p>
@@ -161,7 +161,7 @@
       </p>
     </footer>
 
-    <script type="module" src="../js/script.js"></script>
-    <script type="module" src="../js/friends-page.js"></script>
+    <script type="module" src="../core/shell/script.js"></script>
+    <script type="module" src="../apps/social/friends-page.js"></script>
   </body>
 </html>

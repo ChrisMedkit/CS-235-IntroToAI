@@ -10,7 +10,7 @@ Run `npm test` from this project and from the sibling `christopia-server` direct
 | --- | --- | --- |
 | A0–A2 | [Baseline](../tests/baseline/README.md), [desktop demonstration](../tests/astra/README.md), desktop.browser.mjs | Standalone fallback, separate matrix frames, plot and state after closing a sibling |
 | A3–A4 | desktop.browser.mjs, release.browser.mjs, benchmark.browser.mjs | Window bounds, taskbar, keyboard focus, touch, Show Desktop, Settings, Task Manager, dirty close warning and cleanup |
-| A5 | records.test.js, release.browser.mjs, js/files.js | Typed conversions, origin and instance checks, Copy, Paste, Open With and two-column plotting |
+| A5 | records.test.js, release.browser.mjs, apps/desktop/files.js | Typed conversions, origin and instance checks, Copy, Paste, Open With and two-column plotting |
 | A6 | release.browser.mjs, tools.test.js | Fifteen standalone and embedded launches, app-specific state, pause, resume and close |
 | A7 | journal-recovery.test.js, social-pages.test.js, storage.test.js, release.browser.mjs | Conflict recovery, locked restore, synthetic private content checks |
 | A8–A9 | drive-store.test.js, drive-ui.test.js, release.browser.mjs | Revision conflicts, failed writes, imports, trash, layout reset and saved documents |

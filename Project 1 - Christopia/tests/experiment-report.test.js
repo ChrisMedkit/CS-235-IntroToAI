@@ -5,8 +5,8 @@ import {
   escapeLatex,
   explainExperiment,
   latexReport,
-} from "../js/experiment-report.js";
-import { MAX_EXCERPT_CHARS } from "../js/assistant-core.js";
+} from "../apps/experiments/experiment-report.js";
+import { MAX_EXCERPT_CHARS } from "../apps/assistant/assistant-core.js";
 
 function makeTransformRecord({
   input = "2 0 0\n0 3 0\n0 0 1.5",

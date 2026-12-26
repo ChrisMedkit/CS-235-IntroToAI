@@ -9,8 +9,8 @@ import {
 
 async function seedDriveItems(page) {
   return await page.evaluate(async () => {
-    const { create, update, DRIVE_DB_NAME, DRIVE_DB_VERSION } = await import("/js/drive-store.js");
-    const { validateCSRecord } = await import("/js/cs-documents.js");
+    const { create, update, DRIVE_DB_NAME, DRIVE_DB_VERSION } = await import("/core/storage/drive-store.js");
+    const { validateCSRecord } = await import("/apps/computer-science/cs-documents.js");
 
     // Clear any existing items from prior runs just in case.
     await new Promise((resolve, reject) => {
@@ -230,7 +230,7 @@ async function main() {
       assert.equal(await graphFrame.locator("#graph-algorithm").inputValue(), "astar");
 
       const iframeRecord = await page.evaluate(async () => {
-        const { readCS } = await import("/js/cs-documents.js");
+        const { readCS } = await import("/apps/computer-science/cs-documents.js");
         const iframe = document.querySelector("iframe.aa-graph-frame");
         return await readCS("graphs", iframe.contentDocument);
       });
@@ -239,7 +239,7 @@ async function main() {
 
       // Verify original Drive graph record is unmodified.
       const originalGraph = await page.evaluate(async (graphId) => {
-        const { get } = await import("/js/drive-store.js");
+        const { get } = await import("/core/storage/drive-store.js");
         return await get(graphId);
       }, ids.graphId);
       assert.equal(originalGraph.revision, 1);
@@ -280,7 +280,7 @@ async function main() {
       assert.match(await previewBox.textContent(), /Not saved yet\./);
 
       const beforeSaveNotes = await page.evaluate(async () => {
-        const { list } = await import("/js/drive-store.js");
+        const { list } = await import("/core/storage/drive-store.js");
         const items = await list();
         return items.filter((it) => it.name === "Saved Assistant Summary");
       });
@@ -294,7 +294,7 @@ async function main() {
       assert.equal(await previewBox.isVisible(), false);
 
       const afterSaveNotes = await page.evaluate(async () => {
-        const { list } = await import("/js/drive-store.js");
+        const { list } = await import("/core/storage/drive-store.js");
         const items = await list();
         return items.filter((it) => it.name === "Saved Assistant Summary");
       });
@@ -314,7 +314,7 @@ async function main() {
 
       // Revoke Transient Graph Note behind the scenes (delete from IDB), then submit chat.
       await page.evaluate(async (transientId) => {
-        const { DRIVE_DB_NAME, DRIVE_DB_VERSION } = await import("/js/drive-store.js");
+        const { DRIVE_DB_NAME, DRIVE_DB_VERSION } = await import("/core/storage/drive-store.js");
         await new Promise((resolve, reject) => {
           const req = indexedDB.open(DRIVE_DB_NAME, DRIVE_DB_VERSION);
           req.onsuccess = () => {
@@ -344,7 +344,7 @@ async function main() {
       await graphLabel.click();
       assert.equal(await graphCheckbox.isChecked(), true);
       await page.evaluate(async (graphId) => {
-        const { get, update } = await import("/js/drive-store.js");
+        const { get, update } = await import("/core/storage/drive-store.js");
         const item = await get(graphId);
         await update(graphId, item.revision, { trashed: true });
       }, ids.graphId);

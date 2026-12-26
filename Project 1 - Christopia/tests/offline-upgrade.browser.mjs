@@ -1,5 +1,5 @@
 // Real Chromium Playwright A10 test for scoped Service Worker registration on a subpath,
-// in-memory SW cache version upgrade with open unsaved matrix draft protection,
+// synthetic or packaged service worker upgrade with open unsaved matrix draft protection,
 // offline reload, Drive save while offline, and reconnect recovery.
 import assert from "node:assert/strict";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -9,14 +9,20 @@ import { createRequire } from "node:module";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
+// Optional extracted packages exercise a real migration instead of a synthetic version bump.
+const currentRoot = resolve(process.env.CHRISTOPIA_CURRENT_SITE || fileURLToPath(new URL("../", import.meta.url)));
+const previousRoot = resolve(process.env.CHRISTOPIA_PREVIOUS_SITE || currentRoot);
 const SUBPATH = "/christopia-subpath";
-const SW_PATH_ON_DISK = resolve(SITE_ROOT, "sw.js");
+const SW_PATH_ON_DISK = resolve(previousRoot, "sw.js");
 const ORIGINAL_SW_TEXT = readFileSync(SW_PATH_ON_DISK, "utf8");
 const ORIGINAL_VERSION_MATCH = ORIGINAL_SW_TEXT.match(/const CACHE_VERSION = "([^"]+)";/);
 assert.ok(ORIGINAL_VERSION_MATCH, "sw.js must define CACHE_VERSION");
 const ORIGINAL_CACHE_VERSION = ORIGINAL_VERSION_MATCH[1];
-const UPGRADED_CACHE_VERSION = `${ORIGINAL_CACHE_VERSION}-v2`;
+const upgradedWorker = previousRoot === currentRoot
+  ? ORIGINAL_SW_TEXT.replace(ORIGINAL_VERSION_MATCH[0], `const CACHE_VERSION = "${ORIGINAL_CACHE_VERSION}-v2";`)
+  : readFileSync(resolve(currentRoot, "sw.js"), "utf8");
+const UPGRADED_CACHE_VERSION = upgradedWorker.match(/const CACHE_VERSION = "([^"]+)";/)[1];
+assert.notEqual(UPGRADED_CACHE_VERSION, ORIGINAL_CACHE_VERSION);
 
 const MIME = {
   ".css": "text/css; charset=utf-8",
@@ -45,7 +51,7 @@ function loadPlaywright() {
 }
 
 async function startSubpathServer() {
-  let cacheVersionOverride = null;
+  let upgraded = false;
 
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
@@ -70,12 +76,7 @@ async function startSubpathServer() {
 
     const rel = pathname.slice(SUBPATH.length + 1) || "index.html";
     if (rel === "sw.js") {
-      const body = cacheVersionOverride
-        ? ORIGINAL_SW_TEXT.replace(
-            `const CACHE_VERSION = "${ORIGINAL_CACHE_VERSION}";`,
-            `const CACHE_VERSION = "${cacheVersionOverride}";`,
-          )
-        : ORIGINAL_SW_TEXT;
+      const body = upgraded ? upgradedWorker : ORIGINAL_SW_TEXT;
       res.writeHead(200, {
         "content-type": "text/javascript; charset=utf-8",
         "cache-control": "no-store",
@@ -84,8 +85,9 @@ async function startSubpathServer() {
       return;
     }
 
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
+    const siteRoot = upgraded ? currentRoot : previousRoot;
+    const target = resolve(siteRoot, rel);
+    if (target !== siteRoot && !target.startsWith(`${siteRoot}/`)) {
       res.writeHead(403);
       res.end("Forbidden");
       return;
@@ -111,8 +113,8 @@ async function startSubpathServer() {
   return {
     origin,
     baseUrl: `${origin}${SUBPATH}/`,
-    setCacheVersion(version) {
-      cacheVersionOverride = version;
+    upgrade() {
+      upgraded = true;
     },
     async close() {
       await new Promise((resolveClose, rejectClose) => {
@@ -207,8 +209,8 @@ async function main() {
     await page.waitForFunction(() => document.documentElement.dataset.offlineDraft === "true", { timeout: 5000 });
     assert.equal(await page.evaluate(() => window.__christopiaOffline.hasOpenDrafts()), true);
 
-    // 3. Simulate SW update in memory by changing CACHE_VERSION and checking for update.
-    server.setCacheVersion(UPGRADED_CACHE_VERSION);
+    // 3. Switch to the next site and check for an update.
+    server.upgrade();
     await page.evaluate(() => window.__christopiaOffline.checkForUpdate());
     await page.waitForFunction(
       () =>
@@ -238,7 +240,7 @@ async function main() {
     await saveMatrixAs(page, matrixWin, "A10 Upgrade Matrix");
 
     const savedBeforeUpgrade = await page.evaluate(async () => {
-      const { list } = await import("./js/drive-store.js");
+      const { list } = await import("./core/storage/drive-store.js");
       const items = await list();
       return items.find((item) => item.name === "A10 Upgrade Matrix") ?? null;
     });
@@ -272,7 +274,7 @@ async function main() {
       await saveMatrixAs(page, offlineWin, "A10 Offline Edit");
 
       const offlineSaved = await page.evaluate(async () => {
-        const { list } = await import("./js/drive-store.js");
+        const { list } = await import("./core/storage/drive-store.js");
         const items = await list();
         return items.map((item) => ({ name: item.name, text: item.record?.data?.text ?? null }));
       });
@@ -294,7 +296,7 @@ async function main() {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     const postReconnectDrive = await page.evaluate(async () => {
-      const { list } = await import("./js/drive-store.js");
+      const { list } = await import("./core/storage/drive-store.js");
       const items = await list();
       return items.map((item) => ({ name: item.name, text: item.record?.data?.text ?? null }));
     });
@@ -305,7 +307,7 @@ async function main() {
 
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join("; ")}`);
     console.log(
-      `PASS: A10 offline-upgrade (${server.baseUrl}) verified: scoped sw.js, in-memory ${UPGRADED_CACHE_VERSION} upgrade, open unsaved matrix draft protection, offline reload, Drive save offline, and reconnect.`,
+      `PASS: A10 offline-upgrade (${server.baseUrl}) verified: scoped sw.js, ${ORIGINAL_CACHE_VERSION} to ${UPGRADED_CACHE_VERSION} upgrade, open unsaved matrix draft protection, offline reload, Drive save offline, and reconnect.`,
     );
   } finally {
     await browser.close();

@@ -284,7 +284,7 @@ async function main() {
       ]) {
         const reg = await ctx.page.evaluate(
           async ({ serverUrl, username, password, code }) => {
-            const { createOnlineClient } = await import("/js/online-client.js");
+            const { createOnlineClient } = await import("/core/networking/online-client.js");
             const client = createOnlineClient();
             client.connect(serverUrl);
             const res = await client.request("register", { username, password, code });

@@ -1,7 +1,7 @@
-// Tests for js/arcade/adventures.js. Run: npm test
+// Tests for apps/arcade/adventures.js. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { create, step, validate } from "../js/arcade/adventures.js";
+import { create, step, validate } from "../apps/arcade/adventures.js";
 
 const WALKABLE = new Set([".", ",", "/", "B", "F", ">"]);
 

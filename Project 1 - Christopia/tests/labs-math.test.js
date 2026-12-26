@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Worker } from "node:worker_threads";
-import { labs } from "../js/labs/math.js";
+import { labs } from "../apps/labs/math.js";
 
 function assertValidFrame(frame, labId, index) {
   const prefix = `${labId} frame[${index}]`;
@@ -256,7 +256,7 @@ test("chaos: Lorenz 3D and Logistic 2D sensitive dependence + bounds", () => {
 });
 
 test("labs run inside a Worker thread without DOM globals", async () => {
-  const workerUrl = new URL("../js/labs/math.js", import.meta.url).href;
+  const workerUrl = new URL("../apps/labs/math.js", import.meta.url).href;
   const result = await new Promise((resolve, reject) => {
     const worker = new Worker(
       `

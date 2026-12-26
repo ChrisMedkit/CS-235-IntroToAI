@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gridSearch } from "../js/cs-lib.js";
-import { readCS, writeCS, validateCSRecord, validateCSState } from "../js/cs-documents.js";
-import { exampleGraph, compareRuns, previewGraphCopy } from "../js/assistant-graphs.js";
+import { gridSearch } from "../apps/computer-science/cs-lib.js";
+import { readCS, writeCS, validateCSRecord, validateCSState } from "../apps/computer-science/cs-documents.js";
+import { exampleGraph, compareRuns, previewGraphCopy } from "../apps/assistant/assistant-graphs.js";
 
 function makeGraphsDoc() {
   const makeEl = (tagName, id = "") => {

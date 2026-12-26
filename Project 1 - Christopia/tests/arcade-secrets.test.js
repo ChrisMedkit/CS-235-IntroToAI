@@ -1,7 +1,7 @@
-// Tests for js/arcade/secrets.js. Run: npm test
+// Tests for apps/arcade/secrets.js. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { create, step, validate } from "../js/arcade/secrets.js";
+import { create, step, validate } from "../apps/arcade/secrets.js";
 
 /**
  * Solves a 5x5 lights-out grid over GF(2) to find a list of (x, y) cells to toggle

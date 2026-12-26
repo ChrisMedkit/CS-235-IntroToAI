@@ -235,6 +235,11 @@ async function suiteMatrixToMathLabAndDrive(runner, browser, base, fixtures) {
       const reopenedFrame = await waitForEmbeddedFrame(page, reopenedWin);
       await reopenedFrame.locator("#lab-picker").waitFor({ state: "visible" });
       assert.equal(await reopenedFrame.locator("#lab-picker").inputValue(), "transform");
+      // The iframe can be visible before the asynchronous Drive read completes.
+      await page.waitForFunction(expected =>
+        document.querySelector('.app-window[data-app-id="math-lab"] iframe')
+          ?.contentDocument?.querySelector("#lab-input")?.value.trim() === expected,
+        MATRIX_3X3, { timeout: 5000 });
       assert.equal((await reopenedFrame.locator("#lab-input").inputValue()).trim(), MATRIX_3X3);
 
       await reopenedFrame.getByRole("button", { name: /^Run$/i }).click();

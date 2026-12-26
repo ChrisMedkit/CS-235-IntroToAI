@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as challenges from "../js/arcade/challenges.js";
-import { createArcadeStore } from "../js/arcade/saves.js";
+import * as challenges from "../apps/arcade/challenges.js";
+import { createArcadeStore } from "../apps/arcade/saves.js";
 
 function makeMemoryStorage() {
   const map = new Map();

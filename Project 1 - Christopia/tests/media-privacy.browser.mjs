@@ -1,4 +1,4 @@
-// Real Chromium Playwright integration test for js/media/library.js:
+// Real Chromium Playwright integration test for apps/media/library.js:
 // - Offline IndexedDB CRUD (addPhoto, listPhotos, updatePhoto, removePhoto) with zero network upload
 // - EXIF/metadata stripping via canvas re-encoding (JPEG data URL <= 200000 chars)
 // - Real browser 3-account share / revoke / access denied against ephemeral local christopia-server
@@ -83,7 +83,7 @@ async function createAccountPage(browser, staticOrigin, pageErrors) {
 async function registerAndSignIn(page, serverUrl, { username, password, code }) {
   return page.evaluate(
     async ({ serverUrl: url, username: u, password: p, code: c }) => {
-      const { createOnlineClient } = await import("/js/online-client.js");
+      const { createOnlineClient } = await import("/core/networking/online-client.js");
       const client = createOnlineClient();
       client.connect(url);
       await client.request("register", { username: u, password: p, code: c });
@@ -132,7 +132,7 @@ async function main() {
 
     // 1. Offline CRUD + EXIF/GPS metadata stripping in real IndexedDB & Canvas.
     const offlineResult = await alice.page.evaluate(async () => {
-      const { addPhoto, listPhotos, updatePhoto, removePhoto } = await import("/js/media/library.js");
+      const { addPhoto, listPhotos, updatePhoto, removePhoto } = await import("/apps/media/library.js");
 
       // Create a real PNG via canvas, then append synthetic EXIF/GPS bytes after IEND.
       const canvas = document.createElement("canvas");
@@ -198,7 +198,7 @@ async function main() {
     // Reload Alice's page to confirm IndexedDB persistence across reloads.
     await alice.page.reload({ waitUntil: "domcontentloaded" });
     const persistedAfterReload = await alice.page.evaluate(async () => {
-      const { listPhotos } = await import("/js/media/library.js");
+      const { listPhotos } = await import("/apps/media/library.js");
       return listPhotos();
     });
     assert.equal(persistedAfterReload.length, 1);
@@ -237,7 +237,7 @@ async function main() {
     // 3. Access denied: Alice cannot share with non-friend Carol.
     const deniedShare = await alice.page.evaluate(
       async ({ id, to }) => {
-        const { sharePhoto } = await import("/js/media/library.js");
+        const { sharePhoto } = await import("/apps/media/library.js");
         try {
           await sharePhoto(window.__mediaTestClient, id, to, "mut-denied-carol");
           return { ok: true };
@@ -253,7 +253,7 @@ async function main() {
     // 4. Explicit share: Alice shares with friend Bob.
     const shared = await alice.page.evaluate(
       async ({ id, to }) => {
-        const { sharePhoto } = await import("/js/media/library.js");
+        const { sharePhoto } = await import("/apps/media/library.js");
         return sharePhoto(window.__mediaTestClient, id, to, "mut-share-bob");
       },
       { id: offlineResult.shareTarget.id, to: bobUser },
@@ -264,7 +264,7 @@ async function main() {
 
     // Bob sees the shared photo via listShares, and local IndexedDB stays empty (no caching).
     const bobView = await bob.page.evaluate(async () => {
-      const { listShares, listPhotos } = await import("/js/media/library.js");
+      const { listShares, listPhotos } = await import("/apps/media/library.js");
       const shares = await listShares(window.__mediaTestClient);
       const local = await listPhotos();
       return { shares, local };
@@ -277,14 +277,14 @@ async function main() {
 
     // Carol sees nothing via listShares.
     const carolShares = await carol.page.evaluate(async () => {
-      const { listShares } = await import("/js/media/library.js");
+      const { listShares } = await import("/apps/media/library.js");
       return listShares(window.__mediaTestClient);
     });
     assert.equal(carolShares.length, 0);
 
     // 5. Revoke access denied for non-author (Bob and Carol), allowed for author (Alice).
     const bobRevokeAttempt = await bob.page.evaluate(async (remoteId) => {
-      const { revokePhoto } = await import("/js/media/library.js");
+      const { revokePhoto } = await import("/apps/media/library.js");
       try {
         await revokePhoto(window.__mediaTestClient, remoteId);
         return { ok: true };
@@ -296,7 +296,7 @@ async function main() {
     assert.equal(bobRevokeAttempt.status, 403);
 
     const carolRevokeAttempt = await carol.page.evaluate(async (remoteId) => {
-      const { revokePhoto } = await import("/js/media/library.js");
+      const { revokePhoto } = await import("/apps/media/library.js");
       try {
         await revokePhoto(window.__mediaTestClient, remoteId);
         return { ok: true };
@@ -308,7 +308,7 @@ async function main() {
     assert.equal(carolRevokeAttempt.status, 403);
 
     const aliceRevoke = await alice.page.evaluate(async (remoteId) => {
-      const { revokePhoto, listShares } = await import("/js/media/library.js");
+      const { revokePhoto, listShares } = await import("/apps/media/library.js");
       const res = await revokePhoto(window.__mediaTestClient, remoteId);
       const remaining = await listShares(window.__mediaTestClient);
       return { res, remaining };
@@ -317,7 +317,7 @@ async function main() {
     assert.equal(aliceRevoke.remaining.length, 0);
 
     const bobAfterRevoke = await bob.page.evaluate(async () => {
-      const { listShares } = await import("/js/media/library.js");
+      const { listShares } = await import("/apps/media/library.js");
       return listShares(window.__mediaTestClient);
     });
     assert.equal(bobAfterRevoke.length, 0);

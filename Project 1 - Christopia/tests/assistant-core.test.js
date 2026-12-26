@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { DRIVE_DB_NAME, create, update } from "../js/drive-store.js";
+import { DRIVE_DB_NAME, create, update } from "../core/storage/drive-store.js";
 import {
   MAX_EXCERPT_CHARS,
   MAX_EXCERPTS,
@@ -8,7 +8,7 @@ import {
   searchSources,
   offlineTutor,
   askModel,
-} from "../js/assistant-core.js";
+} from "../apps/assistant/assistant-core.js";
 
 function cloneValue(val) {
   return val === undefined ? undefined : structuredClone(val);

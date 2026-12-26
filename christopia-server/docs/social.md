@@ -75,7 +75,7 @@ Journal storage is keyed per `ctx.username` in `ctx.db.social.journals` and is c
 - **`{ op: "journalGet" }`**: Returns `{ vault, revision }` for `ctx.username` (`{ vault: null, revision: 0 }` when none exists).
 - **`{ op: "journalPut", vault, expectedRevision }`**:
   - Validates `expectedRevision` as a non-negative safe integer; throws `409` if it does not match the current revision.
-  - Enforces the encrypted vault shape from `Project 1 - Christopia/js/journal.js`:
+  - Enforces the encrypted vault shape from `Project 1 - Christopia/apps/social/journal.js`:
     - `salt`: non-empty base64 string (max 256 chars)
     - `iterations` (optional): positive safe integer
     - `check`: `{ iv, data }` (non-empty base64 strings)

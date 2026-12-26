@@ -132,7 +132,7 @@ async function main() {
 
       // 2. Selected synthetic Drive note containing unique fact with grounded citation
       const syntheticNote = await page.evaluate(async () => {
-        const { create } = await import("/js/drive-store.js");
+        const { create } = await import("/core/storage/drive-store.js");
         const created = await create({
           name: "meridian-observatory-note.txt",
           record: {

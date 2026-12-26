@@ -7,7 +7,7 @@ import { AiError } from "../../christopia-server/src/ai.mjs";
 import { loadConfig } from "../../christopia-server/src/config.mjs";
 import { createAppServer } from "../../christopia-server/src/http.mjs";
 import { Store } from "../../christopia-server/src/store.mjs";
-import { explainExperiment, latexReport } from "../js/experiment-report.js";
+import { explainExperiment, latexReport } from "../apps/experiments/experiment-report.js";
 
 const TEST_TOKEN = "synthetic-experiment-ai-token-0123456789";
 const ALLOWED_ORIGIN = "http://127.0.0.1:4173";

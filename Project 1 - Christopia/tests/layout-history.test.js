@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cleanLayout, applyLayout} from "../js/named-layouts.js";
-import {cleanHistory, summarizeHistory} from "../js/study-history.js";
+import {cleanLayout, applyLayout} from "../apps/desktop/named-layouts.js";
+import {cleanHistory, summarizeHistory} from "../apps/assistant/study-history.js";
 
 const win = {appId:"matrix", workspace:2, mode:"top-left", minimized:false};
 const preset = {name:"Algebra", workspace:2, windows:[win, win], active:1};

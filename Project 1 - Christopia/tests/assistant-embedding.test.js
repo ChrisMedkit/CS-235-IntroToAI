@@ -5,7 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 
 const embeddedSource = fs.readFileSync(
-  path.resolve(import.meta.dirname, "../js/embedded.js"),
+  path.resolve(import.meta.dirname, "../core/shell/embedded.js"),
   "utf8",
 );
 

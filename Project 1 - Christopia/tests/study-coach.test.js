@@ -5,8 +5,8 @@ import {
   MIN_DAILY_GOAL,
   MAX_DAILY_GOAL,
   MAX_STAT_COUNT,
-} from "../js/study-coach.js";
-import { TUTOR_TOPICS } from "../js/assistant-tutor.js";
+} from "../apps/assistant/study-coach.js";
+import { TUTOR_TOPICS } from "../apps/assistant/assistant-tutor.js";
 
 function makeOkFetch(answer = "Focus on tracing merge steps before timing yourself.") {
   const calls = [];

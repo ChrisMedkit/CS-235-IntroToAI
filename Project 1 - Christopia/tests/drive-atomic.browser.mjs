@@ -49,7 +49,7 @@ async function main() {
 
         // Simulate a concurrent/late write directly in IndexedDB after UI loaded state.items.
         const preExisting = await page.evaluate(async () => {
-          const store = await import("/js/drive-store.js");
+          const store = await import("/core/storage/drive-store.js");
           return store.create({
             name: "Late Collision Note",
             parentId: null,
@@ -89,7 +89,7 @@ async function main() {
 
         // Verify zero partial items or revisions were left behind by the aborted bundle.
         const afterRollback = await page.evaluate(async () => {
-          const store = await import("/js/drive-store.js");
+          const store = await import("/core/storage/drive-store.js");
           const items = await store.list();
           const revisions = await new Promise((resolve, reject) => {
             const req = indexedDB.open(store.DRIVE_DB_NAME, store.DRIVE_DB_VERSION);
@@ -156,7 +156,7 @@ async function main() {
         }
 
         const afterMidway = await page.evaluate(async () => {
-          const store = await import("/js/drive-store.js");
+          const store = await import("/core/storage/drive-store.js");
           return store.list();
         });
         assert.equal(afterMidway.length, 1, "Midway write error must leave zero partial items");
@@ -196,7 +196,7 @@ async function main() {
         await driveUi.getByText("Atomic Bundle Root").first().waitFor({ state: "visible", timeout: 5000 });
 
         const afterSuccess = await page.evaluate(async () => {
-          const store = await import("/js/drive-store.js");
+          const store = await import("/core/storage/drive-store.js");
           const items = await store.list();
           const histories = {};
           for (const item of items) {
