@@ -2,17 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
-const hasRenderer = existsSync(new URL("../js/universe-renderer.js", import.meta.url));
+const hasRenderer = existsSync(new URL("../apps/universe/universe-renderer.js", import.meta.url));
 
 test(
   "universe-scene projection, orbit ellipse, and narrow-phone de-occlusion",
-  { skip: !hasRenderer ? "waiting for js/universe-renderer.js" : false },
+  { skip: !hasRenderer ? "waiting for apps/universe/universe-renderer.js" : false },
   async () => {
     const {
       projectOrbitEllipse,
       resolveFocusAnchorPositions,
       computeUniverseFrame,
-    } = await import("../js/universe-scene.js");
+    } = await import("../apps/universe/universe-scene.js");
 
     // 1. Exact orbit ellipse projection
     const ellipse = projectOrbitEllipse(
@@ -98,9 +98,9 @@ test(
 
 test(
   "createUniverseScene throws synchronously on invalid root",
-  { skip: !hasRenderer ? "waiting for js/universe-renderer.js" : false },
+  { skip: !hasRenderer ? "waiting for apps/universe/universe-renderer.js" : false },
   async () => {
-    const { createUniverseScene } = await import("../js/universe-scene.js");
+    const { createUniverseScene } = await import("../apps/universe/universe-scene.js");
     assert.throws(() => createUniverseScene({ root: null, planets: [] }), TypeError);
   },
 );

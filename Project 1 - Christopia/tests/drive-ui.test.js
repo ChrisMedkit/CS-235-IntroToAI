@@ -6,7 +6,7 @@ import {
   isRecordValid,
   formatRecordPreview,
   parseImportedPayload,
-} from "../js/drive-ui.js";
+} from "../apps/drive/drive-ui.js";
 
 const MATH_LAB_EXPERIMENT = {
   version: 1,

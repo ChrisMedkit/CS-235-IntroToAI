@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildUniverse, createDiscoveries } from "../js/universe-model.js";
-import { PLANNED_SERVICES, TOOLS, toolsFor } from "../js/tools.js";
+import { buildUniverse, createDiscoveries } from "../apps/universe/universe-model.js";
+import { PLANNED_SERVICES, TOOLS, toolsFor } from "../shared/contracts/tools.js";
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));

@@ -4,7 +4,7 @@ The baseline for [PR #14](https://github.com/ChrisMedkit/CS-235-IntroToAI/pull/1
 
 ## Destinations and progress
 
-Tools opens on the desktop. Universe uses the same live tool catalog as Start. Mathematics, Computer Science and Social are the planets. Their satellites link to individual tools. Adding a tool to an existing department in `js/tools.js` adds it to Universe. The service bays on Home remain separate.
+Tools opens on the desktop. Universe uses the same live tool catalog as Start. Mathematics, Computer Science and Social are the planets. Their satellites link to individual tools. Adding a tool to an existing department in `shared/contracts/tools.js` adds it to Universe. The service bays on Home remain separate.
 
 Use the directory to open tools directly. A normal activation uses the desktop window manager. A modified click keeps the browser's usual behavior for opening links. Standalone tool URLs and the desktop folder links still work without the 3D renderer.
 

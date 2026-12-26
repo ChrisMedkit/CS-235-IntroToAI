@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { labs } from "../js/labs/cs.js";
+import { labs } from "../apps/labs/cs.js";
 
 const EXPECTED_IDS = [
   "finite-automata",
@@ -86,7 +86,7 @@ test("catalog exports all 11 required labs with valid contract and worker-safe s
     assert.equal(typeof lab.run, "function");
   }
 
-  const src = readFileSync(new URL("../js/labs/cs.js", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../apps/labs/cs.js", import.meta.url), "utf8");
   assert.equal(/\beval\s*\(/.test(src), false, "must not use eval()");
   assert.equal(/\bnew\s+Function\b/.test(src), false, "must not use new Function");
   assert.equal(/\b(document|window)\b/.test(src), false, "must be worker compatible (no DOM)");

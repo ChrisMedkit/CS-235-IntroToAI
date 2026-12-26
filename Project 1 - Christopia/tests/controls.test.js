@@ -13,10 +13,10 @@ import {
   loadPreferences,
   savePreferences,
   installControls,
-} from "../js/controls.js";
+} from "../apps/desktop/controls.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const controlsCss = fs.readFileSync(path.join(__dirname, "..", "css", "controls.css"), "utf8");
+const controlsCss = fs.readFileSync(path.join(__dirname, "..", "apps", "desktop", "controls.css"), "utf8");
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));

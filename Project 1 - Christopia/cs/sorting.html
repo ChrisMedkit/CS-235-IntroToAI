@@ -6,13 +6,13 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Sorting Visualizer</title>
-    <script src="../js/embedded.js"></script>
-    <link rel="modulepreload" href="../js/script.js" />
+    <script src="../core/shell/embedded.js"></script>
+    <link rel="modulepreload" href="../core/shell/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
-    <link rel="stylesheet" href="../css/style.css" />
-    <link rel="stylesheet" href="../css/embedded.css" />
-    <link rel="stylesheet" href="../css/cs-tools.css" />
+    <link rel="stylesheet" href="../shared/styles/style.css" />
+    <link rel="stylesheet" href="../shared/styles/embedded.css" />
+    <link rel="stylesheet" href="../apps/computer-science/cs-tools.css" />
   </head>
   <body data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -53,7 +53,7 @@
       <section class="window" id="sort-controls" aria-labelledby="sort-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="sort-heading">
-            <img src="../images/icons/sorting.svg" alt="" width="16" height="16" /> Sorting<span
+            <img src="../assets/images/icons/sorting.svg" alt="" width="16" height="16" /> Sorting<span
               class="title-bar-program"
               aria-hidden="true"
             >
@@ -149,7 +149,7 @@
       </p>
     </footer>
 
-    <script type="module" src="../js/script.js"></script>
-    <script type="module" src="../js/sorting.js"></script>
+    <script type="module" src="../core/shell/script.js"></script>
+    <script type="module" src="../apps/computer-science/sorting.js"></script>
   </body>
 </html>

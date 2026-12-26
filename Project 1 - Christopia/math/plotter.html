@@ -6,12 +6,12 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Function Plotter</title>
-    <script src="../js/embedded.js"></script>
-    <link rel="modulepreload" href="../js/script.js" />
+    <script src="../core/shell/embedded.js"></script>
+    <link rel="modulepreload" href="../core/shell/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
-    <link rel="stylesheet" href="../css/style.css" />
-    <link rel="stylesheet" href="../css/embedded.css" />
+    <link rel="stylesheet" href="../shared/styles/style.css" />
+    <link rel="stylesheet" href="../shared/styles/embedded.css" />
   </head>
   <body class="math-bg" data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -52,7 +52,7 @@
       <section class="window" id="plot-controls" aria-labelledby="plot-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="plot-heading">
-            <img src="../images/icons/plotter.svg" alt="" width="16" height="16" /> Function
+            <img src="../assets/images/icons/plotter.svg" alt="" width="16" height="16" /> Function
             Plotter<span class="title-bar-program" aria-hidden="true"> - plotter.exe</span>
           </h1>
         </div>
@@ -71,7 +71,7 @@
             </div>
           </fieldset>
 
-          <!-- Expression list, Desmos-style: one row per function. "Add function" in js/plotter.js clones a row. -->
+          <!-- Expression list, Desmos-style: one row per function. "Add function" in apps/mathematics/plotter.js clones a row. -->
           <ol id="expression-list">
             <li class="expression-row">
               <label for="expr-0">f<sub>1</sub></label>
@@ -132,10 +132,10 @@
       </p>
     </footer>
 
-    <script type="module" src="../js/script.js"></script>
+    <script type="module" src="../core/shell/script.js"></script>
     <script
       type="module"
-      src="../js/plotter.js"
+      src="../apps/mathematics/plotter.js"
       data-mathjs="../vendor/mathjs/math.min.js"
       data-plotly="../vendor/plotly/plotly-2.35.2.min.js"
     ></script>

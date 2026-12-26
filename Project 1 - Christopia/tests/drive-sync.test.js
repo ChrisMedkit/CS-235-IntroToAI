@@ -1,4 +1,4 @@
-// Unit and integration tests for js/drive-sync.js and js/drive-store.js sync metadata.
+// Unit and integration tests for core/networking/drive-sync.js and core/storage/drive-store.js sync metadata.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,8 +10,8 @@ import {
   update,
   history,
   getSyncMeta,
-} from "../js/drive-store.js";
-import { syncDrive } from "../js/drive-sync.js";
+} from "../core/storage/drive-store.js";
+import { syncDrive } from "../core/networking/drive-sync.js";
 
 function cloneValue(val) {
   return val === undefined ? undefined : structuredClone(val);

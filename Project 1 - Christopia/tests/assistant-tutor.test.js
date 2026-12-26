@@ -8,8 +8,8 @@ import {
   createTutorSession,
   buildTutorExplanationPrompt,
   buildTutorDriveQuery,
-} from "../js/assistant-tutor.js";
-import { askModel } from "../js/assistant-core.js";
+} from "../apps/assistant/assistant-tutor.js";
+import { askModel } from "../apps/assistant/assistant-core.js";
 
 test("listTutorTopics returns all, algorithms, and math topics as defensive copies", () => {
   const topics = listTutorTopics();

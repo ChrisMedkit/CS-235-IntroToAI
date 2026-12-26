@@ -242,34 +242,34 @@ async function main() {
     });
 
     // 4. Simulate:
-    //    - 1 asset modified on server (js/utils.js)
-    //    - 1 asset corrupted/stale in v1 cache (css/controls.css)
-    //    - 1 asset deleted from v1 cache (js/dom.js)
-    //    - Tamper js/utils.js in sibling scope two cache to ensure no cross-scope reuse
-    const utilsPath = join(siteOne, "js/utils.js");
+    //    - 1 asset modified on server (shared/utilities/utils.js)
+    //    - 1 asset corrupted/stale in v1 cache (apps/desktop/controls.css)
+    //    - 1 asset deleted from v1 cache (shared/components/dom.js)
+    //    - Tamper shared/utilities/utils.js in sibling scope two cache to ensure no cross-scope reuse
+    const utilsPath = join(siteOne, "shared/utilities/utils.js");
     const originalUtils = readFileSync(utilsPath, "utf8");
     const updatedUtils = `${originalUtils}\n// v2-cache-refresh-marker\n`;
     writeFileSync(utilsPath, updatedUtils, "utf8");
 
     const v2Manifest = generateOfflineManifest({ siteRoot: siteOne });
-    assert.notEqual(v2Manifest.version, v1Manifest.version, "Modifying js/utils.js must produce new CACHE_VERSION");
+    assert.notEqual(v2Manifest.version, v1Manifest.version, "Modifying shared/utilities/utils.js must produce new CACHE_VERSION");
 
     await pageOne.evaluate(
       async ({ cacheNameOne, cacheNameTwo, baseOne, baseTwo }) => {
         const c1 = await caches.open(cacheNameOne);
         await c1.put(
-          `${baseOne}css/controls.css`,
+          `${baseOne}apps/desktop/controls.css`,
           new Response("/* stale-corrupt-css */", {
             status: 200,
             headers: { "content-type": "text/css; charset=utf-8" },
           }),
         );
-        await c1.delete(`${baseOne}js/dom.js`);
+        await c1.delete(`${baseOne}shared/components/dom.js`);
 
         // Even if scope two has a matching URL in its own cache, scope one must never read it.
         const c2 = await caches.open(cacheNameTwo);
         await c2.put(
-          `${baseTwo}js/dom.js`,
+          `${baseTwo}shared/components/dom.js`,
           new Response("// cross-scope-poison", {
             status: 200,
             headers: { "content-type": "text/javascript; charset=utf-8" },
@@ -303,9 +303,9 @@ async function main() {
       upgradeAssetRequests.length < 15,
       `Expected massive request reduction on upgrade (< 15 asset requests), got ${upgradeAssetRequests.length}: ${upgradeAssetRequests.join(", ")}`,
     );
-    assert.ok(upgradeAssetSet.has("js/utils.js"), "Modified asset js/utils.js must be fetched");
-    assert.ok(upgradeAssetSet.has("css/controls.css"), "Corrupted cached css/controls.css must fall back to fetch");
-    assert.ok(upgradeAssetSet.has("js/dom.js"), "Missing cached js/dom.js must fall back to fetch");
+    assert.ok(upgradeAssetSet.has("shared/utilities/utils.js"), "Modified asset shared/utilities/utils.js must be fetched");
+    assert.ok(upgradeAssetSet.has("apps/desktop/controls.css"), "Corrupted cached apps/desktop/controls.css must fall back to fetch");
+    assert.ok(upgradeAssetSet.has("shared/components/dom.js"), "Missing cached shared/components/dom.js must fall back to fetch");
     assert.ok(!upgradeAssetSet.has("home.html"), "Unchanged home.html must be reused from cache");
     assert.ok(
       !upgradeAssetSet.has("vendor/plotly/plotly-2.35.2.min.js"),
@@ -322,8 +322,8 @@ async function main() {
       async ({ cacheName, baseOne }) => {
         const cache = await caches.open(cacheName);
         const keys = await cache.keys();
-        const controlsRes = await cache.match(`${baseOne}css/controls.css`);
-        const utilsRes = await cache.match(`${baseOne}js/utils.js`);
+        const controlsRes = await cache.match(`${baseOne}apps/desktop/controls.css`);
+        const utilsRes = await cache.match(`${baseOne}shared/utilities/utils.js`);
         const homeRes = await cache.match(`${baseOne}home.html`);
         return {
           count: keys.length,
@@ -336,7 +336,7 @@ async function main() {
     );
     assert.equal(v2Check.count, v2Manifest.assetCount, "v2 cache must contain complete asset set");
     assert.ok(!v2Check.controlsText.includes("stale-corrupt-css"), "v2 cache must not contain stale CSS");
-    assert.ok(v2Check.utilsText.includes("v2-cache-refresh-marker"), "v2 cache must contain updated js/utils.js");
+    assert.ok(v2Check.utilsText.includes("v2-cache-refresh-marker"), "v2 cache must contain updated shared/utilities/utils.js");
     assert.equal(v2Check.homeOk, true, "v2 cache must contain reused home.html");
 
     // 6. Accept the upgrade, verify v2 activates, v1 cache is cleaned, and offline reload works.

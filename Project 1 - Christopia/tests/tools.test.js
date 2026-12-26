@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { TOOLS, PLANNED_SERVICES, toolsFor, createInstance } from "../js/tools.js";
-import { readCS, writeCS } from "../js/cs-documents.js";
+import { TOOLS, PLANNED_SERVICES, toolsFor, createInstance } from "../shared/contracts/tools.js";
+import { readCS, writeCS } from "../apps/computer-science/cs-documents.js";
 
 const site = new URL("../", import.meta.url);
 
@@ -126,7 +126,7 @@ test("the catalog checks catch collisions with services and missing assets", () 
   const app = TOOLS[0];
   assert.throws(() => checkCatalog([app, { ...PLANNED_SERVICES[0], id: app.id }]), /Duplicate ID/);
   for (const key of ["href", "preview", "icon"]) {
-    const path = key === "href" ? "math/missing.html" : "images/missing.svg";
+    const path = key === "href" ? "math/missing.html" : "assets/images/missing.svg";
     assert.throws(() => checkCatalog([{ ...app, [key]: path }]), new RegExp(`missing ${key}`));
   }
 });
@@ -174,12 +174,12 @@ test("static galleries and desktop folders retain direct links without the shell
 test("all 15 live tool pages include embedded.js and embedded.css while keeping standalone chrome", () => {
   for (const tool of TOOLS) {
     const html = readFileSync(new URL(tool.href, site), "utf8");
-    const embeddedScript = html.indexOf('<script src="../js/embedded.js"></script>');
-    const styleSheet = html.indexOf('<link rel="stylesheet" href="../css/style.css" />');
-    const embeddedCss = html.indexOf('<link rel="stylesheet" href="../css/embedded.css" />');
+    const embeddedScript = html.indexOf('<script src="../core/shell/embedded.js"></script>');
+    const styleSheet = html.indexOf('<link rel="stylesheet" href="../shared/styles/style.css" />');
+    const embeddedCss = html.indexOf('<link rel="stylesheet" href="../shared/styles/embedded.css" />');
     assert.ok(embeddedScript !== -1, `${tool.href}: missing embedded.js`);
-    assert.ok(styleSheet !== -1, `${tool.href}: missing css/style.css`);
-    assert.ok(embeddedCss !== -1, `${tool.href}: missing css/embedded.css`);
+    assert.ok(styleSheet !== -1, `${tool.href}: missing shared/styles/style.css`);
+    assert.ok(embeddedCss !== -1, `${tool.href}: missing shared/styles/embedded.css`);
     assert.ok(embeddedScript < styleSheet, `${tool.href}: embedded.js must run before stylesheets`);
     assert.ok(styleSheet < embeddedCss, `${tool.href}: embedded.css must load after style.css`);
     assert.match(html, /class="site-header"/, `${tool.href}: missing standalone header`);
@@ -230,7 +230,7 @@ test("Big-O registers CS state hooks, redraws on resume, and cleans up on close"
   };
 
   try {
-    await import(`../js/bigo.js?test=${Date.now()}`);
+    await import(`../apps/computer-science/bigo.js?test=${Date.now()}`);
     assert.equal(typeof win.christopiaSuspend, "function");
     assert.equal(typeof win.christopiaResume, "function");
     assert.equal(typeof win.christopiaClose, "function");
@@ -327,7 +327,7 @@ test("Regex registers CS state hooks, cancels jobs, and terminates workers on cl
   globalThis.Worker = MockWorker;
 
   try {
-    await import(`../js/regex.js?test=${Date.now()}`);
+    await import(`../apps/computer-science/regex.js?test=${Date.now()}`);
     assert.equal(workers.length, 1);
     assert.equal(workers[0].posted.length, 1);
     assert.equal(elements["regex-cancel"].hidden, false);
@@ -386,10 +386,10 @@ test("Regex registers CS state hooks, cancels jobs, and terminates workers on cl
 test("tools.html includes Math Lab and CS Lab launchers and updated counts", () => {
   const html = readFileSync(new URL("tools.html", site), "utf8");
   assert.match(html, /href="math\/lab\.html"/);
-  assert.match(html, /src="images\/icons\/math-lab\.svg"/);
+  assert.match(html, /src="assets\/images\/icons\/math-lab\.svg"/);
   assert.match(html, /data-count="math">5 objects</);
   assert.match(html, /href="cs\/lab\.html"/);
-  assert.match(html, /src="images\/icons\/cs-lab\.svg"/);
+  assert.match(html, /src="assets\/images\/icons\/cs-lab\.svg"/);
   assert.match(html, /data-count="cs">6 objects</);
 });
 

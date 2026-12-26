@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PLANNED_SERVICES } from "../js/tools.js";
+import { PLANNED_SERVICES } from "../shared/contracts/tools.js";
 import {
   HOME_SERVICES,
   MAX_JOB_VALUES,
@@ -9,12 +9,12 @@ import {
   parseSummaryValues,
   createServicesController,
   initServicesRack,
-} from "../js/services.js";
+} from "../apps/home/services.js";
 import {
   validateWindowHref,
   clampWindowPosition,
   createServiceWindowManager,
-} from "../js/service-windows.js";
+} from "../core/shell/service-windows.js";
 
 const site = new URL("../", import.meta.url);
 
@@ -66,9 +66,9 @@ test("HOME_SERVICES defines 6 matching services and leaves PLANNED_SERVICES unto
   );
 });
 
-test("home.html links css/services.css, includes #desktop host, and preserves static fallback links", () => {
+test("home.html links apps/home/services.css, includes #desktop host, and preserves static fallback links", () => {
   const html = readFileSync(new URL("home.html", site), "utf8");
-  assert.ok(html.includes('<link rel="stylesheet" href="css/services.css" />'));
+  assert.ok(html.includes('<link rel="stylesheet" href="apps/home/services.css" />'));
   assert.ok(html.includes('id="desktop"'));
   assert.ok(html.includes('href="social/online.html"'));
   assert.ok(html.includes('href="assistant.html"'));
@@ -525,7 +525,7 @@ test("service window manager provides single-instance, embedded structure, minim
   assert.equal(first.winEl.parentNode.id, "desktop");
   assert.ok(first.winEl.classList.contains("app-window"));
   const frame = first.winEl.children.find((c) => c.tagName === "IFRAME" && c.classList.contains("app-frame"));
-  assert.ok(frame, "iframe.app-frame must be a direct child of #desktop .app-window for js/embedded.js");
+  assert.ok(frame, "iframe.app-frame must be a direct child of #desktop .app-window for core/shell/embedded.js");
   assert.equal(frame.src, "social/online.html");
   assert.equal(doc.activeElement, first.winEl, "opening window focuses the window");
 

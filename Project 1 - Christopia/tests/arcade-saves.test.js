@@ -49,12 +49,12 @@ const {
   StorageConflictError,
   isConflictError,
   createArcadeStore,
-} = await import("../js/arcade/saves.js");
+} = await import("../apps/arcade/saves.js");
 
-const orbit = await import("../js/arcade/orbit.js");
-const life = await import("../js/arcade/life.js");
-const adventures = await import("../js/arcade/adventures.js");
-const { loadRecord, saveRecord } = await import("../js/storage.js");
+const orbit = await import("../apps/arcade/orbit.js");
+const life = await import("../apps/arcade/life.js");
+const adventures = await import("../apps/arcade/adventures.js");
+const { loadRecord, saveRecord } = await import("../core/storage/storage.js");
 
 beforeEach(() => {
   rawStore.clear();

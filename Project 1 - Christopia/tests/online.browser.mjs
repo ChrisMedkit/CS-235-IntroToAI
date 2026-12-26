@@ -123,9 +123,9 @@ async function main() {
       { label: "carol", page: carol.page, username: "carol_synth", password: "synth-pass-carol-123", code: inviteCarol.code },
     ];
 
-    // 1. Guest denial + register three accounts via /js/online-client.js.
+    // 1. Guest denial + register three accounts via /core/networking/online-client.js.
     const guestCheck = await alice.page.evaluate(async (serverUrl) => {
-      const { createOnlineClient } = await import("/js/online-client.js");
+      const { createOnlineClient } = await import("/core/networking/online-client.js");
       const guest = createOnlineClient();
       guest.connect(serverUrl);
       try {
@@ -142,7 +142,7 @@ async function main() {
     for (const acc of accounts) {
       const reg = await acc.page.evaluate(
         async ({ serverUrl, username, password, code }) => {
-          const { createOnlineClient } = await import("/js/online-client.js");
+          const { createOnlineClient } = await import("/core/networking/online-client.js");
           const beforeKeys = Object.keys(localStorage);
           const client = createOnlineClient();
           client.connect(serverUrl);
@@ -181,7 +181,7 @@ async function main() {
     // Reusing an already-consumed invite code must fail.
     const reusedCode = await carol.page.evaluate(
       async ({ serverUrl, code }) => {
-        const { createOnlineClient } = await import("/js/online-client.js");
+        const { createOnlineClient } = await import("/core/networking/online-client.js");
         const c = createOnlineClient();
         c.connect(serverUrl);
         try {
@@ -412,9 +412,9 @@ async function main() {
 
     const aliceVaultUpload = await alice.page.evaluate(
       async ({ pages, passphrase }) => {
-        const { deriveKey, encryptJSON, toBase64 } = await import("/js/social-lib.js");
-        const { saveRecord } = await import("/js/storage.js");
-        const { uploadVault, isValidVault } = await import("/js/online-client.js");
+        const { deriveKey, encryptJSON, toBase64 } = await import("/apps/social/social-lib.js");
+        const { saveRecord } = await import("/core/storage/storage.js");
+        const { uploadVault, isValidVault } = await import("/core/networking/online-client.js");
 
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const iterations = 1000;
@@ -442,7 +442,7 @@ async function main() {
     // Bob and Carol cannot access Alice's encrypted vault.
     for (const other of [bob, carol]) {
       const otherVaultRes = await other.page.evaluate(async () => {
-        const { downloadVault } = await import("/js/online-client.js");
+        const { downloadVault } = await import("/core/networking/online-client.js");
         try {
           await downloadVault(window.__onlineClient);
           return { isolated: false };
@@ -457,9 +457,9 @@ async function main() {
     const aliceRestore = await createAccountPage(browser, staticServer.origin, pageErrors);
     const restoreResult = await aliceRestore.page.evaluate(
       async ({ serverUrl, username, password, passphrase }) => {
-        const { createOnlineClient, downloadVault, isValidVault } = await import("/js/online-client.js");
-        const { loadRecord } = await import("/js/storage.js");
-        const { deriveKey, decryptJSON, fromBase64 } = await import("/js/social-lib.js");
+        const { createOnlineClient, downloadVault, isValidVault } = await import("/core/networking/online-client.js");
+        const { loadRecord } = await import("/core/storage/storage.js");
+        const { deriveKey, decryptJSON, fromBase64 } = await import("/apps/social/social-lib.js");
 
         const hadLocalBefore = localStorage.getItem("christopia:journal-vault") !== null;
         const client = createOnlineClient();

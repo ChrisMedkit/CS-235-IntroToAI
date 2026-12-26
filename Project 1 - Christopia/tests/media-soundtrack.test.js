@@ -1,7 +1,7 @@
-// Unit tests for js/media/soundtrack.js. Run: node --test tests/media-soundtrack.test.js
+// Unit tests for apps/media/soundtrack.js. Run: node --test tests/media-soundtrack.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tracks, stations, synthesize } from "../js/media/soundtrack.js";
+import { tracks, stations, synthesize } from "../apps/media/soundtrack.js";
 
 function parseWav(arrayBuffer) {
   const view = new DataView(arrayBuffer);

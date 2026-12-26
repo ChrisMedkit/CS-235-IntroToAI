@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileFastExpression, UnsupportedExpressionError } from "../js/expr2d.js";
-import { loadScriptOnce, loadStylesheetOnce } from "../js/vendor-loader.js";
-import { syncDrive } from "../js/drive-sync.js";
+import { compileFastExpression, UnsupportedExpressionError } from "../shared/utilities/expr2d.js";
+import { loadScriptOnce, loadStylesheetOnce } from "../core/networking/vendor-loader.js";
+import { syncDrive } from "../core/networking/drive-sync.js";
 
 const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const SKIP_DIRS = new Set(["node_modules", "tests", ".git", ".vscode", "vendor", "scripts", "docs", "assignment"]);
@@ -67,12 +67,12 @@ test("heavy vendor scripts are deferred or lazy-loaded instead of parser-blockin
   }
 
   // Labs UI dynamically imports only the active category rather than both engines
-  const labsUiSrc = readFileSync(resolve(SITE_ROOT, "js/labs/ui.js"), "utf8");
+  const labsUiSrc = readFileSync(resolve(SITE_ROOT, "apps/labs/ui.js"), "utf8");
   assert.doesNotMatch(labsUiSrc, /^\s*import\s+.*labs\/(?:math|cs)\.js/m);
   assert.doesNotMatch(labsUiSrc, /^\s*import\s+.*["']\.\/(?:math|cs)\.js["']/m);
 
   // Online UI lazy-loads sharing and experiments modules instead of importing them eagerly
-  const onlineUiSrc = readFileSync(resolve(SITE_ROOT, "js/online-ui.js"), "utf8");
+  const onlineUiSrc = readFileSync(resolve(SITE_ROOT, "apps/social/online-ui.js"), "utf8");
   assert.doesNotMatch(onlineUiSrc, /^\s*import\s+.*online-sharing\.js/m);
   assert.doesNotMatch(onlineUiSrc, /^\s*import\s+.*experiments\.js/m);
 });
@@ -106,14 +106,14 @@ test("vendor-loader blocks cross-origin script and stylesheet URLs", async () =>
 });
 
 test("media music queue escapes untrusted local filenames to prevent DOM XSS", () => {
-  const musicSrc = readFileSync(resolve(SITE_ROOT, "js/media/music.js"), "utf8");
+  const musicSrc = readFileSync(resolve(SITE_ROOT, "apps/media/music.js"), "utf8");
   assert.match(musicSrc, /function escapeHtml\(/);
   assert.match(musicSrc, /escapeHtml\(item\.title\)/);
   assert.doesNotMatch(musicSrc, /\$\{item\.title\}/);
 });
 
 test("journal sanitizer uses null-prototype KEEP map and drive-sync rejects query/hash URLs", async () => {
-  const journalSrc = readFileSync(resolve(SITE_ROOT, "js/journal.js"), "utf8");
+  const journalSrc = readFileSync(resolve(SITE_ROOT, "apps/social/journal.js"), "utf8");
   assert.match(journalSrc, /Object\.create\(null\)/);
   assert.match(journalSrc, /Object\.hasOwn\(KEEP,/);
 

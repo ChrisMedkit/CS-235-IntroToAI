@@ -20,6 +20,8 @@ const EXCLUDED_SCAN_DIRS = new Set([
   ".git",
   ".vscode",
   "assignment",
+  "archive",
+  "server",
   "dist",
   "docs",
   "node_modules",
@@ -29,7 +31,7 @@ const EXCLUDED_SCAN_DIRS = new Set([
 
 const FORBIDDEN_PATH_PATTERNS = [
   /(^|\/)\./,
-  /(^|\/)(tests?|__tests__|docs?|assignment|scripts)(\/|$)/i,
+  /(^|\/)(tests?|__tests__|docs?|assignment|archive|server|scripts)(\/|$)/i,
   /\.(test|spec|browser)\.(m?js|ts)$/i,
   /\.(md|docx|pdf|txt)$/i,
   /(^|\/)(private|secrets?|backups?|data)(\/|$)/i,

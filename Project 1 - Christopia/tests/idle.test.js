@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { installWidgets, STORAGE_KEY } from "../js/widgets.js";
+import { installWidgets, STORAGE_KEY } from "../apps/desktop/widgets.js";
 
 const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../");
 
@@ -219,7 +219,7 @@ test("script.js defers non-vital startup, pauses on hidden/bfcache, and resumes 
   const result = runScriptHarness(`
     document.hidden = true;
     document.visibilityState = "hidden";
-    await import("./js/script.js");
+    await import("./core/shell/script.js");
 
     docBag.dispatch("DOMContentLoaded");
     const afterDomReady = {
@@ -500,7 +500,7 @@ test("widgets.js suspends on hidden tabs, ignores pageshow while hidden, and cle
 });
 
 test("style.css pauses infinite animations when idle, respects reduced motion, and sets containment", () => {
-  const css = readFileSync(resolve(siteRoot, "css/style.css"), "utf8");
+  const css = readFileSync(resolve(siteRoot, "shared/styles/style.css"), "utf8");
   assert.match(css, /\.is-idle\s+\.splash[\s\S]*animation-play-state:\s*paused\s*!important/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.tool-card[\s\S]*transition:\s*none/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.sparkle[\s\S]*animation:\s*none/);

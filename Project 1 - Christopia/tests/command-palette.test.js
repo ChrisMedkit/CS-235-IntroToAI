@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { commandsFor, searchCommands } from "../js/command-palette.js";
-import { matchShortcut } from "../js/controls.js";
+import { commandsFor, searchCommands } from "../apps/desktop/command-palette.js";
+import { matchShortcut } from "../apps/desktop/controls.js";
 
 test("palette uses only catalog metadata, distinguishes windows and respects disabled apps", () => {
   const win = { id:"app-matrix-2", dataset:{appId:"matrix",workspace:"3",fileId:"private"}, hidden:true,

@@ -9,7 +9,7 @@ import {
   parseImportedPayload,
   planBundleImport,
   cloneBoundedJson,
-} from "../js/drive-import.js";
+} from "../core/security/drive-import.js";
 
 const VALID_NOTE = {
   version: 1,

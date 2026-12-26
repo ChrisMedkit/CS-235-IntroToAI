@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createDrivePreview } from "../js/drive-preview.js";
+import { createDrivePreview } from "../apps/drive/drive-preview.js";
 
 function createMockDocument() {
   function makeNode(tagName, namespaceURI = null) {
@@ -197,7 +197,7 @@ test("injects drive-preview.css stylesheet once into document.head", () => {
   createDrivePreview(noteItem, []);
   const links = globalThis.document.head.querySelectorAll('link[rel="stylesheet"]');
   assert.equal(links.length, 1);
-  assert.match(links[0].href, /css\/drive-preview\.css$/);
+  assert.match(links[0].href, /apps\/drive\/drive-preview\.css$/);
 });
 
 test("folder preview summarizes direct active valid entries and excludes trashed/nested/journal items", () => {
@@ -388,7 +388,7 @@ test("image preview renders single safe raster data URL image", () => {
 });
 
 test("drive-preview.js contains no eval, innerHTML, remote links, or drive-ui.js cycle", async () => {
-  const source = await readFile(new URL("../js/drive-preview.js", import.meta.url), "utf8");
+  const source = await readFile(new URL("../apps/drive/drive-preview.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /\beval\s*\(/);
   assert.doesNotMatch(source, /\bnew\s+Function\b/);
   assert.doesNotMatch(source, /\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b/);

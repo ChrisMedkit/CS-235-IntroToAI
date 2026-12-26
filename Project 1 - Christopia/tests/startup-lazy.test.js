@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { HOME_SERVICES as CATALOG_SERVICES } from "../js/service-catalog.js";
-import { HOME_SERVICES as SERVICES_REEXPORT, createServicesController } from "../js/services.js";
-import { MATH_LAB_IDS, CS_LAB_IDS } from "../js/labs/ids.js";
-import { labs as MATH_LABS } from "../js/labs/math.js";
-import { labs as CS_LABS } from "../js/labs/cs.js";
-import { validateCSState } from "../js/cs-documents.js";
-import { validateSharedRecord } from "../js/experiment-records.js";
-import { writeMath } from "../js/math-documents.js";
+import { HOME_SERVICES as CATALOG_SERVICES } from "../shared/contracts/service-catalog.js";
+import { HOME_SERVICES as SERVICES_REEXPORT, createServicesController } from "../apps/home/services.js";
+import { MATH_LAB_IDS, CS_LAB_IDS } from "../shared/contracts/ids.js";
+import { labs as MATH_LABS } from "../apps/labs/math.js";
+import { labs as CS_LABS } from "../apps/labs/cs.js";
+import { validateCSState } from "../apps/computer-science/cs-documents.js";
+import { validateSharedRecord } from "../apps/experiments/experiment-records.js";
+import { writeMath } from "../apps/mathematics/math-documents.js";
 
 const siteRoot = new URL("../", import.meta.url);
 const siteRootPath = fileURLToPath(siteRoot);
@@ -38,15 +38,15 @@ test("service-catalog.js is pure and re-exported identically by services.js", ()
   assert.strictEqual(SERVICES_REEXPORT, CATALOG_SERVICES);
   assert.equal(CATALOG_SERVICES.length, 6);
 
-  const catalogSrc = readModule("js/service-catalog.js");
+  const catalogSrc = readModule("shared/contracts/service-catalog.js");
   assert.doesNotMatch(catalogSrc, /^\s*import\s+/m);
 
-  const controlsSrc = readModule("js/controls.js");
-  assert.match(controlsSrc, /from\s+["']\.\/service-catalog\.js["']/);
-  assert.doesNotMatch(controlsSrc, /from\s+["']\.\/services\.js["']/);
+  const controlsSrc = readModule("apps/desktop/controls.js");
+  assert.match(controlsSrc, /from\s+["']\.\.\/\.\.\/shared\/contracts\/service-catalog\.js["']/);
+  assert.doesNotMatch(controlsSrc, /from\s+["']\.\.\/\.\.\/apps\/home\/services\.js["']/);
 });
 
-test("labs/ids.js has exact parity with labs/math.js and labs/cs.js", () => {
+test("shared/contracts/ids.js has exact parity with labs/math.js and labs/cs.js", () => {
   assert.deepEqual(
     [...MATH_LAB_IDS],
     MATH_LABS.map((lab) => lab.id),
@@ -58,16 +58,16 @@ test("labs/ids.js has exact parity with labs/math.js and labs/cs.js", () => {
   assert.ok(Object.isFrozen(MATH_LAB_IDS));
   assert.ok(Object.isFrozen(CS_LAB_IDS));
 
-  const idsSrc = readModule("js/labs/ids.js");
+  const idsSrc = readModule("shared/contracts/ids.js");
   assert.doesNotMatch(idsSrc, /^\s*import\s+/m);
 });
 
-test("document and experiment validators use labs/ids.js instead of full lab engines", async () => {
-  for (const rel of ["js/math-documents.js", "js/cs-documents.js", "js/experiment-records.js"]) {
+test("document and experiment validators use shared/contracts/ids.js instead of full lab engines", async () => {
+  for (const rel of ["apps/mathematics/math-documents.js", "apps/computer-science/cs-documents.js", "apps/experiments/experiment-records.js"]) {
     const src = readModule(rel);
-    assert.match(src, /from\s+["']\.\/labs\/ids\.js["']/, `${rel} should import ./labs/ids.js`);
-    assert.doesNotMatch(src, /["']\.\/labs\/math\.js["']/, `${rel} must not import labs/math.js`);
-    assert.doesNotMatch(src, /["']\.\/labs\/cs\.js["']/, `${rel} must not import labs/cs.js`);
+    assert.match(src, /from\s+["']\.\.\/\.\.\/shared\/contracts\/ids\.js["']/, `${rel} should import ./shared/contracts/ids.js`);
+    assert.doesNotMatch(src, /["'][^"\x27]*\/labs\/math\.js["']/, `${rel} must not import labs/math.js`);
+    assert.doesNotMatch(src, /["'][^"\x27]*\/labs\/cs\.js["']/, `${rel} must not import labs/cs.js`);
   }
 
   // Verify validation accepts every known ID and rejects unknown IDs.
@@ -143,22 +143,22 @@ test("controls and document/record modules do not load services, drive-sync, or 
         return nextLoad(url, context);
       },
     });
-    await import("./js/controls.js");
-    await import("./js/math-documents.js");
-    await import("./js/cs-documents.js");
-    await import("./js/experiment-records.js");
+    await import("./apps/desktop/controls.js");
+    await import("./apps/mathematics/math-documents.js");
+    await import("./apps/computer-science/cs-documents.js");
+    await import("./apps/experiments/experiment-records.js");
     console.log(JSON.stringify({ loaded }));
   `);
 
   const joined = result.loaded.join("\n");
-  assert.doesNotMatch(joined, /\/js\/services\.js/);
-  assert.doesNotMatch(joined, /\/js\/drive-sync\.js/);
-  assert.doesNotMatch(joined, /\/js\/labs\/math\.js/);
-  assert.doesNotMatch(joined, /\/js\/labs\/cs\.js/);
+  assert.doesNotMatch(joined, /\/apps\/home\/services\.js/);
+  assert.doesNotMatch(joined, /\/core\/networking\/drive-sync\.js/);
+  assert.doesNotMatch(joined, /\/apps\/labs\/math\.js/);
+  assert.doesNotMatch(joined, /\/apps\/labs\/cs\.js/);
 });
 
 test("services.js lazy-loads drive-sync.js only on opt-in sync", async () => {
-  const servicesSrc = readModule("js/services.js");
+  const servicesSrc = readModule("apps/home/services.js");
   assert.doesNotMatch(servicesSrc, /^\s*import\s+.*drive-sync\.js/m);
 
   // Without opt-in, drive-sync.js is never loaded.
@@ -171,7 +171,7 @@ test("services.js lazy-loads drive-sync.js only on opt-in sync", async () => {
         return nextLoad(url, context);
       },
     });
-    const { createServicesController } = await import("./js/services.js");
+    const { createServicesController } = await import("./apps/home/services.js");
     const controller = createServicesController();
     let threw = false;
     try {
@@ -179,7 +179,7 @@ test("services.js lazy-loads drive-sync.js only on opt-in sync", async () => {
     } catch {
       threw = true;
     }
-    console.log(JSON.stringify({ threw, loadedDriveSync: loaded.some((u) => u.endsWith("/js/drive-sync.js")) }));
+    console.log(JSON.stringify({ threw, loadedDriveSync: loaded.some((u) => u.endsWith("/core/networking/drive-sync.js")) }));
   `);
   assert.equal(optedOutResult.threw, true);
   assert.equal(optedOutResult.loadedDriveSync, false);
@@ -203,9 +203,9 @@ test("services.js lazy-loads drive-sync.js only on opt-in sync", async () => {
 });
 
 test("script.js dynamically imports services.js only when #services exists and preserves fallback", () => {
-  const scriptSrc = readModule("js/script.js");
+  const scriptSrc = readModule("core/shell/script.js");
   assert.doesNotMatch(scriptSrc, /^\s*import\s+.*services\.js/m);
-  assert.match(scriptSrc, /import\(["']\.\/services\.js["']\)/);
+  assert.match(scriptSrc, /import\(["']\.\.\/\.\.\/apps\/home\/services\.js["']\)/);
 
   const makeHarness = (hasServices) => `
     import { registerHooks } from "node:module";
@@ -271,7 +271,7 @@ test("script.js dynamically imports services.js only when #services exists and p
       querySelectorAll() { return []; },
       createElement: makeEl,
     };
-    await import("./js/script.js");
+    await import("./core/shell/script.js");
     for (const fn of listeners.DOMContentLoaded || []) {
       await fn();
     }
@@ -280,7 +280,7 @@ test("script.js dynamically imports services.js only when #services exists and p
     } else {
       await new Promise((r) => setImmediate(r));
     }
-    console.log(JSON.stringify({ loadedServices: loaded.some((u) => u.endsWith("/js/services.js")) }));
+    console.log(JSON.stringify({ loadedServices: loaded.some((u) => u.endsWith("/apps/home/services.js")) }));
   `;
 
   const withoutServices = runSubprocessModuleCheck(makeHarness(false));

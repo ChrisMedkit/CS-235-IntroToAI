@@ -1,4 +1,4 @@
-// Tests for js/storage.js, with a tiny stand-in for the browser's localStorage.
+// Tests for core/storage/storage.js, with a tiny stand-in for the browser's localStorage.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,7 +25,7 @@ const {
   loadRecord,
   save,
   saveRecord,
-} = await import("../js/storage.js");
+} = await import("../core/storage/storage.js");
 
 beforeEach(() => {
   store.clear();

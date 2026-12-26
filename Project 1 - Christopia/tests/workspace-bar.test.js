@@ -5,7 +5,7 @@ import {
   WORKSPACE_COUNT,
   SNAP_MODES,
   installWorkspaceBar,
-} from "../js/workspace-bar.js";
+} from "../apps/desktop/workspace-bar.js";
 
 const siteRoot = new URL("../", import.meta.url);
 
@@ -206,9 +206,9 @@ function createMockEnv({ includeWorkspaceBar = true } = {}) {
   return { doc, win, universeBar, docListeners, winListeners };
 }
 
-test("tools.html links css/workspaces.css and includes #workspace-bar inside #universe-bar", () => {
+test("tools.html links apps/desktop/workspaces.css and includes #workspace-bar inside #universe-bar", () => {
   const html = readFileSync(new URL("tools.html", siteRoot), "utf8");
-  assert.match(html, /href="css\/workspaces\.css"/);
+  assert.match(html, /href="apps\/desktop\/workspaces\.css"/);
   assert.match(html, /id="universe-bar"[^>]*\bhidden\b/);
   assert.match(html, /id="workspace-bar"[^>]*\bhidden\b/);
   const universeIdx = html.indexOf('id="universe-bar"');
@@ -217,8 +217,8 @@ test("tools.html links css/workspaces.css and includes #workspace-bar inside #un
   assert.ok(universeIdx !== -1 && workspaceIdx > universeIdx && workspaceIdx < openBtnIdx);
 });
 
-test("css/workspaces.css defines [data-workspace-inactive=\"true\"]{display:none!important} and responsive rules", () => {
-  const css = readFileSync(new URL("css/workspaces.css", siteRoot), "utf8");
+test("apps/desktop/workspaces.css defines [data-workspace-inactive=\"true\"]{display:none!important} and responsive rules", () => {
+  const css = readFileSync(new URL("apps/desktop/workspaces.css", siteRoot), "utf8");
   assert.match(css, /\[data-workspace-inactive="true"\][\s\S]*?display:\s*none\s*!important/);
   assert.match(css, /@media\s*\(max-width:\s*640px\)/);
   assert.match(css, /@media\s*\(max-width:\s*479px\)/);

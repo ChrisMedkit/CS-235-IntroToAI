@@ -41,7 +41,7 @@ the deployed `/CS-235-IntroToAI/Project%201%20-%20Christopia/` prefix.
 | CS | `cs/sorting.html`, `cs/data-structures.html`, `cs/graphs.html`, `cs/big-o.html`, `cs/regex.html` |
 | Social | `social/index.html`, `social/forum.html`, `social/events.html`, `social/journal.html`, `social/friends.html` |
 
-- Local files include `css/style.css`, 24 JavaScript files including the regex
+- Local files include `shared/styles/style.css`, 24 JavaScript files including the regex
   worker, and four fonts (Rocket Pop regular and italic, Digit Lo-Fi, Minecraft).
   The 41 images comprise 13 preview cards, ten icons including the folder, four
   badges, six desk assets, six stickers, the hero photo and the math background.

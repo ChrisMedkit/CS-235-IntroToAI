@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createExperimentRecovery, normalizeServerOrigin } from "../js/experiment-recovery.js";
-import { createExperiments } from "../js/experiments.js";
-import { DEFAULT_ONLINE_BASE_URL } from "../js/online-client.js";
+import { createExperimentRecovery, normalizeServerOrigin } from "../apps/experiments/experiment-recovery.js";
+import { createExperiments } from "../apps/experiments/experiments.js";
+import { DEFAULT_ONLINE_BASE_URL } from "../core/networking/online-client.js";
 
 function createMockDom() {
   const listenersByWindow = new Map();

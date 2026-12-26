@@ -209,8 +209,8 @@ const {
   sanitizeCssColor,
   clampStrokePoints,
   reencodePhotoViaCanvas,
-} = await import("../js/online-sharing.js");
-const { save } = await import("../js/storage.js");
+} = await import("../apps/social/online-sharing.js");
+const { save } = await import("../core/storage/storage.js");
 
 function baseState(items = []) {
   return {

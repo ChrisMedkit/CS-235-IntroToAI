@@ -4,7 +4,7 @@
 // and 390px touch layout fit.
 // Uses shared helpers from tests/desktop.browser.mjs.
 import assert from "node:assert/strict";
-import { getProblemsForTopic } from "../js/assistant-tutor.js";
+import { getProblemsForTopic } from "../apps/assistant/assistant-tutor.js";
 import {
   loadPlaywright,
   press,
@@ -274,7 +274,7 @@ async function testStudyPlanAiOptInAndIsolatedMockPayload(browser, base) {
 
     // Seed a Drive note with a secret token to prove /ai coaching payload includes no excerpts.
     await page.evaluate(async () => {
-      const { create } = await import("/js/drive-store.js");
+      const { create } = await import("/core/storage/drive-store.js");
       await create({
         name: "Private Study Secret Note",
         parentId: null,

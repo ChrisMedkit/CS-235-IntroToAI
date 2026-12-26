@@ -4,7 +4,7 @@ import {
   preferList,
   prefersReducedMotion,
   bindUniverseLinks,
-} from "../js/universe-navigation.js";
+} from "../apps/universe/universe-navigation.js";
 
 function makeCapableWin(overrides = {}) {
   return {

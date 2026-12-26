@@ -127,7 +127,7 @@ async function registerSyntheticAccount(browser, staticOrigin, serverUrl, creds,
     await page.goto(`${staticOrigin}/index.html`, { waitUntil: "domcontentloaded" });
     const reg = await page.evaluate(
       async ({ url, username, password, code }) => {
-        const { createOnlineClient } = await import("/js/online-client.js");
+        const { createOnlineClient } = await import("/core/networking/online-client.js");
         const client = createOnlineClient();
         client.connect(url);
         const res = await client.request("register", { username, password, code });
@@ -195,8 +195,8 @@ async function main() {
       await page.goto(`${staticServer.origin}/home.html`, { waitUntil: "load" });
       await page.waitForFunction(() => {
         const hrefs = Array.from(document.styleSheets, (sheet) => sheet.href || "");
-        return hrefs.some((href) => href.includes("css/style.css")) &&
-          hrefs.some((href) => href.includes("css/services.css"));
+        return hrefs.some((href) => href.includes("shared/styles/style.css")) &&
+          hrefs.some((href) => href.includes("apps/home/services.css"));
       });
 
       const onlineUnit = page.locator('[data-service-id="online"]');

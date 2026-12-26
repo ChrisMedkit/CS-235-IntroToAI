@@ -1,9 +1,9 @@
 import crypto from "node:crypto";
-import { LIMITS, validateRecord } from "../../Project 1 - Christopia/js/records.js";
+import { LIMITS, validateRecord } from "../../Project 1 - Christopia/shared/contracts/records.js";
 import {
   MATH_LAB_IDS as MATH_LAB_ID_LIST,
   CS_LAB_IDS as CS_LAB_ID_LIST,
-} from "../../Project 1 - Christopia/js/labs/ids.js";
+} from "../../Project 1 - Christopia/shared/contracts/ids.js";
 import { isPlainObject } from "./store.mjs";
 
 const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;

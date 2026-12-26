@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { TOOLS } from "../js/tools.js";
+import { TOOLS } from "../shared/contracts/tools.js";
 
 const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const FIXTURE_PATH = new URL("fixtures/legacy-storage.json", import.meta.url);
@@ -544,7 +544,7 @@ async function checkStartup(browser, base) {
   page.setDefaultTimeout(15000);
   const url = (path) => new URL(path, base).href;
   // Simulate a missing desktop module, then a slow editor module.
-  await page.route("**/js/desktop.js", (route) => route.abort(), { times: 1 });
+  await page.route("**/apps/desktop/desktop.js", (route) => route.abort(), { times: 1 });
   await page.goto(url("tools.html"));
   await page.locator('#math a[href="math/matrix.html"]').click();
   await page.waitForURL(url("math/matrix.html"));
@@ -553,7 +553,7 @@ async function checkStartup(browser, base) {
   await page.goto(url("tools.html"));
   let release;
   const gate = new Promise((resolve) => (release = resolve));
-  await page.route("**/js/matrix.js", async (route) => {
+  await page.route("**/apps/mathematics/matrix.js", async (route) => {
     await gate;
     await route.continue();
   });

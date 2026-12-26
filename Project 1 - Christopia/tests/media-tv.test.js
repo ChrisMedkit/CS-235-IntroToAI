@@ -1,7 +1,7 @@
-// Unit tests for js/media/tv.js. Run: node --test tests/media-tv.test.js
+// Unit tests for apps/media/tv.js. Run: node --test tests/media-tv.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mount, TV_CHANNELS } from "../js/media/tv.js";
+import { mount, TV_CHANNELS } from "../apps/media/tv.js";
 
 function createMockCanvasCtx() {
   const noop = () => {};

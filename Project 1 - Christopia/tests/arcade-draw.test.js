@@ -12,7 +12,7 @@ import {
   computeScore,
   mount,
   validateSoloSave,
-} from "../js/arcade/draw-view.js";
+} from "../apps/arcade/draw-view.js";
 import { createOnline } from "../../christopia-server/src/online.mjs";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
 

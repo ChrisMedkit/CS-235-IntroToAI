@@ -1,4 +1,4 @@
-// Tests for js/utils.js. Run: npm test (Node's built-in test runner, nothing to install).
+// Tests for shared/utilities/utils.js. Run: npm test (Node's built-in test runner, nothing to install).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,9 +10,9 @@ import {
   cleanOcrText,
   toLatexDocument,
   filterTools,
-} from "../js/utils.js";
-import { TOOLS, PLANNED_SERVICES } from "../js/tools.js";
-import { STICKERS } from "../js/stickers.js";
+} from "../shared/utilities/utils.js";
+import { TOOLS, PLANNED_SERVICES } from "../shared/contracts/tools.js";
+import { STICKERS } from "../shared/components/stickers.js";
 
 test("sample2D: evenly spaced, endpoints included", () => {
   const { x, y } = sample2D((t) => 2 * t, 0, 1, 3);

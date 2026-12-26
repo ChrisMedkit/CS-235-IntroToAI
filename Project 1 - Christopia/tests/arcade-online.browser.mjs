@@ -130,7 +130,7 @@ async function main() {
     for (const acc of accounts) {
       const reg = await acc.page.evaluate(
         async ({ serverUrl, username, password, code }) => {
-          const { createOnlineClient } = await import("/js/online-client.js");
+          const { createOnlineClient } = await import("/core/networking/online-client.js");
           const beforeKeys = Object.keys(localStorage);
           const client = createOnlineClient();
           client.connect(serverUrl);

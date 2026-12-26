@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createExperiments } from "../js/experiments.js";
-import { createExperimentRecovery } from "../js/experiment-recovery.js";
+import { createExperiments } from "../apps/experiments/experiments.js";
+import { createExperimentRecovery } from "../apps/experiments/experiment-recovery.js";
 
 function createMockDom() {
   const listenersByWindow = new Map();

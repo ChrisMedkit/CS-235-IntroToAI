@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeApps } from "../js/app-layout.js";
-import { TOOLS } from "../js/tools.js";
+import { arrangeApps } from "../core/shell/app-layout.js";
+import { TOOLS } from "../shared/contracts/tools.js";
 
 const matrix = TOOLS.find((app) => app.id === "matrix").size;
 const plot = TOOLS.find((app) => app.id === "plotter").size;

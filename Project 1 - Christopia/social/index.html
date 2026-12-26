@@ -6,10 +6,10 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Social</title>
-    <link rel="modulepreload" href="../js/script.js" />
+    <link rel="modulepreload" href="../core/shell/script.js" />
     <link rel="stylesheet" href="../vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
     <link rel="stylesheet" href="../vendor/98.css/98.css" />
-    <link rel="stylesheet" href="../css/style.css" />
+    <link rel="stylesheet" href="../shared/styles/style.css" />
   </head>
   <body data-root="../">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -65,18 +65,18 @@
           <h2 class="title-bar-text" id="section-tools-heading">Tools</h2>
         </div>
         <div class="window-body">
-          <!-- Static cards are the no-JS fallback; renderToolGallery() re-renders them from js/tools.js. -->
+          <!-- Static cards are the no-JS fallback; renderToolGallery() re-renders them from shared/contracts/tools.js. -->
           <ul class="tool-gallery" id="tool-gallery" data-section="social">
             <li class="tool-card">
               <a href="../social/forum.html">
-                <img src="../images/forum.svg" alt="Forum preview" width="640" height="360" loading="lazy" decoding="async" />
+                <img src="../assets/images/forum.svg" alt="Forum preview" width="640" height="360" loading="lazy" decoding="async" />
                 <h3>Forum</h3>
                 <p>Threads and replies for classes, projects and anything else.</p>
               </a>
             </li>
             <li class="tool-card">
               <a href="../social/events.html">
-                <img src="../images/events.svg" alt="Events preview" width="640" height="360" loading="lazy" decoding="async" />
+                <img src="../assets/images/events.svg" alt="Events preview" width="640" height="360" loading="lazy" decoding="async" />
                 <h3>Events</h3>
                 <p>Create events, RSVP, and add them to your calendar.</p>
               </a>
@@ -84,7 +84,7 @@
             <li class="tool-card">
               <a href="../social/journal.html">
                 <img
-                  src="../images/journal.svg"
+                  src="../assets/images/journal.svg"
                   alt="Private Journal preview"
                   width="640"
                   height="360" loading="lazy" decoding="async" />
@@ -94,7 +94,7 @@
             </li>
             <li class="tool-card">
               <a href="../social/friends.html">
-                <img src="../images/friends.svg" alt="Friends preview" width="640" height="360" loading="lazy" decoding="async" />
+                <img src="../assets/images/friends.svg" alt="Friends preview" width="640" height="360" loading="lazy" decoding="async" />
                 <h3>Friends</h3>
                 <p>Friends' buttons, neighbor sites and a guestbook.</p>
               </a>
@@ -132,6 +132,6 @@
       </p>
     </footer>
 
-    <script type="module" src="../js/script.js"></script>
+    <script type="module" src="../core/shell/script.js"></script>
   </body>
 </html>

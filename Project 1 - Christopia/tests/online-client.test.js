@@ -27,8 +27,8 @@ const {
   uploadVault,
   downloadVault,
   localChoices,
-} = await import("../js/online-client.js");
-const { save } = await import("../js/storage.js");
+} = await import("../core/networking/online-client.js");
+const { save } = await import("../core/storage/storage.js");
 
 function jsonResponse(body, { status = 200, redirected = false } = {}) {
   return {
@@ -636,7 +636,7 @@ test("online.html and online-ui.js provide confirmed Sign out everywhere alongsi
   };
 
   try {
-    const { initOnlineUi } = await import("../js/online-ui.js");
+    const { initOnlineUi } = await import("../apps/social/online-ui.js");
     const ui = initOnlineUi();
 
     const signIn = async () => {

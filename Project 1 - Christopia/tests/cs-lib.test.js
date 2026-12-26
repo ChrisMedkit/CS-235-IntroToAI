@@ -1,4 +1,4 @@
-// Tests for js/cs-lib.js. Run: npm test
+// Tests for apps/computer-science/cs-lib.js. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -19,7 +19,7 @@ import {
   explainRegex,
   findMatches,
   PRESETS,
-} from "../js/cs-lib.js";
+} from "../apps/computer-science/cs-lib.js";
 
 const ALGORITHMS = ["bubble", "insertion", "selection", "merge", "quick", "heap"];
 const SAMPLE = [5, 1, 4, 2, 8, 2, 9, 0];

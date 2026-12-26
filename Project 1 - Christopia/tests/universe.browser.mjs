@@ -449,7 +449,7 @@ async function testLazyUniverseLoadOnInteraction(browser, base) {
     const requestedPaths = [];
     page.on("request", (req) => {
       const pathname = new URL(req.url()).pathname;
-      if (pathname.endsWith("/js/universe.js") || pathname.endsWith("/css/universe.css")) {
+      if (pathname.endsWith("/apps/universe/universe.js") || pathname.endsWith("/apps/universe/universe.css")) {
         requestedPaths.push(pathname);
       }
     });
@@ -473,12 +473,12 @@ async function testLazyUniverseLoadOnInteraction(browser, base) {
       "First activation of #universe-open must open #universe-dialog",
     );
     assert.equal(
-      requestedPaths.filter((p) => p.endsWith("/js/universe.js")).length,
+      requestedPaths.filter((p) => p.endsWith("/apps/universe/universe.js")).length,
       1,
       "universe.js must be requested once on first interaction",
     );
     assert.ok(
-      requestedPaths.some((p) => p.endsWith("/css/universe.css")),
+      requestedPaths.some((p) => p.endsWith("/apps/universe/universe.css")),
       "universe.css must be requested on first interaction",
     );
 
@@ -487,7 +487,7 @@ async function testLazyUniverseLoadOnInteraction(browser, base) {
 
     await openUniverseDialog(page);
     assert.equal(
-      requestedPaths.filter((p) => p.endsWith("/js/universe.js")).length,
+      requestedPaths.filter((p) => p.endsWith("/apps/universe/universe.js")).length,
       1,
       "Subsequent activation must not re-fetch universe.js",
     );

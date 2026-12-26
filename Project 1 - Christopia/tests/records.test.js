@@ -5,9 +5,9 @@ import {
   validateRecord,
   destinations,
   convertRecord,
-} from "../js/records.js";
-import { readMath, writeMath, MATH_APPS } from "../js/math-documents.js";
-import { parsePlotPoints, buildPointTrace } from "../js/plotter.js";
+} from "../shared/contracts/records.js";
+import { readMath, writeMath, MATH_APPS } from "../apps/mathematics/math-documents.js";
+import { parsePlotPoints, buildPointTrace } from "../apps/mathematics/plotter.js";
 
 const VALID_PNG = "data:image/png;base64,iVBORw0KGgo=";
 const VALID_JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";

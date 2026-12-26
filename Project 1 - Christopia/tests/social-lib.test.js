@@ -1,4 +1,4 @@
-// Tests for js/social-lib.js. Run: npm test
+// Tests for apps/social/social-lib.js. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -15,7 +15,7 @@ import {
   markdownShortcut,
   buildPageTree,
   searchPages,
-} from "../js/social-lib.js";
+} from "../apps/social/social-lib.js";
 
 test("validatePost", () => {
   assert.deepEqual(validatePost({ body: "hi", author: "Sam" }), {});
