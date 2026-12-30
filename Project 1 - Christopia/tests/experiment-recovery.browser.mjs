@@ -271,9 +271,9 @@ async function main() {
 
     // 1. Pre-provision Alice, Bob, and Carol; make Alice and Bob friends.
     const apiContexts = await Promise.all([
-      createPage(browser, `${staticServer.origin}/index.html`, pageErrors),
-      createPage(browser, `${staticServer.origin}/index.html`, pageErrors),
-      createPage(browser, `${staticServer.origin}/index.html`, pageErrors),
+      createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors),
+      createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors),
+      createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors),
     ]);
     try {
       const [aliceApi, bobApi, carolApi] = apiContexts;

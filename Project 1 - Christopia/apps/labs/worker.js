@@ -1,24 +1,41 @@
-/**
- * Module Web Worker that executes deterministic lab simulations off the main thread.
- * Dynamically imports the category's `labs` array (`./math.js` or `./cs.js`),
- * locates the lab by `labId`, and runs `lab.run(input, seed)` to produce frames.
- */
-
-const CATEGORY_MODULES = {
-  math: "./math.js",
-  cs: "./cs.js",
+// Load only the requested engine. Never construct a module URL from message data.
+const engines = {
+  math: {
+    "surface3d": () => import("./math/surface3d.js"),
+    "transform": () => import("./math/transform.js"),
+    "calculus": () => import("./math/calculus.js"),
+    "ode": () => import("./math/ode.js"),
+    "fourier-audio": () => import("./math/fourier-audio.js"),
+    "complex-map": () => import("./math/complex-map.js"),
+    "fractals": () => import("./math/fractals.js"),
+    "lsystem": () => import("./math/lsystem.js"),
+    "proofs": () => import("./math/proofs.js"),
+    "statistics": () => import("./math/statistics.js"),
+    "chaos": () => import("./math/chaos.js"),
+  },
+  cs: {
+    "finite-automata": () => import("./cs/finite-automata.js"),
+    "pushdown-automata": () => import("./cs/pushdown-automata.js"),
+    "turing-machine": () => import("./cs/turing-machine.js"),
+    "compiler-stages": () => import("./cs/compiler-stages.js"),
+    "cpu-simulator": () => import("./cs/cpu-simulator.js"),
+    "os-scheduling": () => import("./cs/os-scheduling.js"),
+    "sql-engine": () => import("./cs/sql-engine.js"),
+    "git-dag": () => import("./cs/git-dag.js"),
+    "neural-network": () => import("./cs/neural-network.js"),
+    "algorithm-debugger": () => import("./cs/algorithm-debugger.js"),
+    "data-structures": () => import("./cs/data-structures.js"),
+  },
 };
 
-async function defaultLoadLabs(category) {
-  const modulePath = CATEGORY_MODULES[category];
-  if (!modulePath) {
+async function defaultLoadLabs(category, labId) {
+  if (!Object.hasOwn(engines, category)) {
     throw new Error(`Unknown lab category: ${String(category)}`);
   }
-  const mod = await import(modulePath);
-  if (!Array.isArray(mod?.labs)) {
-    throw new Error(`Lab module "${modulePath}" must export a labs array.`);
-  }
-  return mod.labs;
+  const group = engines[category];
+  if (!Object.hasOwn(group, labId)) return [];
+  const { run } = await group[labId]();
+  return [{ id: labId, run }];
 }
 
 /**
@@ -38,7 +55,7 @@ export async function handleLabMessage(
       throw new Error("Worker request must be an object.");
     }
     const { category, labId, input, seed } = data;
-    const labs = await loadLabs(category);
+    const labs = await loadLabs(category, labId);
     const lab = labs.find((entry) => entry && entry.id === labId);
     if (!lab) {
       throw new Error(`Lab "${String(labId)}" not found in category "${String(category)}".`);

@@ -645,3 +645,24 @@ test("shell.open wrapper forwards workspace option for restore and blocks disabl
     globalThis.document = prevDoc;
   }
 });
+
+test("window menu follows the toolbar's snap modes and workspace count", async () => {
+  const { windowMenuItems } = await import("../apps/desktop/window-chrome.js");
+  const { SNAP_MODES, WORKSPACE_COUNT } = await import("../apps/desktop/workspace-bar.js");
+  const win = { dataset: { mode: "normal" } };
+  const calls = [];
+  const shell = {
+    snap: (target, zone) => calls.push([target, zone]),
+    moveToWorkspace: (target, workspace) => calls.push([target, workspace]),
+  };
+  const menu = wide => windowMenuItems(win, { shell, wide, workspace: 2 });
+  const snaps = menu(true).filter(item => item.label?.startsWith("Snap "));
+  for (const entry of snaps) entry.action();
+  assert.deepEqual(calls, SNAP_MODES.map(zone => [win, zone]));
+  assert.equal(menu(false).filter(item => item.label?.startsWith("Snap ") && item.disabled).length, SNAP_MODES.length);
+  const moves = menu(true).filter(item => item.label?.startsWith("Move to Desktop "));
+  assert.equal(moves.length, WORKSPACE_COUNT);
+  assert.equal(moves[1].disabled, true);
+  moves[0].action();
+  assert.deepEqual(calls.at(-1), [win, 1]);
+});

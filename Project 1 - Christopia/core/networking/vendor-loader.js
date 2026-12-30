@@ -13,6 +13,9 @@ function resolveSameOriginUrl(relOrUrl) {
       ? window.location.href
       : import.meta.url;
   const resolved = new URL(relOrUrl, base);
+  if (resolved.username || resolved.password || !["http:", "https:", "file:"].includes(resolved.protocol)) {
+    throw new Error("Blocked unsupported or credential-bearing asset URL.");
+  }
   if (
     typeof window !== "undefined" &&
     window.location?.origin &&

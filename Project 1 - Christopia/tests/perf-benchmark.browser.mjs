@@ -102,14 +102,16 @@ function parseCli(argv) {
   let slowRuns = 1;
   let outPath = null;
   let smoke = false;
+  let compare = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--runs" && argv[i + 1]) runs = Math.max(1, Number(argv[++i]) || 3);
     else if (a === "--slow-runs" && argv[i + 1]) slowRuns = Math.max(1, Number(argv[++i]) || 1);
     else if (a === "--out" && argv[i + 1]) outPath = argv[++i];
+    else if (a === "--compare" && argv[i + 1]) compare = resolve(argv[++i]);
     else if (a === "--smoke") smoke = true;
   }
-  return { runs: smoke ? 1 : runs, slowRuns: smoke ? 1 : slowRuns, outPath, smoke };
+  return { runs: smoke ? 1 : runs, slowRuns: smoke ? 1 : slowRuns, outPath, smoke, compare };
 }
 
 function loadPlaywright() {
@@ -123,12 +125,12 @@ function median(values) {
   return Number((s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(2));
 }
 
-function startStaticServer() {
+function startStaticServer(root = SITE_ROOT) {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
     const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
+    const target = resolve(root, rel);
+    if (target !== root && !target.startsWith(`${root}/`)) {
       res.writeHead(403);
       res.end("Forbidden");
       return;
@@ -255,6 +257,18 @@ async function measurePageOnce(browser, baseUrl, relPath, opts = {}) {
   };
 }
 
+function summarizePage(samples) {
+  return {
+    dclMs: median(samples.map((s) => s.dclMs)),
+    loadMs: median(samples.map((s) => s.loadMs)),
+    fcpMs: median(samples.map((s) => s.fcpMs)),
+    usableMs: median(samples.map((s) => s.usableMs)),
+    bytes: median(samples.map((s) => s.bytes)),
+    requests: median(samples.map((s) => s.requests)),
+    swControlled: samples[samples.length - 1].swControlled,
+  };
+}
+
 async function measurePageSeries(browser, baseUrl, pages, runs, opts = {}) {
   const results = {};
   for (const relPath of pages) {
@@ -262,15 +276,7 @@ async function measurePageSeries(browser, baseUrl, pages, runs, opts = {}) {
     for (let i = 0; i < runs; i++) {
       samples.push(await measurePageOnce(browser, baseUrl, relPath, opts));
     }
-    results[relPath] = {
-      dclMs: median(samples.map((s) => s.dclMs)),
-      loadMs: median(samples.map((s) => s.loadMs)),
-      fcpMs: median(samples.map((s) => s.fcpMs)),
-      usableMs: median(samples.map((s) => s.usableMs)),
-      bytes: median(samples.map((s) => s.bytes)),
-      requests: median(samples.map((s) => s.requests)),
-      swControlled: samples[samples.length - 1].swControlled,
-    };
+    results[relPath] = summarizePage(samples);
   }
   return results;
 }
@@ -447,6 +453,46 @@ function summarizeScenario(pageMap) {
   };
 }
 
+// Interleave the two builds to reduce drift from CPU throttling and background work.
+// Each page starts in a fresh context. Reverse order every round and every page.
+async function compareCold(browser, candidate, cli) {
+  if (!existsSync(join(cli.compare, "tools.html"))) throw new Error("Expected a previous site directory.");
+  const server = startStaticServer(cli.compare);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const urls = { baseline: `http://127.0.0.1:${server.address().port}/`, candidate };
+    const report = { runs: cli.runs, browser: browser.version(), pages: {}, summary: {} };
+    const profiles = {
+      coldDesktop: {},
+      coldMobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, cpuThrottle: 4 },
+    };
+    for (const [profile, options] of Object.entries(profiles)) {
+      const pages = { baseline: {}, candidate: {} };
+      for (const [index, path] of ALL_PAGES.entries()) {
+        const samples = { baseline: [], candidate: [] };
+        for (let i = 0; i < cli.runs; i++) {
+          const order = (index + i) % 2 ? ["candidate", "baseline"] : ["baseline", "candidate"];
+          for (const key of order) {
+            samples[key].push(await measurePageOnce(browser, urls[key], path, options));
+          }
+        }
+        for (const [key, values] of Object.entries(samples)) pages[key][path] = summarizePage(values);
+      }
+      report.pages[profile] = pages;
+      report.summary[profile] = {
+        baseline: summarizeScenario(pages.baseline),
+        candidate: summarizeScenario(pages.candidate),
+      };
+      console.log(profile, report.summary[profile]);
+    }
+    if (cli.outPath) writeFileSync(cli.outPath, JSON.stringify(report, null, 2) + "\n");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 async function main() {
   const cli = parseCli(process.argv.slice(2));
   const { chromium } = loadPlaywright();
@@ -458,6 +504,7 @@ async function main() {
 
   const browser = await chromium.launch({ headless: true });
   try {
+    if (cli.compare) return await compareCold(browser, baseUrl, cli);
     const meta = {
       timestamp: new Date().toISOString(),
       node: process.version,

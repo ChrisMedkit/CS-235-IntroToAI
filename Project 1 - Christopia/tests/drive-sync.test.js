@@ -730,3 +730,13 @@ test("maintains separate durable metadata per server", async () => {
   assert.equal(serverA.files.has(file.id), true);
   assert.equal(serverB.files.has(file.id), true);
 });
+
+test("Drive rejects redirected responses before reading their content", async () => {
+  for (const response of [{ redirected: true, status: 200 }, { status: 307 }]) {
+    let read = false;
+    globalThis.fetch = async () => ({ ...response, ok: true, json() { read = true; } });
+    await assert.rejects(syncDrive({ baseUrl: "https://sync.example.com", token: "test" }),
+      { code: "SYNC_HTTP_ERROR", message: /redirect/i });
+    assert.equal(read, false);
+  }
+});

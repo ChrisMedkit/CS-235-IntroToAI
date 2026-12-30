@@ -1,3 +1,5 @@
+import { isEditableTarget } from "./shortcuts.js";
+import { getTitleBar, getTitle, controlIcon, windowMenuItems } from "./window-chrome.js";
 // The Tools desktop hosts folders and independent instances of window-enabled apps.
 import { TOOLS, createInstance, toolsFor } from "../../shared/contracts/tools.js";
 import { el, toolLink } from "../../shared/components/dom.js";
@@ -16,14 +18,11 @@ import {
 import { installControls } from "./controls.js";
 import { installFiles } from "./files.js";
 import { installSession } from "../../core/shell/session.js";
-import { installWorkspaceBar } from "./workspace-bar.js";
+import { installWorkspaceBar, WORKSPACE_COUNT, SNAP_MODES } from "./workspace-bar.js";
 
 const POSITIONS_KEY = "christopia:desktop";
 const RESIZE_EDGES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"];
-const SVG_NS = "http://www.w3.org/2000/svg";
-const WORKSPACE_COUNT = 4;
-const QUARTER_SNAP_ZONES = new Set(["top-left", "top-right", "bottom-left", "bottom-right"]);
-const SNAP_ZONES = new Set(["left", "right", ...QUARTER_SNAP_ZONES]);
+const SNAP_ZONES = new Set(SNAP_MODES);
 const draggable = window.matchMedia("(min-width: 900px) and (pointer: fine)");
 
 const desktop = document.getElementById("desktop");
@@ -47,8 +46,6 @@ const savedNormalRects = new WeakMap();
 const launchers = new WeakMap();
 const winControllers = new WeakMap();
 const closingLocks = new WeakMap();
-const titleBars = new WeakMap();
-const titleLabels = new WeakMap();
 const taskButtonState = new WeakMap();
 const showDesktopByWorkspace = new Map();
 const taskButtons = new Map();
@@ -61,31 +58,6 @@ function parsePx(value) {
   if (typeof value !== "string" || !value.endsWith("px")) return null;
   const n = Number.parseFloat(value);
   return Number.isFinite(n) ? n : null;
-}
-
-function getTitleBar(win) {
-  if (!win) return null;
-  let bar = titleBars.get(win);
-  if (!bar) {
-    bar = win.querySelector?.(".title-bar") ?? null;
-    if (bar) titleBars.set(win, bar);
-  }
-  return bar;
-}
-
-function getTitle(win) {
-  if (!win) return "Application";
-  let label = titleLabels.get(win);
-  if (label === undefined) {
-    label = win.querySelector?.(".app-title-label") ?? null;
-    titleLabels.set(win, label);
-  }
-  return (
-    label?.textContent ||
-    getTitleBar(win)?.querySelector?.(".title-bar-text")?.textContent?.trim() ||
-    win.id ||
-    "Application"
-  );
 }
 
 function getFrameWindow(win) {
@@ -104,12 +76,6 @@ function getFrameDocument(win) {
   }
 }
 
-function isEditableTarget(target) {
-  if (!target || typeof target !== "object") return false;
-  const tag = target.tagName?.toUpperCase?.() ?? "";
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target.isContentEditable);
-}
-
 function isFocusInsideWindow(win) {
   const activeEl = document.activeElement;
   if (activeEl && win.contains(activeEl)) return true;
@@ -118,68 +84,6 @@ function isFocusInsideWindow(win) {
     return Boolean(frameDoc?.hasFocus?.());
   } catch {
     return false;
-  }
-}
-
-function makeSvg(viewBox, width, height, nodes) {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", viewBox);
-  svg.setAttribute("width", String(width));
-  svg.setAttribute("height", String(height));
-  svg.setAttribute("aria-hidden", "true");
-  for (const [tag, attrs] of nodes) {
-    const node = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    svg.append(node);
-  }
-  return svg;
-}
-
-function controlIcon(kind) {
-  switch (kind) {
-    case "menu":
-      return makeSvg("0 0 10 10", 10, 10, [["path", { d: "M2 3h6L5 7z", fill: "currentColor" }]]);
-    case "minimize":
-      return makeSvg("0 0 10 10", 10, 10, [
-        ["rect", { x: "1", y: "7", width: "8", height: "2", fill: "currentColor" }],
-      ]);
-    case "maximize":
-      return makeSvg("0 0 10 10", 10, 10, [
-        ["path", { d: "M1 1h8v8H1V1zm1 2v5h6V3H2z", fill: "currentColor" }],
-      ]);
-    case "restore":
-      return makeSvg("0 0 10 10", 10, 10, [
-        [
-          "path",
-          {
-            d: "M3 1h6v6H7v2H1V3h2V1zm1 2v1h3v2h1V3H4zM2 5v3h4V5H2z",
-            fill: "currentColor",
-          },
-        ],
-      ]);
-    case "close":
-      return makeSvg("0 0 10 10", 10, 10, [
-        [
-          "path",
-          {
-            d: "M2 2l6 6m0-6l-6 6",
-            stroke: "currentColor",
-            "stroke-width": "1.6",
-            "stroke-linecap": "square",
-            fill: "none",
-          },
-        ],
-      ]);
-    case "desktop":
-      return makeSvg("0 0 12 12", 12, 12, [
-        [
-          "path",
-          {
-            d: "M1 2h10v7H1V2zm1 1v5h8V3H2zm2 7h4v1H4v-1z",
-            fill: "currentColor",
-          },
-        ],
-      ]);
   }
 }
 
@@ -535,85 +439,9 @@ function toggleWindowMenu(win, anchor, coords = null) {
   closeWindowMenu();
   shell.focus(win, { focusElement: false });
 
-  const mode = win.dataset.mode || "normal";
-  const wide = draggable.matches;
-  const items = [
-    {
-      label: "Restore",
-      shortcut: "Alt+F5",
-      disabled: !win.hidden && mode === "normal",
-      action: () => shell.restore(win),
-    },
-    {
-      label: "Move",
-      shortcut: "Arrows",
-      disabled: !wide || win.hidden,
-      action: () => startKeyboardMode(win, "move"),
-    },
-    {
-      label: "Resize",
-      shortcut: "Arrows",
-      disabled: !wide || win.hidden || mode === "maximized",
-      action: () => startKeyboardMode(win, "resize"),
-    },
-    {
-      label: "Snap Left",
-      shortcut: "Alt+←",
-      disabled: !wide,
-      action: () => shell.snap(win, "left"),
-    },
-    {
-      label: "Snap Right",
-      shortcut: "Alt+→",
-      disabled: !wide,
-      action: () => shell.snap(win, "right"),
-    },
-    {
-      label: "Snap Top-Left",
-      disabled: !wide,
-      action: () => shell.snap(win, "top-left"),
-    },
-    {
-      label: "Snap Top-Right",
-      disabled: !wide,
-      action: () => shell.snap(win, "top-right"),
-    },
-    {
-      label: "Snap Bottom-Left",
-      disabled: !wide,
-      action: () => shell.snap(win, "bottom-left"),
-    },
-    {
-      label: "Snap Bottom-Right",
-      disabled: !wide,
-      action: () => shell.snap(win, "bottom-right"),
-    },
-    {
-      label: "Minimize",
-      shortcut: "Alt+F9",
-      disabled: win.hidden,
-      action: () => void shell.minimize(win),
-    },
-    {
-      label: "Maximize",
-      shortcut: "Alt+↑",
-      disabled: mode === "maximized",
-      action: () => shell.maximize(win),
-    },
-    "separator",
-    ...[1, 2, 3, 4].map((n) => ({
-      label: `Move to Desktop ${n}`,
-      disabled: getWindowWorkspace(win) === n,
-      action: () => shell.moveToWorkspace(win, n),
-    })),
-    "separator",
-    {
-      label: "Close",
-      shortcut: "Alt+F4",
-      action: () => void shell.close(win),
-    },
-  ];
-
+  const items = windowMenuItems(win, {
+    shell, wide: draggable.matches, workspace: getWindowWorkspace(win), startKeyboardMode,
+  });
   const menu = el("div", {
     className: "window-menu",
     role: "menu",

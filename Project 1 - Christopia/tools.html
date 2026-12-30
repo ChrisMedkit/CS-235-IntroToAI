@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Tools</title>
     <link rel="modulepreload" href="core/shell/script.js" />
     <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
@@ -13,6 +13,20 @@
     <link rel="stylesheet" href="apps/desktop/windows.css" />
     <link rel="stylesheet" href="apps/desktop/widgets.css" />
     <link rel="stylesheet" href="apps/desktop/workspaces.css" />
+    <link rel="modulepreload" href="shared/components/dom.js" />
+    <link rel="modulepreload" href="shared/contracts/tools.js" />
+    <link rel="modulepreload" href="apps/desktop/controls.js" />
+    <link rel="modulepreload" href="apps/desktop/files.js" />
+    <link rel="modulepreload" href="apps/desktop/preferences.js" />
+    <link rel="modulepreload" href="apps/desktop/shortcuts.js" />
+    <link rel="modulepreload" href="apps/desktop/window-chrome.js" />
+    <link rel="modulepreload" href="apps/desktop/workspace-bar.js" />
+    <link rel="modulepreload" href="core/shell/session.js" />
+    <link rel="modulepreload" href="core/shell/app-layout.js" />
+    <link rel="modulepreload" href="shared/contracts/records.js" />
+    <link rel="modulepreload" href="core/security/frame-access.js" />
+    <link rel="modulepreload" href="shared/contracts/service-catalog.js" />
+    <link rel="modulepreload" href="shared/utilities/utils.js" />
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->

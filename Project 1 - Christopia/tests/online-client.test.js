@@ -783,3 +783,50 @@ test("online.html and online-ui.js provide confirmed Sign out everywhere alongsi
     globalThis.fetch = origFetch;
   }
 });
+
+test("overlapping sign-ins cannot resurrect the earlier account", async () => {
+  let release;
+  const client = createOnlineClient({ fetchImpl: async (url, init) => {
+    if (url.endsWith("/login")) {
+      assert.equal(init.headers.Authorization, undefined);
+      if (JSON.parse(init.body).username === "first") {
+        await new Promise(resolve => { release = resolve; });
+        return jsonResponse({ token: "earlier" });
+      }
+      return jsonResponse({ token: "latest" });
+    }
+    assert.equal(init.headers.Authorization, "Bearer latest");
+    return jsonResponse({ ok: true });
+  } });
+  const pending = client.request("login", { username: "first" });
+  await client.request("login", { username: "second" });
+  release();
+  await assert.rejects(pending, { name: "AbortError" });
+  await client.request("state");
+  await client.request("login", { username: "second" });
+});
+
+test("unexpected journal fields are rejected before encrypted sync", async () => {
+  const client = createOnlineClient({ fetchImpl: async () => jsonResponse({ token: "test" }) });
+  await client.request("login");
+  const vault = makeVault();
+  for (const value of [
+    { ...vault, draft: "private" },
+    { ...vault, pages: { ...vault.pages, text: "private" } },
+    { ...vault, check: { ...vault.check, password: "private" } },
+  ]) {
+    await save("journal-vault", value);
+    await assert.rejects(uploadVault(client, 0), { code: "VAULT_DAMAGED" });
+  }
+});
+
+test("malformed sign-in responses cannot retain a previous session", async () => {
+  let token = "valid";
+  const client = createOnlineClient({ fetchImpl: async () => jsonResponse({ token }) });
+  await client.request("login");
+  assert.ok(client.isSignedIn());
+  for (token of [null, "", " ", "a\nb"]) {
+    await assert.rejects(client.request("login"), /Invalid session/);
+    assert.equal(client.isSignedIn(), false);
+  }
+});

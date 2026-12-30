@@ -111,8 +111,8 @@ async function main() {
     const bobCreds = { username: "bob_ui", password: "synth-pass-bob-123", code: inviteBob.code };
 
     // 1. Pre-provision Alice and Bob as friends via API.
-    const aliceApi = await createPage(browser, `${staticServer.origin}/index.html`, pageErrors);
-    const bobApi = await createPage(browser, `${staticServer.origin}/index.html`, pageErrors);
+    const aliceApi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
+    const bobApi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
 
     for (const [ctx, creds] of [
       [aliceApi, aliceCreds],

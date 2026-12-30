@@ -1,5 +1,7 @@
 # Christopia
 
+[AA and AB architecture, security and performance checks](docs/aa-ab.md)
+
 [Christopia 3.0 — desktop commands, release verification and rollback](docs/release-yz.md)
 
 [Save workspace layouts and review your study history](docs/release-wx.md)

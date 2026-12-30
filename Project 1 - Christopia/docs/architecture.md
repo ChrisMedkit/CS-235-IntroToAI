@@ -41,3 +41,17 @@ With Playwright and Chromium available, run the upgrade journey against a previo
 CHRISTOPIA_PREVIOUS_SITE=/path/to/previous-site CHRISTOPIA_CURRENT_SITE="$out/site" \
   node tests/offline-upgrade.browser.mjs
 ```
+
+## Feature boundaries after AA
+
+- Desktop uses `apps/desktop/shortcuts.js` for shortcut matching and editable-field detection. `window-chrome.js` owns title lookup, icons, window menu entries and Task Manager status text. Desktop and toolbar share the same snap modes and workspace count.
+- Drive keeps record validation, destination filtering, history normalization and text previews in `apps/drive/drive-records.js`. Editor controls live in `record-fields.js`. The existing Drive UI exports remain available.
+- Online Sharing delegates date calculations to `apps/social/calendar.js` and event rendering to `event-calendar.js`. The parent owns drafts, network mutations, focus restoration and listener cleanup.
+- Journal uses `apps/social/journal-snapshots.js` for conflict comparison. Journal and Online use the same encrypted envelope validation in `shared/contracts/journal-vault.js`.
+
+### Adding a simulation
+
+1. Add the stable ID to `shared/contracts/ids.js`. Update the corresponding `cs-catalog.js` or `math-catalog.js` in `apps/labs/` with title, description and deterministic example.
+2. Put the simulation in `apps/labs/<category>/<id>.js` and export a synchronous `run(input, seed)`. Keep it independent of browser UI and shared mutable state.
+3. Register a literal import in `apps/labs/worker.js` and expose the same engine through the synchronous `cs.js` or `math.js` entry point. A message may select only a registered category and ID.
+4. Extend the engine tests and run the checks above. CI limits each picker catalog and its static imports to 16 KiB. The page automatically starts the default example in a worker. Offline installation still caches all engines.

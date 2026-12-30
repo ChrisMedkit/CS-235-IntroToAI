@@ -125,7 +125,7 @@ async function createAccountPage(browser, staticOrigin, pageErrors, contextOptio
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
   page.on("pageerror", (err) => pageErrors.push(err.message));
-  await page.goto(`${staticOrigin}/index.html`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${staticOrigin}/social/online.html`, { waitUntil: "domcontentloaded" });
   return { context, page };
 }
 

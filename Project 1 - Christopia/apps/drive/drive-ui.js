@@ -1,18 +1,16 @@
+import { renderRecordFields } from "./record-fields.js";
+import { TOOL_MAP, safeDestinations, isRecordValid, formatRecordPreview, normalizeHistoryEntry } from "./drive-records.js";
+export { safeDestinations, isRecordValid, formatRecordPreview };
 import { defaultFormValues, formValuesFromRecord, buildRecordFromValues } from "./drive-forms.js";
 // Local Drive dialog UI for Christopia (Roadmap A8).
 // Injects apps/drive/drive.css dynamically and integrates with ./drive-store.js and ./records.js.
 import { list, get, create, createBundle, update, history } from "../../core/storage/drive-store.js";
-import { destinations } from "../../shared/contracts/records.js";
 import { filterAndSearchItems } from "./drive-search.js";
 import { el, download } from "../../shared/components/dom.js";
-import { TOOLS } from "../../shared/contracts/tools.js";
 import {
   MAX_IMPORT_BYTES,
   MAX_BUNDLE_ITEMS,
   MAX_NAME_LENGTH,
-  ALLOWED_TYPES,
-  FORBIDDEN_TYPES,
-  SOCIAL_APP_IDS,
   byteLength,
   isPlainObject,
   sanitizeName,
@@ -75,14 +73,6 @@ const MAX_EXPORT_BYTES = 512 * 1024;
 
 const INLINE_EDITABLE_TYPES = new Set(["matrix", "function", "note"]);
 
-const MATRIX_OPS = [
-  { value: "rref", label: "RREF (with steps)" },
-  { value: "det", label: "Determinant" },
-  { value: "inv", label: "Inverse" },
-  { value: "eigs", label: "Eigenvalues" },
-  { value: "transpose", label: "Transpose" },
-];
-
 const TYPE_META = {
   folder: { label: "Folder", icon: "assets/images/icons/folder.svg", fallback: "[DIR]" },
   matrix: { label: "Matrix", icon: "assets/images/icons/matrix.svg", fallback: "[MAT]" },
@@ -92,8 +82,6 @@ const TYPE_META = {
   image: { label: "Image", icon: "assets/images/icons/scanner.svg", fallback: "[IMG]" },
   experiment: { label: "Experiment", icon: "assets/images/icons/math-lab.svg", fallback: "[EXP]" },
 };
-
-const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.id, tool]));
 
 const assetUrl = (relPath) => new URL(`../../${relPath}`, import.meta.url).href;
 
@@ -155,103 +143,6 @@ function formatTimestamp(value) {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-/** Safe wrapper around ./records.js destinations(record), blocking social/journal apps. */
-export function safeDestinations(record) {
-  if (!record || FORBIDDEN_TYPES.has(record.type) || !ALLOWED_TYPES.has(record.type)) return [];
-  try {
-    const ids = destinations(record);
-    if (!Array.isArray(ids)) return [];
-    return [
-      ...new Set(ids.filter((id) => typeof id === "string" && id && !SOCIAL_APP_IDS.has(id))),
-    ];
-  } catch {
-    return [];
-  }
-}
-
-export function isRecordValid(record) {
-  if (!record) return false;
-  try {
-    normalizeTypedRecord(record);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function formatRecordPreview(record) {
-  if (!record) return "Folder container";
-  if (FORBIDDEN_TYPES.has(record.type) || !ALLOWED_TYPES.has(record.type)) {
-    return "Unsupported record type.";
-  }
-  if (!isRecordValid(record)) {
-    return "Record failed validation.";
-  }
-  const data = record.data || {};
-  if (record.type === "matrix") {
-    return `Operation: ${data.op ?? "—"}\n\n${data.text ?? ""}`;
-  }
-  if (record.type === "function") {
-    const exprs = Array.isArray(data.expressions)
-      ? data.expressions.map((e, i) => `f${i + 1}: ${e}`).join("\n")
-      : "";
-    const ranges = Array.isArray(data.ranges)
-      ? `x: [${data.ranges[0]}, ${data.ranges[1]}], y: [${data.ranges[2]}, ${data.ranges[3]}]`
-      : "—";
-    const pts = Array.isArray(data.points) ? `\nPoints: ${data.points.length} coordinate pairs` : "";
-    return `Mode: ${String(data.mode || "2d").toUpperCase()}\nWindow: ${ranges}${pts}\n\n${exprs}`;
-  }
-  if (record.type === "table") {
-    const cols = Array.isArray(data.columns) ? data.columns.join(" | ") : "";
-    const rowCount = Array.isArray(data.rows) ? data.rows.length : 0;
-    const sample = Array.isArray(data.rows)
-      ? data.rows
-          .slice(0, 5)
-          .map((row) => (Array.isArray(row) ? row.join(" | ") : ""))
-          .join("\n")
-      : "";
-    return `Rows: ${rowCount}${cols ? `\nColumns: ${cols}` : ""}${sample ? `\n\n${sample}` : ""}`;
-  }
-  if (record.type === "image") {
-    const mimeMatch =
-      typeof data.src === "string" ? data.src.match(/^data:(image\/[a-z0-9+.-]+);base64,/i) : null;
-    const mime = mimeMatch ? mimeMatch[1].toLowerCase() : "image";
-    return `Image (${mime})`;
-  }
-  if (record.type === "experiment") {
-    const appName = TOOL_MAP.get(data.appId)?.name ?? data.appId ?? "Unknown app";
-    const labLine = typeof data.state?.labId === "string" ? `\nLab: ${data.state.labId}` : "";
-    const stateJson = JSON.stringify(data.state ?? {}, null, 2);
-    const previewState = stateJson.length > 1500 ? `${stateJson.slice(0, 1497)}...` : stateJson;
-    return `App: ${appName}${labLine}\n\n${previewState}`;
-  }
-  if (record.type === "note") {
-    return String(data.text ?? "");
-  }
-  return JSON.stringify(record, null, 2);
-}
-
-function normalizeHistoryEntry(entry, index, fallbackItem) {
-  const snapshot = entry?.snapshot ?? entry?.item ?? entry;
-  const revision = entry?.revision ?? entry?.rev ?? snapshot?.revision ?? index + 1;
-  const name = entry?.name ?? snapshot?.name ?? fallbackItem.name;
-  const record =
-    entry?.record !== undefined
-      ? entry.record
-      : snapshot?.record !== undefined
-        ? snapshot.record
-        : undefined;
-  const parentId =
-    entry?.parentId !== undefined
-      ? entry.parentId
-      : snapshot?.parentId !== undefined
-        ? snapshot.parentId
-        : undefined;
-  const updatedAt =
-    entry?.updatedAt ?? entry?.savedAt ?? entry?.timestamp ?? entry?.createdAt ?? entry?.at ?? null;
-  return { revision, name, record, parentId, updatedAt };
 }
 
 /**
@@ -766,140 +657,6 @@ export function installDrive(shell, openFile) {
     if (window.matchMedia?.("(max-width: 699px)")?.matches) {
       domRefs.inspector.scrollIntoView?.({ block: "nearest" });
     }
-  }
-
-  function renderRecordFields(values, onChange) {
-    const fields = [];
-    if (values.type === "matrix") {
-      const textInput = el("textarea", {
-        id: "drive-doc-matrix-text",
-        rows: 5,
-        spellcheck: false,
-        value: values.text ?? "",
-      });
-      textInput.addEventListener("input", () => {
-        values.text = textInput.value;
-        onChange?.();
-      });
-      const opSelect = el(
-        "select",
-        { id: "drive-doc-matrix-op" },
-        ...MATRIX_OPS.map((op) =>
-          el("option", { value: op.value, textContent: op.label, selected: values.op === op.value }),
-        ),
-      );
-      opSelect.addEventListener("change", () => {
-        values.op = opSelect.value;
-        onChange?.();
-      });
-      fields.push(
-        el(
-          "div",
-          { className: "drive-field" },
-          el("label", { htmlFor: "drive-doc-matrix-text", textContent: "Matrix rows" }),
-          textInput,
-        ),
-        el(
-          "div",
-          { className: "drive-field" },
-          el("label", { htmlFor: "drive-doc-matrix-op", textContent: "Operation" }),
-          opSelect,
-        ),
-      );
-    } else if (values.type === "function") {
-      const exprInput = el("textarea", {
-        id: "drive-doc-fn-exprs",
-        rows: 3,
-        spellcheck: false,
-        value: values.expressionsText ?? "",
-        placeholder: "One expression per line, e.g. sin(x)",
-      });
-      exprInput.addEventListener("input", () => {
-        values.expressionsText = exprInput.value;
-        onChange?.();
-      });
-      const modeSelect = el(
-        "select",
-        { id: "drive-doc-fn-mode" },
-        el("option", { value: "2d", textContent: "2D: y = f(x)", selected: values.mode !== "3d" }),
-        el("option", { value: "3d", textContent: "3D: z = f(x, y)", selected: values.mode === "3d" }),
-      );
-      modeSelect.addEventListener("change", () => {
-        values.mode = modeSelect.value;
-        onChange?.();
-      });
-      const rangeInput = (id, label, key) => {
-        const input = el("input", {
-          id,
-          type: "number",
-          step: "any",
-          value: values[key] ?? "",
-        });
-        input.addEventListener("input", () => {
-          values[key] = input.value;
-          onChange?.();
-        });
-        return el("div", { className: "drive-field" }, el("label", { htmlFor: id, textContent: label }), input);
-      };
-      const pointsInput = el("textarea", {
-        id: "drive-doc-fn-points",
-        rows: 2,
-        spellcheck: false,
-        value: values.pointsText ?? "",
-        placeholder: "Optional JSON points, e.g. [[0,1],[2,4]]",
-      });
-      pointsInput.addEventListener("input", () => {
-        values.pointsText = pointsInput.value;
-        onChange?.();
-      });
-      fields.push(
-        el(
-          "div",
-          { className: "drive-field" },
-          el("label", { htmlFor: "drive-doc-fn-exprs", textContent: "Expressions (one per line)" }),
-          exprInput,
-        ),
-        el(
-          "div",
-          { className: "drive-field" },
-          el("label", { htmlFor: "drive-doc-fn-mode", textContent: "Mode" }),
-          modeSelect,
-        ),
-        el(
-          "div",
-          { className: "drive-ranges" },
-          rangeInput("drive-doc-xmin", "x min", "xMin"),
-          rangeInput("drive-doc-xmax", "x max", "xMax"),
-          rangeInput("drive-doc-ymin", "y min", "yMin"),
-          rangeInput("drive-doc-ymax", "y max", "yMax"),
-        ),
-        el(
-          "div",
-          { className: "drive-field" },
-          el("label", { htmlFor: "drive-doc-fn-points", textContent: "Points (optional JSON)" }),
-          pointsInput,
-        ),
-      );
-    } else {
-      const noteInput = el("textarea", {
-        id: "drive-doc-note-text",
-        rows: 6,
-        value: values.text ?? "",
-      });
-      noteInput.addEventListener("input", () => {
-        values.text = noteInput.value;
-        onChange?.();
-      });
-      fields.push(
-        el(
-          "div",
-          { className: "drive-field" },
-          el("label", { htmlFor: "drive-doc-note-text", textContent: "Note text" }),
-          noteInput,
-        ),
-      );
-    }
-    return fields;
   }
 
   function folderOptions(excludeIds = new Set()) {

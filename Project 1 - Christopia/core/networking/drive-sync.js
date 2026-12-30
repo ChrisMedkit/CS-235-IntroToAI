@@ -270,6 +270,9 @@ async function requestJson(url, { method, token, body }) {
     throw new DriveError("SYNC_NETWORK_ERROR", "Drive sync network request failed.", { cause: err });
   }
 
+  if (res.redirected || (res.status >= 300 && res.status < 400)) {
+    throw new DriveError("SYNC_HTTP_ERROR", "Drive sync redirects are not allowed.");
+  }
   if (res.status === 401 || res.status === 403) {
     throw new DriveError("SYNC_AUTH_ERROR", `Drive sync unauthorized (${res.status}).`);
   }

@@ -98,7 +98,7 @@ async function main() {
     const pageErrors = [];
     page1.on("pageerror", (err) => pageErrors.push(err.message));
 
-    await page1.goto(`${staticServer.origin}/index.html`, { waitUntil: "domcontentloaded" });
+    await page1.goto(`${staticServer.origin}/home.html`, { waitUntil: "domcontentloaded" });
 
     // 1. Guest denial: unauthenticated request and invalid bearer token are both rejected (401).
     const guestResult = await page1.evaluate(async (serverUrl) => {
@@ -221,7 +221,7 @@ async function main() {
     const page2 = await context2.newPage();
     page2.on("pageerror", (err) => pageErrors.push(err.message));
 
-    await page2.goto(`${staticServer.origin}/index.html`, { waitUntil: "domcontentloaded" });
+    await page2.goto(`${staticServer.origin}/home.html`, { waitUntil: "domcontentloaded" });
     const freshPull = await page2.evaluate(
       async ({ serverUrl, authToken }) => {
         const { list } = await import("/core/storage/drive-store.js");
