@@ -59,7 +59,6 @@ const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(pat
 if (isMain) {
   startServer()
     .then(({ url, config, close }) => {
-      console.log(`christopia-server listening on ${url} (dataDir: ${config.dataDir})`);
       let closing = false;
       const shutdown = async () => {
         if (closing) return;
@@ -72,6 +71,7 @@ if (isMain) {
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);
+      console.log(`christopia-server listening on ${url} (dataDir: ${config.dataDir})`);
     })
     .catch((err) => {
       console.error(`Failed to start christopia-server: ${err.message}`);

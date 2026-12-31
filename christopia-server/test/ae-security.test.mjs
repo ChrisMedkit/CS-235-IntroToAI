@@ -1096,6 +1096,7 @@ test("8. HTTP hardening, config symlink/token length, ai.mjs wall-clock timeout/
 
   let stdout = "";
   let stderr = "";
+  let stopping = false;
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -1103,7 +1104,8 @@ test("8. HTTP hardening, config symlink/token length, ai.mjs wall-clock timeout/
     }, 5000);
     child.stdout.on("data", (d) => {
       stdout += d.toString("utf8");
-      if (stdout.includes("christopia-server listening on")) {
+      if (!stopping && stdout.includes("christopia-server listening on")) {
+        stopping = true;
         clearTimeout(timer);
         child.kill("SIGTERM");
       }
@@ -1111,12 +1113,12 @@ test("8. HTTP hardening, config symlink/token length, ai.mjs wall-clock timeout/
     child.stderr.on("data", (d) => {
       stderr += d.toString("utf8");
     });
-    child.on("exit", (code) => {
+    child.on("exit", (code, signal) => {
       clearTimeout(timer);
       if (stdout.includes("christopia-server listening on") && code === 0) {
         resolve();
       } else {
-        reject(new Error(`server.mjs exited unexpectedly with code ${code}: ${stderr}`));
+        reject(new Error(`server.mjs exited unexpectedly with code ${code} (signal ${signal}): ${stderr}`));
       }
     });
   });
