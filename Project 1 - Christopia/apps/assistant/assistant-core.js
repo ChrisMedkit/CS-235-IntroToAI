@@ -554,6 +554,7 @@ export async function askModel(params) {
 
   const res = await fetchImpl(`${normalizedBaseUrl}/ai`, {
     method: "POST",
+    credentials: "omit",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${cleanToken}`,
@@ -571,7 +572,9 @@ export async function askModel(params) {
     throw new Error("Redirects are not allowed.");
   }
   if (!res.ok) {
-    throw new Error(`AI request failed (HTTP ${res.status}).`);
+    const err = new Error(`AI request failed (HTTP ${res.status}).`);
+    err.status = res.status;
+    throw err;
   }
 
   const payload = await res.json();

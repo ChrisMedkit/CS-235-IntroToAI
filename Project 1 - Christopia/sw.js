@@ -5,7 +5,7 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-001bb879592d";
+const CACHE_VERSION = "christopia-offline-da181a5bfdbe";
 const PRECACHE_HASHES = {
   "apps/arcade/arcade-adventure.css": "73f23e18cce33944104c626e2c392796f3a3bfd183ae6f9b10ba5c901eafa874",
   "apps/arcade/arcade-draw.css": "4206b3a73d387e88ec03181197a8c68215770604ba2060dc6ef47ab9b47f7e27",
@@ -55,7 +55,7 @@ const PRECACHE_HASHES = {
   "apps/universe/universe-expedition.css": "70bd7bef478877cf4674945870be9f5a4b854bf7883c585f027c0068f43a89f4",
   "apps/universe/universe-scene.css": "b50632df8a721dd0423aa7eb205de9c988464bd829ac79f01d7359c08f652aca",
   "apps/universe/universe.css": "8f641eeadf01518ef59a7dc3683bfe91ca1c66e766f5f0592bee343a7dd88769",
-  "arcade.html": "ea91ed5de46d0397df022f571995d79df0a344868ffba0d7a80b170450a9b7f1",
+  "arcade.html": "49eaa8487b4fe46698c1939088501fdbacc69d0a230c69b4d39f8c48e42d6437",
   "assets/fonts/digit-lo-fi.woff2": "6431dd32f380449aa3195aabab104ab1a5b15e7ecd660c38e414aa764ef0ba0b",
   "assets/fonts/minecraft.woff2": "6d8e266b0e7321f82d3379992909f38514fa7a92df848b764a8e3c15347c45b5",
   "assets/fonts/rocketpop.woff2": "27909e617d415ceaba700297014ffe8e83e413763710409f9f7d325fc775fbb1",
@@ -99,58 +99,58 @@ const PRECACHE_HASHES = {
   "assets/images/stickers/floppy.svg": "4a7c4abd87c5af56cf3fabc4c2f1585450ca12b4c7084e6cad5b4ed0b3b7f75d",
   "assets/images/stickers/sparkle.svg": "a9c1eea68697fc059d100c9367179eaaa810fd6c6da74d4e1316f3ce1a645deb",
   "assets/images/structures.svg": "17f59d732d40b837e301e7d90d2919919a901e17373b50e062d8d1bc7c14760a",
-  "assistant.html": "0085fac11042b51d4e1580d0f86c86aa885f99d8d7ee37bfa1f742e2e71456b7",
+  "assistant.html": "50c1d438d9f2176f99364a63392cf52d0009ae6f84f67a1ce6b3b4c4a9fe9d45",
   "bundles/chunks/arcade-adventure-view.js": "03fbe728e62f0518c244aa8afef98da4b1e225641ad9b29dc64533f6f84ad8ba",
-  "bundles/chunks/arcade-draw-view.js": "67623da28b39a82db738b3c660135001f501da859bf143f19ea96a602c1c6dec",
-  "bundles/chunks/arcade-puzzle-view.js": "c813983fdeb772558bc37fb723dab959c9071e8ebc3b963423d11d70bebc6be0",
+  "bundles/chunks/arcade-draw-view.js": "2faa3b371fd64524ab9ce86873985bcf6a9bd2135d7ab9b14e563e02f6c1062e",
+  "bundles/chunks/arcade-puzzle-view.js": "b8706ec2a9098dc3a07b75a0ce1bd799f06139b4f2b8dfb20b3315e1d01ae5c3",
   "bundles/chunks/arcade-simulation-view.js": "cf4338ba23dd8dd10cc0981a72257f2b9e1106f421ead970c17a5a278719e062",
-  "bundles/chunks/assistant-actions.js": "55321ddfda75db80747323255f26ada9b0307ed0fab3b4bd27c2788a6c3542a4",
-  "bundles/chunks/cs-documents.js": "f9a21990472f28fbc4e7033b6733a985f4357fea6c166b36d377849b49de6d17",
+  "bundles/chunks/assistant-actions.js": "fe96ea7c19d58122ca7814feea9ac1799be776947254dd5b82889a9e8a2f8fb7",
+  "bundles/chunks/cs-documents.js": "5d52842a09e12f08535287bc610c9477e1eb2367fe6f8b9be44d160353d86f42",
   "bundles/chunks/desktop-command-palette.js": "b100f9f25784c445c797fc9ffb20ea712bb2457dbd0d2cdabc8ec3d9a3a9faee",
   "bundles/chunks/desktop-named-layouts.js": "56c4a7c710c19dbe0ce5b2088e5b707ab1114e784f971fb73e8f5aff46eb8a1f",
   "bundles/chunks/desktop-widgets.js": "71ef9d5aa195597a49f4602538afe6cdf8e4d178d8d4e08186f5f9fc20bf6891",
-  "bundles/chunks/drive-preview.js": "80147d671701d50971fdf4f0968e3c238b4e3d6048eafe266066f50e738dcd4e",
-  "bundles/chunks/drive-store.js": "2722c77108af979184bfb0484675ec283287183a4b1379a0a3700e20f7cb2192",
-  "bundles/chunks/drive-sync.js": "14f1e27c5d58f08ebc1a95c4f99e11b26f89b8459c4921479e5eea4c322a8269",
-  "bundles/chunks/drive-ui.js": "095bca4e148d81b42e21bf9a51b221b48981b9b8585d5264a797f4fdff32fbf1",
-  "bundles/chunks/experiments.js": "d7b866372169b236b374156c37f68d7d0049a5807b2e78a6dab29f552450e245",
+  "bundles/chunks/drive-preview.js": "fbda0c107c210ba57108ca7e17999d869602ee57175c244181beb50b40f29bf1",
+  "bundles/chunks/drive-store.js": "e084e07fccae46e55bf8f22132b543cc42b5b3caa238f481ca18cc87d3856a41",
+  "bundles/chunks/drive-sync.js": "12cad9f48d6f1a489b94b736fd4e043459e808fb2608b99a3d4c4aa99d740a4e",
+  "bundles/chunks/drive-ui.js": "346c42e569854c865ab4ffa286b6d32c193f54ec0adb5e1b80b98826f3b5d4cf",
+  "bundles/chunks/experiments.js": "8b3ab8da2760d541c96d23ea039d17fee691702d708f4f479a0b50602c33fc6f",
   "bundles/chunks/labs-cs-catalog.js": "5a075c176ac85196d087446a1d97d00fbe5eb11ac96790d3ebb622a50424c1c4",
   "bundles/chunks/labs-math-catalog.js": "8a8213b53899749e004e6c714570b94b4f9150691b8247d91899c14b748a1e0a",
-  "bundles/chunks/math-documents.js": "6eba69ecd781cd198c78c9c3220464218d10902c3d7f4122bbdd41ac72d8ed1b",
-  "bundles/chunks/media-gallery.js": "58092960f1e66ba556fb601a11931c63a7698f6b2fae908a1518206e30aec7c7",
+  "bundles/chunks/math-documents.js": "591cc5169aa8983c142dbcb18dfe881c6770a57a98e6d3c0c148751f0b389954",
+  "bundles/chunks/media-gallery.js": "adcd23f81e2ec90ce417e020ede81db09b715085514af37fad42edacc3847659",
   "bundles/chunks/media-music.js": "aa1d7415aa4fd73cff5868abfc5e083b2e432c85169a6690623f52acb7dffefa",
-  "bundles/chunks/media-tv.js": "acc5fb9a5d2a17ea768daa9af8a48102a7afa003377bb8efb2b8e0ac0ab249f4",
-  "bundles/chunks/offline.js": "b0c7a298cc321c13f9f5a7c6ae22a0395b61aedcefc90e6cede11b24c366ae8f",
-  "bundles/chunks/online-sharing.js": "f66c2ef0fb70506a7b8593b05fd855277ce329e0283dcdc13013f396e5cba4e8",
-  "bundles/chunks/records.js": "240d59b8f417844950200f268eebe6050e4f4c035e497f397dfaa3eb0553ef01",
-  "bundles/chunks/services.js": "5481002ab036125d1dea30e63218d0a43101ba2b65ba17e99206fb37dcaa53f3",
+  "bundles/chunks/media-tv.js": "fdb4cab228bdfd1e8d69f851e993942c19d64338cf7b77b0ceb1609c1bb15415",
+  "bundles/chunks/offline.js": "43abb11559a090ce935b0216696599b8c6d44f7781e2da6011f2dad06860eac5",
+  "bundles/chunks/online-sharing.js": "dc03af349dd802479ffc7083696828a5e1a41b22b4cac366e5008f425d448f7c",
+  "bundles/chunks/records.js": "2f6ec14a7422231624a6e6de157fa9597ba3dbf0dacf1720a9da7f15dd19da5f",
+  "bundles/chunks/services.js": "ca288a9b8d033b073c5bba013e08463dde18330aeb84cb9434f09ae4624fb00f",
   "bundles/chunks/stickers.js": "e98d9d0122702a1aa24115c070a421199dd9bb38b9839b393a15a76eb3a775d2",
-  "bundles/chunks/study-coach.js": "754cbc3b5c6accaf4ea5b8f82b5a9202156d0e06043ea34da33ff6e9394ed5cc",
+  "bundles/chunks/study-coach.js": "4557db9962f4a076d0619ee10a5ea3c01234ac64d36a823d16a70caabd2ec02d",
   "bundles/chunks/study-plan.js": "d6d18e79cb1ab0882142f6d544b7198afe3d2e32bd94e39629c63623b8d94573",
   "bundles/chunks/universe-expedition.js": "8423c53a603c38be62fde4a0fec0a9561e6aa8fdc4c58a0b0ac1940937b372a9",
   "bundles/chunks/universe-scene.js": "4f4e3e1eb3fb87383cb573a48172869d1832a1d1880e12ec7458607b789893a7",
-  "bundles/chunks/universe.js": "5de462df524ce0cdbcbc8bd0f23afcdb9925de332fa80f8717267534074aa2dc",
-  "bundles/pages/arcade.js": "23a50323f63cb67e674f62ce4931c0268b027be9251ce33ff10f1da8697b3ec8",
-  "bundles/pages/assistant.js": "4a9e89956a5d6424a96f7237abd69e30da6a0c88ec569294a0ed0eb4dc9daccf",
-  "bundles/pages/cs-big-o.js": "92b02d6745b31b098b1f74a48fcbe8a47bb669a2e61ef8987b80ac8f1b3aab85",
-  "bundles/pages/cs-data-structures.js": "146821b17a56e57e9abe6df11fe0e9a369ce231cee4ce3de7574b598c17bd6f8",
-  "bundles/pages/cs-graphs.js": "0c438663e4dd97a35eb50487dd535f532d8b417a73c34522334f88e7d4befb9b",
-  "bundles/pages/cs-lab.js": "57acadbc2b0ad080eabdb967a9d1880e7926a646febd04deedc63351dd40437c",
-  "bundles/pages/cs-regex.js": "e462c1983cf976348bea86fd9f42645e24687b534af98afa4a18ec3b10fca266",
-  "bundles/pages/cs-sorting.js": "07fcd0ece4a81dca541862545cf38b6f92eff981ca2b1bd44daf51dbb0a0bdfc",
-  "bundles/pages/math-lab.js": "bb5ab75beaaf4187810c8d06a97e2e534731af76e14ecfafcb988bb01a1949b5",
-  "bundles/pages/math-latex.js": "7cb8e269f6a44b1da9ad7f372febc8b3ffdbd6050ef2e169c1d11f28633f2915",
-  "bundles/pages/math-matrix.js": "e246b5fad0a55beeec2d95ac82580b7cc0b1a716474ff6a78286bb46e164cceb",
-  "bundles/pages/math-plotter.js": "d60db0752dfe8c14975dd0458039cd295e50f19b6ecd36849aa901a4cebacc6d",
-  "bundles/pages/math-scanner.js": "7b8cf92c47569b00f400c50313cb114f58da302da62fb2f31358d5d657d6ccc3",
-  "bundles/pages/media.js": "a357ecfa705fed79d8d390dcf4827abae3357de30c43de4a2e3868ce9159db6b",
-  "bundles/pages/shell.js": "437a24f732151c2883a5720683c483e4b9cf3796c8b45c2ad9d1a6584430a3da",
-  "bundles/pages/social-events.js": "daecee3fbeb95ce2b3d7e25b5b4e442819461efbed3777e3222d836e9f1f75a6",
-  "bundles/pages/social-forum.js": "c873355c4c9a20546e9446857c89bf3eb3e7daf5dd1e142808b292b1f70824dc",
-  "bundles/pages/social-friends.js": "ef6eb49356480c66f78588adab011e7cfdb9d0c8f97da83412a5ab4cd22bd51f",
-  "bundles/pages/social-journal.js": "dbabdd3f1f7c67d5768b83582fd6ad7e165dd9f841f2948fb274092db74049d9",
-  "bundles/pages/social-online.js": "aed58d9394e1929adc241e7c51767827ef29c202797c08ad672c0bd94b617fa4",
-  "bundles/pages/tools.js": "2767f1efedc637c5dda406133189ca01133e17623dbae1c00f543d92172b2ae4",
+  "bundles/chunks/universe.js": "62dfe9929d82c2520b0f77732f2943dc0e311b559105ec4222fadd9a56c6d193",
+  "bundles/pages/arcade.js": "172b4d13bb23f5764ae35392e409073302f9662368373acff94cbcf94eef6f4c",
+  "bundles/pages/assistant.js": "3982a6b5cfa14017c1aaae90f6b029182b5d40817041028bec4514873881bcf9",
+  "bundles/pages/cs-big-o.js": "bd2331c2e71c230dac0104121c64fe0e112dc626bea38619efb178687ede2a75",
+  "bundles/pages/cs-data-structures.js": "dcc40eef9546f8978f9222937bb0d223e11d8d6023de45e9dd2ca2ad6c1832a4",
+  "bundles/pages/cs-graphs.js": "1742fb52cda5e09fa287681de4e6400ff65de81f5e23e59b77cabc85689e8353",
+  "bundles/pages/cs-lab.js": "84ee6089936bdf895174809a57861ba6626898615c600ec4501fbe191efeae64",
+  "bundles/pages/cs-regex.js": "00480173bdabe49d48e9000eee60162e1c82641b9c5fbb35d8018284e0609d94",
+  "bundles/pages/cs-sorting.js": "3bdf5ed0335cd2c9cc2b452dd59fd81632e83bdfaaf0eb3443fd83dc1af72a6a",
+  "bundles/pages/math-lab.js": "1998d570d4779dce12b97d5fc809c49cd0c97ef23077b81c6fa30ae599c8c270",
+  "bundles/pages/math-latex.js": "b9cbbdbdd59875c9ea13f47c12966b9846f292d8c7f047f583d102b1c3de658b",
+  "bundles/pages/math-matrix.js": "ee65eb1d124697bda6bbd3adf4bcdaa4c204f084ee16ff5f261bedd34729f214",
+  "bundles/pages/math-plotter.js": "02fd6f5714a8bdf0e82029d9038f56724a5317b4b524409214e5102cfef7f150",
+  "bundles/pages/math-scanner.js": "1b84a683abb9ba61bc7d35a2b289cd77f10403e98e138089566b67428a791f4d",
+  "bundles/pages/media.js": "c6530c9c0515091d3e798af683859d11148b15344058985ec6eb521bda8f6b0e",
+  "bundles/pages/shell.js": "2eb92dfd6987fee54dc8fe6d982b81b9ef6bd01ca7f559c071e7255e4b2e738a",
+  "bundles/pages/social-events.js": "91351f310c4f373c39a2161ce0d9e1e1f785037bc2a804e18b9c62c75e91e2ba",
+  "bundles/pages/social-forum.js": "ace431a28eadc6cc76f59541f034393d7a1c5f35e7c8ffab37063aeb4f0bb6da",
+  "bundles/pages/social-friends.js": "40ddeabb3aebeae9028763833f645f1e73b1e0aa15bd4840f21324887fe3b496",
+  "bundles/pages/social-journal.js": "7f33de2880185b7ac2d6df24e9e52e80c30f9acf601012cba2970ce17e3776f9",
+  "bundles/pages/social-online.js": "af10685b2db205d314b14baa2b0b5416b8be9f8fd2ecd9c53a37731d0791f942",
+  "bundles/pages/tools.js": "654694c270e3c2f568768e4aeb5061feb52929755c2fadce48b5d456af28eae0",
   "bundles/styles/arcade.css": "ac808eae8405ded08dabbe11cfa7443e754e8cd2b11944b5e0ad19213002deee",
   "bundles/styles/assistant.css": "fec7d2f6aa385ac2fdf868f657e0cabfdb2256310f4d868d95ac1a45b1e65e5d",
   "bundles/styles/base.css": "8e24c1f598f24e1101b5fb2a3944df7045830b2cbb27c1d3208a5ad70627790f",
@@ -165,32 +165,32 @@ const PRECACHE_HASHES = {
   "bundles/styles/social-online.css": "20a2e61a91daf1626e7449f4df8123aebc3c2d27dcfabe3f578c24ce15e65a53",
   "bundles/styles/social.css": "bd7b3d323c96efc904b51566dcf0c26e271decc92f9159b43252cd9cb1aa4cbf",
   "bundles/styles/tools.css": "39224166d44c7819db14899173740605355b16ca5d6a869d5d1c3f7561a3218e",
-  "cs/big-o.html": "4fc1f89e964dde17fa93a8093f1ed5bb51dc60566866065e89183b2f20df3ecd",
-  "cs/data-structures.html": "6c20bc2ad420ad08a67843051679587434930f638836b30f9b2057baafe70330",
-  "cs/graphs.html": "ac66b620911c6e24799c65e0b986a867bdcb54ad933eae65aa1389676d68fa2d",
-  "cs/lab.html": "5b5104d7196fa10b0eca838fb59f134725a20b13bbb5ba94c91265d9ecac67eb",
-  "cs/regex.html": "56233ec1d8df58f50e1c89defc827b40a278edbb6c9e9b3526b8fc329f04a651",
-  "cs/sorting.html": "15ce1954999e0afbad1c388d1730d364e051628ce917a0a1cd912ffa054e01df",
-  "home.html": "e92a00ada659360db1bb964d8e4832b15b2178d2a7d4b8ab9d93a2a13c6252e0",
+  "cs/big-o.html": "e01219d8ed617fe88d0f480e8cd56da5eb5ed64140d614df550ef5609455e590",
+  "cs/data-structures.html": "49d33c95e050f7f708babd02099a4550994a5e358919038425052decaa7d8a37",
+  "cs/graphs.html": "d6e2a7f867b1a225fb752abcafa33746d1fee7d9ce6bb523d11958459bd0942d",
+  "cs/lab.html": "267ba967ad05e812acb2c3c6ca4cbc4bcda2c81e81c8feb627e12e5a0ba0eec7",
+  "cs/regex.html": "5ba2f306b289e7482dc120add29d5a9988f79b2ba2a69b1efaf3246c2cbc6011",
+  "cs/sorting.html": "7cbd37678ad3c80bc563d4ffbddbd98f3f4da2120e6ba2dbd6d19ad3257d4a32",
+  "home.html": "d897ce5ffb2078e2729f219dade2bec513d7e9e58675a2db29cbf1f46184b82a",
   "images/badges/any-browser.svg": "5d4493def2175b3d807fa0f1281b33811eeced8e7946a45e7c23e1b57f0ec71d",
   "images/badges/christopia.svg": "f8c8a05244292e3e19e45d245e551c2d45ab4269853e64034bece1acebeacc00",
   "images/badges/made-with-claude.svg": "c39660267344d6edacfd9b3182dfc8c101bf6e40a9aca50654543e3d7804a37b",
   "images/badges/math-inside.svg": "601421c924a368676f51eb8bab20511bb3e1ca7b2502c9c4a51cc71fb133620f",
-  "index.html": "9b83e6850f99c3d984d4a7fa93cfcf42a3be9999b637e99c96fe8814d923921b",
-  "math/lab.html": "ff8886cd2025af980e6c19841df4e70799e49e3698861434834366e6d8e28259",
-  "math/latex.html": "1a29c3d540c76cc5056c9bf22aca9df92ac84ff59bafb9d7d453a2bc09fb2983",
-  "math/matrix.html": "9af83ecad0d321e5fa441fae1748e622ff4b09f96ab9c07e5dd4cfa979049e9d",
-  "math/plotter.html": "36073081db2495597ff669ef0dd9710db2cf21ec9be4f42c88bbd0efc918dabd",
-  "math/scanner.html": "fd655169587e7bbdff0b0ebf79ee792463f4d644d262338c07ae23720b080b15",
-  "me.html": "38eec3c20492ebed5319512efe6f65756627dfc898ce7d91bbed87e1863292b3",
-  "media.html": "90194318d2fa9041b3729e0b46f2db3758af4bc57307d8a58d747c0309645679",
-  "social/events.html": "eb524b2014706c4f9fc268e55d8e3eceac2c1836d7c075548ff4cdd1aab13ca8",
-  "social/forum.html": "ff468973331b50e28141a94ecd2e7fc14f2e8a19fd716f8b62b791250fd82f34",
-  "social/friends.html": "3ff140560802c82ece3fd2d5772f549a3d664563abbe010e457cd3276a3a1539",
-  "social/index.html": "5f2eb583728e798c53d02826c8576eaef617f17d75358f8b0a7f2c697e8af577",
-  "social/journal.html": "179f8b315997d2596bff4d1de21d4aa4698eff4ad4569ed826b717c5b8d8bd78",
-  "social/online.html": "c14ae3f093aa18fe689411a3856aaf766b82c90dd23a2e2f49124bb187c16773",
-  "tools.html": "4b635cd56a85920bbc422b755a1ba46005010ddaf683627a794582ed9532e571",
+  "index.html": "e18cc83445edee3cc657576ad2d0257d1ff81e34eb721391c695729d42b1c8d9",
+  "math/lab.html": "f57ad376f033276f73c79966f5df5cf0712547d2207c9c71e200d34f2da26233",
+  "math/latex.html": "a10ff553b6168f139dba7b20e3314146a61c630a2ad6028ef67733bd94a7e25d",
+  "math/matrix.html": "a79ebd2c0fd87fac846576787a3cfec84a47e541dde86ff0acb1ba6c1b2e8115",
+  "math/plotter.html": "c80e1057c8d3e15969cad6721f2fd4dd6efaba64cabebf4ec2346b138d62e5bf",
+  "math/scanner.html": "e15875ccfbf3d59ef8b88b746f3ec4cb18a0069f7188ad8a47f051be44db8af9",
+  "me.html": "514500323500c4ae61b17dabefabc8840a5e8fa3d4205f4f19cec21e2b38fd4a",
+  "media.html": "db98040f586272b7565940378346ead1b027952af7779265774828efd1a458f0",
+  "social/events.html": "be32e6644cba3681b01f81618f409d7450e5e0d243541d592069d53d03f2a7c5",
+  "social/forum.html": "fd4c6ef79a21ac4ea8f0d7503be2465630af66d36bf408f6328d06c73a9cc023",
+  "social/friends.html": "c3a45fce28021cbd42200a82b840c6aec923fae51305ba5f298c32058f0acb30",
+  "social/index.html": "3c384c311e963b7efacb8aacaab0822e47785c8ecb641d62eee145acf83c0dd3",
+  "social/journal.html": "e55935d1d38a85767bd4f0c8df45e6d6cb9e1b234cda7292f0dd4a969f309e2f",
+  "social/online.html": "52ee63a5485151af2ba5d102fc577f5fe0e7200263b94c8a0694d6577258a019",
+  "tools.html": "3f2389a10191ba4385ac2d1d8ce83ab428f20ac0da5c1988040b2191838da86b",
   "vendor/98.css/ms_sans_serif.woff2": "11b5a68acb6b967d1faa5a3f58432028e9c9cada37c8778d9dcc7415dca73a32",
   "vendor/98.css/ms_sans_serif_bold.woff2": "5f3fbc5790b315fc158b749078e7fd1d74e1f9b463f6b7266c1908cb82a450ae",
   "vendor/fonts/m-plus-rounded-1c/mplus-400-greek.woff2": "3f47dd2e36959a68ec9267d41595f3206f13353ff7d74a8b3f587f5e0a05e5bd",
@@ -425,6 +425,17 @@ function bufferToHex(buffer) {
   return hex;
 }
 
+function buildCleanAssetResponse(res, bodyBuffer) {
+  const headers = new Headers(res.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(bodyBuffer, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
+
 async function tryReuseVerifiedAsset(prevCaches, url, expectedHash) {
   if (!expectedHash || !prevCaches.length || !globalThis.crypto?.subtle?.digest) {
     return null;
@@ -438,16 +449,7 @@ async function tryReuseVerifiedAsset(prevCaches, url, expectedHash) {
       const digest = await crypto.subtle.digest("SHA-256", bodyBuffer);
       if (bufferToHex(digest) !== expectedHash) continue;
 
-      const headers = new Headers(cached.headers);
-      if (headers.has("content-encoding")) {
-        headers.delete("content-encoding");
-        headers.delete("content-length");
-      }
-      return new Response(bodyBuffer, {
-        status: cached.status,
-        statusText: cached.statusText,
-        headers,
-      });
+      return buildCleanAssetResponse(cached, bodyBuffer);
     } catch {
       /* fall through to next cache or network fetch */
     }
@@ -486,9 +488,18 @@ async function precacheAll() {
           await cache.put(url, reused);
           return;
         }
-        const res = await fetch(new Request(url, { cache: "reload" }));
-        if (!res.ok || res.status !== 200) {
+        const res = await fetch(new Request(url, { cache: "reload", redirect: "error" }));
+        if (!res.ok || res.status !== 200 || res.redirected || res.type !== "basic") {
           throw new Error(`Precache failed (${res.status}) for ${url}`);
+        }
+        if (expectedHash && globalThis.crypto?.subtle?.digest) {
+          const bodyBuffer = await res.arrayBuffer();
+          const digest = await crypto.subtle.digest("SHA-256", bodyBuffer);
+          if (bufferToHex(digest) !== expectedHash) {
+            throw new Error(`Precache hash mismatch for ${url}`);
+          }
+          await cache.put(url, buildCleanAssetResponse(res, bodyBuffer));
+          return;
         }
         await cache.put(url, res);
       }),
@@ -512,7 +523,13 @@ async function servePrecached(canonicalUrl, request) {
 
   const response = await fetch(request);
   const reqUrl = new URL(request.url);
-  if (response.ok && response.status === 200 && response.type === "basic" && !reqUrl.search) {
+  if (
+    response.ok &&
+    response.status === 200 &&
+    !response.redirected &&
+    response.type === "basic" &&
+    !reqUrl.search
+  ) {
     await cache.put(canonicalUrl, response.clone());
   }
   return response;
@@ -524,8 +541,13 @@ async function serveVendoredCdn(alias, request) {
   let cached = await cache.match(vendorUrl);
   if (!cached) {
     try {
-      const vendorRes = await fetch(new Request(vendorUrl, { cache: "reload" }));
-      if (vendorRes.ok && vendorRes.status === 200) {
+      const vendorRes = await fetch(new Request(vendorUrl, { cache: "reload", redirect: "error" }));
+      if (
+        vendorRes.ok &&
+        vendorRes.status === 200 &&
+        !vendorRes.redirected &&
+        vendorRes.type === "basic"
+      ) {
         await cache.put(vendorUrl, vendorRes.clone());
         cached = vendorRes;
       }
@@ -565,15 +587,14 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.source?.url) {
-    try {
-      const srcUrl = new URL(event.source.url);
-      if (srcUrl.origin !== SCOPE_URL.origin || !srcUrl.pathname.startsWith(SCOPE_URL.pathname)) {
-        return;
-      }
-    } catch {
+  if (!event.source?.url) return;
+  try {
+    const srcUrl = new URL(event.source.url);
+    if (srcUrl.origin !== SCOPE_URL.origin || !srcUrl.pathname.startsWith(SCOPE_URL.pathname)) {
       return;
     }
+  } catch {
+    return;
   }
   const data = event.data;
   if (!data || typeof data !== "object") return;

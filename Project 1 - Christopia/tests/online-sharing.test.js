@@ -228,7 +228,9 @@ test("sanitize helpers reject unsafe URLs/colors and clamp stroke points", () =>
   assert.equal(sanitizeImageSrc("javascript:alert(1)"), "");
   assert.equal(sanitizeImageSrc("data:image/svg+xml;base64,PHN2Zz4="), "");
   assert.equal(sanitizeImageSrc("data:image/jpeg;base64,AAAA"), "data:image/jpeg;base64,AAAA");
-  assert.equal(sanitizeImageSrc("https://example.com/a.png"), "https://example.com/a.png");
+  assert.equal(sanitizeImageSrc("data:image/png;base64,AAAA"), "data:image/png;base64,AAAA");
+  assert.equal(sanitizeImageSrc("https://example.com/a.png"), "");
+  assert.equal(sanitizeImageSrc("http://example.com/a.png"), "");
 
   assert.equal(sanitizeCssColor("#1a2b3c"), "#1a2b3c");
   assert.equal(sanitizeCssColor("red"), "red");

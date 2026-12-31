@@ -5,7 +5,7 @@
 
 import { listSources, searchSources, offlineTutor, askModel } from "./assistant-core.js";
 import { loadStylesheetOnce } from "../../core/networking/vendor-loader.js";
-import { isLoopbackHostname } from "../../shared/utilities/guards.js";
+import { isLoopbackHostname, validateToken } from "../../shared/utilities/guards.js";
 import {
   listTutorTopics,
   createTutorSession,
@@ -383,24 +383,31 @@ export function initAssistantUI() {
   function connectHomeAI(event) {
     event.preventDefault();
     setError("");
+    const rawToken = aiTokenInput?.value ?? "";
+    if (aiTokenInput) aiTokenInput.value = "";
     try {
       if (!aiOptInCheckbox?.checked) {
         throw new Error("Please check the explicit opt-in box to enable Local Home AI.");
       }
       const normalizedUrl = validateLoopbackUrl(aiBaseUrlInput?.value ?? "");
-      const rawToken = aiTokenInput?.value ?? "";
       if (typeof rawToken !== "string" || rawToken.trim().length === 0) {
         throw new Error("Bearer token is required (stored in memory only).");
       }
+      const cleanToken = validateToken(rawToken);
       invalidateInFlight();
+      studyPlanHandle?.onHomeAIDisconnect?.();
       homeBaseUrl = normalizedUrl;
-      homeToken = rawToken.trim();
+      homeToken = cleanToken;
       homeConnected = true;
       updateModeUI();
       notify(`Connected to Local Home AI at ${homeBaseUrl} (memory token only).`);
     } catch (err) {
+      invalidateInFlight();
       homeConnected = false;
+      homeBaseUrl = "";
       homeToken = "";
+      studyPlanHandle?.onHomeAIDisconnect?.();
+      clearStaleGroundedState();
       updateModeUI();
       setError(err?.message || "Could not connect to Local Home AI.");
     }
@@ -528,6 +535,11 @@ export function initAssistantUI() {
       updateVoiceControls();
     } catch (err) {
       if (cleanedUp || gen !== requestGen || controller.signal.aborted || err?.name === "AbortError") {
+        return;
+      }
+      if (err?.status === 401) {
+        disconnectHomeAI({ silent: true });
+        setError("Local Home AI authentication failed (401 Unauthorized). Disconnected and cleared memory token.");
         return;
       }
       lastAnswer = "";
@@ -718,6 +730,11 @@ export function initAssistantUI() {
       updateVoiceControls();
     } catch (err) {
       if (cleanedUp || gen !== requestGen || controller.signal.aborted || err?.name === "AbortError") {
+        return;
+      }
+      if (err?.status === 401) {
+        disconnectHomeAI({ silent: true });
+        setError("Local Home AI authentication failed (401 Unauthorized). Disconnected and cleared memory token.");
         return;
       }
       lastAnswer = "";
@@ -1211,8 +1228,33 @@ export function initAssistantUI() {
   if (typeof window !== "undefined") {
     window.christopiaSuspend = suspend;
     window.christopiaClose = cleanup;
-    window.addEventListener("pagehide", cleanup, { once: true });
-    window.addEventListener("unload", cleanup, { once: true });
+    window.addEventListener(
+      "pagehide",
+      (e) => {
+        if (e?.persisted) {
+          disconnectHomeAI({ silent: true });
+          stopAllVoice("Stopped on page hide");
+        } else {
+          cleanup();
+        }
+      },
+      listenerOpts,
+    );
+    window.addEventListener(
+      "pageshow",
+      (e) => {
+        if (!e?.persisted || cleanedUp) return;
+        if (homeConnected || homeToken) {
+          disconnectHomeAI({ silent: true });
+        } else if (aiTokenInput) {
+          aiTokenInput.value = "";
+        }
+        updateModeUI();
+        updateVoiceControls();
+        void refreshSources();
+      },
+      listenerOpts,
+    );
   }
 
   updateModeUI();

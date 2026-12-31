@@ -3,6 +3,7 @@ __cDef("shared/utilities/guards.js",(__exp,__cReq)=>{const FORBIDDEN_KEYS=new Se
 return true;}
 function isLoopbackHostname(hostname){if(typeof hostname!=="string")return false;const lower=hostname.toLowerCase();if(lower==="localhost"||lower==="::1"||lower==="[::1]")return true;const ipv4=/^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);if(!ipv4)return false;return Number(ipv4[1])<=255&&Number(ipv4[2])<=255&&Number(ipv4[3])<=255;}
 function validateToken(rawToken,{message="Bearer token is required.",createError}={},){if(typeof rawToken!=="string"||rawToken.trim().length===0){throw createError?createError(message):new Error(message);}
+if(/[\r\n]/.test(rawToken)){const crlfMessage="Token must not contain CR or LF characters.";throw createError?createError(crlfMessage):new Error(crlfMessage);}
 return rawToken.trim();}
 function generateMutationId(prefix=""){let id;if(typeof globalThis.crypto?.randomUUID==="function"){id=globalThis.crypto.randomUUID();}else if(typeof globalThis.crypto?.getRandomValues==="function"){const bytes=globalThis.crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&0x0f)|0x40;bytes[8]=(bytes[8]&0x3f)|0x80;const hex=Array.from(bytes,(b)=>b.toString(16).padStart(2,"0")).join("");id=`${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;}else{id=`${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;}
 return prefix?`${prefix}${id}`:id;}
@@ -72,8 +73,8 @@ if(typeof entry.id!=="string"||entry.id.trim().length===0){throw new Error(`Exce
 if(typeof entry.text!=="string"||entry.text.trim().length===0){throw new Error(`Excerpt ${idx} must have a non-empty string text.`);}
 if(entry.text.length>MAX_EXCERPT_CHARS){throw new Error(`Excerpt ${idx} exceeds ${MAX_EXCERPT_CHARS} characters.`);}
 return{id:entry.id,text:entry.text};});if(typeof fetchImpl!=="function"){throw new Error("Fetch API is unavailable.");}
-const res=await fetchImpl(`${normalizedBaseUrl}/ai`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${cleanToken}`,},body:JSON.stringify({question:cleanQuestion,excerpts:normalizedExcerpts,}),redirect:"error",cache:"no-store",signal,});if(res.redirected||(res.status>=300&&res.status<400)){throw new Error("Redirects are not allowed.");}
-if(!res.ok){throw new Error(`AI request failed (HTTP ${res.status}).`);}
+const res=await fetchImpl(`${normalizedBaseUrl}/ai`,{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json",Authorization:`Bearer ${cleanToken}`,},body:JSON.stringify({question:cleanQuestion,excerpts:normalizedExcerpts,}),redirect:"error",cache:"no-store",signal,});if(res.redirected||(res.status>=300&&res.status<400)){throw new Error("Redirects are not allowed.");}
+if(!res.ok){const err=new Error(`AI request failed (HTTP ${res.status}).`);err.status=res.status;throw err;}
 const payload=await res.json();if(!isPlainObject(payload)){throw new Error("AI response must be a plain JSON object.");}
 if(payload.unsupported===true||payload.supported===false){throw new Error("AI response refused: unsupported source claims.");}
 if(Array.isArray(payload.unsupportedClaims)&&payload.unsupportedClaims.length>0){throw new Error("AI response refused: unsupported source claims.");}

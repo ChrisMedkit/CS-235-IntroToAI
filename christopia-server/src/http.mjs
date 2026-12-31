@@ -3,10 +3,44 @@ import http from "node:http";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 import { AiError, askAi } from "./ai.mjs";
-import { hasForbiddenPrototypeKey, isPlainObject, StoreError } from "./store.mjs";
+import {
+  assertJsonDepth,
+  FORBIDDEN_PROTOTYPE_KEYS,
+  hasForbiddenPrototypeKey,
+  isPlainObject,
+  StoreError,
+} from "./store.mjs";
 
 const gzipAsync = promisify(zlib.gzip);
 const GZIP_MIN_BYTES = 1024;
+const MAX_JSON_DEPTH = 32;
+const MAX_JSON_KEYS = 10_000;
+const MAX_JSON_NODES = 20_000;
+const MAX_AUTH_RATE_BUCKETS = 4096;
+const DEFAULT_AUTH_RATE_LIMIT = Object.freeze({
+  windowMs: 60_000,
+  max: 15,
+});
+const DEFAULT_ONLINE_ACTIONS = new Set([
+  "register",
+  "login",
+  "recover",
+  "logout",
+  "logoutAll",
+  "me",
+  "profile",
+  "invite",
+  "accept",
+  "revoke",
+  "block",
+  "unblock",
+  "report",
+  "moderate",
+  "state",
+  "social",
+  "arcade",
+  "experiments",
+]);
 const SECURITY_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -16,12 +50,13 @@ const SECURITY_HEADERS = Object.freeze({
 });
 
 class HttpError extends Error {
-  constructor(statusCode, code, message, details = undefined) {
+  constructor(statusCode, code, message, details = undefined, closeConnection = false) {
     super(message);
     this.name = "HttpError";
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
+    this.closeConnection = closeConnection;
   }
 }
 
@@ -57,54 +92,193 @@ function acceptsGzip(req) {
   return typeof enc === "string" && /\bgzip\b/i.test(enc);
 }
 
-async function sendJson(res, statusCode, body, extraHeaders = {}, req = null) {
+async function sendJson(
+  res,
+  statusCode,
+  body,
+  extraHeaders = {},
+  req = null,
+  { closeAfterSend = false } = {}
+) {
+  if (res.writableEnded || res.destroyed || res.headersSent) {
+    return;
+  }
   const payloadBuf = Buffer.from(JSON.stringify(body), "utf8");
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
     ...SECURITY_HEADERS,
     ...extraHeaders,
   };
+  if (closeAfterSend) {
+    headers.Connection = "close";
+  }
 
+  let outBuf = payloadBuf;
   if (payloadBuf.length >= GZIP_MIN_BYTES && acceptsGzip(req)) {
     const compressed = await gzipAsync(payloadBuf, { level: 1 });
-    if (compressed.length < payloadBuf.length) {
-      headers["Content-Encoding"] = "gzip";
-      headers["Content-Length"] = compressed.length;
-      headers["Vary"] = headers["Vary"] ? `${headers["Vary"]}, Accept-Encoding` : "Accept-Encoding";
-      res.writeHead(statusCode, headers);
-      res.end(compressed);
+    if (res.writableEnded || res.destroyed || res.headersSent) {
       return;
+    }
+    if (compressed.length < payloadBuf.length) {
+      outBuf = compressed;
+      headers["Content-Encoding"] = "gzip";
+      headers["Vary"] = headers["Vary"] ? `${headers["Vary"]}, Accept-Encoding` : "Accept-Encoding";
     }
   }
 
-  headers["Content-Length"] = payloadBuf.length;
+  if (res.writableEnded || res.destroyed || res.headersSent) {
+    return;
+  }
+  headers["Content-Length"] = outBuf.length;
   res.writeHead(statusCode, headers);
-  res.end(payloadBuf);
+  await new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      res.off("close", done);
+      res.off("error", done);
+      if (closeAfterSend && req && !req.destroyed) {
+        req.destroy();
+      }
+      resolve();
+    };
+    res.once("close", done);
+    res.once("error", done);
+    res.end(outBuf, done);
+  });
+}
+
+function inspectParsedJson(
+  root,
+  { maxDepth = MAX_JSON_DEPTH, maxKeys = MAX_JSON_KEYS, maxNodes = MAX_JSON_NODES } = {}
+) {
+  const stack = [[root, 0]];
+  let nodes = 0;
+  let keys = 0;
+  while (stack.length > 0) {
+    const [val, depth] = stack.pop();
+    nodes += 1;
+    if (nodes > maxNodes) {
+      throw new HttpError(400, "invalid_body", "Request body exceeds maximum JSON complexity.");
+    }
+    if (val === null || typeof val !== "object") {
+      continue;
+    }
+    if (depth > maxDepth) {
+      throw new HttpError(400, "invalid_body", "Request body exceeds maximum JSON nesting depth.");
+    }
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i++) {
+        stack.push([val[i], depth + 1]);
+      }
+    } else {
+      const ownKeys = Object.getOwnPropertyNames(val);
+      keys += ownKeys.length;
+      if (keys > maxKeys) {
+        throw new HttpError(400, "invalid_body", "Request body exceeds maximum JSON key count.");
+      }
+      for (let i = 0; i < ownKeys.length; i++) {
+        const k = ownKeys[i];
+        if (FORBIDDEN_PROTOTYPE_KEYS.has(k)) {
+          throw new HttpError(400, "invalid_body", "Request body contains disallowed property keys.");
+        }
+        stack.push([val[k], depth + 1]);
+      }
+    }
+  }
 }
 
 async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
   const contentLengthHeader = req.headers["content-length"];
+  let declaredLength = null;
   if (contentLengthHeader !== undefined) {
-    const declared = Number(contentLengthHeader);
-    if (!Number.isFinite(declared) || declared < 0) {
+    const trimmedLen = String(contentLengthHeader).trim();
+    if (!/^\d+$/.test(trimmedLen)) {
       throw new HttpError(400, "invalid_content_length", "Invalid Content-Length header.");
     }
-    if (declared > maxBytes) {
-      throw new HttpError(413, "payload_too_large", `Request body exceeds ${maxBytes} bytes.`);
+    declaredLength = Number(trimmedLen);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      throw new HttpError(400, "invalid_content_length", "Invalid Content-Length header.");
     }
+    if (declaredLength > maxBytes) {
+      throw new HttpError(
+        413,
+        "payload_too_large",
+        `Request body exceeds ${maxBytes} bytes.`,
+        undefined,
+        true
+      );
+    }
+  }
+
+  const rawContentType = req.headers["content-type"];
+  const hasContentTypeHeader = typeof rawContentType === "string" && rawContentType.trim().length > 0;
+  const mediaType = hasContentTypeHeader ? rawContentType.split(";")[0].trim().toLowerCase() : "";
+  const hasInvalidContentType = hasContentTypeHeader && mediaType !== "application/json";
+  if (hasInvalidContentType && declaredLength !== null && declaredLength > 0) {
+    throw new HttpError(
+      415,
+      "unsupported_media_type",
+      "Content-Type must be application/json.",
+      undefined,
+      true
+    );
   }
 
   const chunks = [];
   let total = 0;
 
-  for await (const chunk of req) {
-    total += chunk.length;
-    if (total > maxBytes) {
-      req.destroy();
-      throw new HttpError(413, "payload_too_large", `Request body exceeds ${maxBytes} bytes.`);
-    }
-    chunks.push(chunk);
-  }
+  await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      req.off("data", onData);
+      req.off("end", onEnd);
+      req.off("error", onError);
+    };
+    const onData = (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        cleanup();
+        req.pause();
+        reject(
+          new HttpError(
+            413,
+            "payload_too_large",
+            `Request body exceeds ${maxBytes} bytes.`,
+            undefined,
+            true
+          )
+        );
+        return;
+      }
+      if (total > 0 && hasInvalidContentType) {
+        cleanup();
+        req.pause();
+        reject(
+          new HttpError(
+            415,
+            "unsupported_media_type",
+            "Content-Type must be application/json.",
+            undefined,
+            true
+          )
+        );
+        return;
+      }
+      chunks.push(chunk);
+    };
+    const onEnd = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(new HttpError(400, "invalid_body", "Failed to read request body.", undefined, true));
+    };
+    req.on("data", onData);
+    req.on("end", onEnd);
+    req.on("error", onError);
+  });
 
   if (total === 0) {
     if (allowEmpty) {
@@ -113,9 +287,18 @@ async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
     throw new HttpError(400, "empty_body", "Request body is required.");
   }
 
+  const rawText = Buffer.concat(chunks).toString("utf8");
+  if (!assertJsonDepth(rawText, MAX_JSON_DEPTH)) {
+    throw new HttpError(
+      400,
+      "invalid_body",
+      `Request body exceeds maximum JSON nesting depth (${MAX_JSON_DEPTH}).`
+    );
+  }
+
   let parsed;
   try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    parsed = JSON.parse(rawText);
   } catch {
     throw new HttpError(400, "invalid_json", "Request body must be valid JSON.");
   }
@@ -123,7 +306,12 @@ async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
   if (!isPlainObject(parsed)) {
     throw new HttpError(400, "invalid_body", "Request body must be a JSON object.");
   }
-  if (hasForbiddenPrototypeKey(parsed)) {
+  inspectParsedJson(parsed, {
+    maxDepth: MAX_JSON_DEPTH,
+    maxKeys: MAX_JSON_KEYS,
+    maxNodes: MAX_JSON_NODES,
+  });
+  if (hasForbiddenPrototypeKey(parsed, 0, MAX_JSON_DEPTH)) {
     throw new HttpError(400, "invalid_body", "Request body contains disallowed property keys.");
   }
 
@@ -145,7 +333,70 @@ async function readJsonBody(req, maxBytes, { allowEmpty = false } = {}) {
 export function createAppServer(config, store, options = {}) {
   const allowedOriginSet = new Set(config.allowedOrigins);
   const expectedTokenDigest = sha256(config.token);
+  const authRateLimit = {
+    windowMs: options.authRateLimit?.windowMs ?? DEFAULT_AUTH_RATE_LIMIT.windowMs,
+    max: options.authRateLimit?.max ?? DEFAULT_AUTH_RATE_LIMIT.max,
+  };
+  const nowFn = options.now ?? (() => Date.now());
+  const homeAuthFailures = new Map();
   let onlineDispatchPromise = null;
+
+  function pruneAuthBuckets(nowMs) {
+    const cutoff = nowMs - authRateLimit.windowMs;
+    for (const [key, entries] of homeAuthFailures) {
+      while (entries.length > 0 && entries[0] <= cutoff) {
+        entries.shift();
+      }
+      if (entries.length === 0) {
+        homeAuthFailures.delete(key);
+      }
+    }
+    if (homeAuthFailures.size < MAX_AUTH_RATE_BUCKETS) {
+      return;
+    }
+    for (const [key, entries] of homeAuthFailures) {
+      if (homeAuthFailures.size < MAX_AUTH_RATE_BUCKETS) break;
+      if (entries.length < authRateLimit.max) {
+        homeAuthFailures.delete(key);
+      }
+    }
+  }
+
+  function isHomeAuthBlocked(clientKey, nowMs) {
+    const entries = homeAuthFailures.get(clientKey);
+    if (!entries) return false;
+    const cutoff = nowMs - authRateLimit.windowMs;
+    while (entries.length > 0 && entries[0] <= cutoff) {
+      entries.shift();
+    }
+    if (entries.length === 0) {
+      homeAuthFailures.delete(clientKey);
+      return false;
+    }
+    return entries.length >= authRateLimit.max;
+  }
+
+  function recordHomeAuthFailure(clientKey, nowMs) {
+    let entries = homeAuthFailures.get(clientKey);
+    if (!entries) {
+      if (homeAuthFailures.size >= MAX_AUTH_RATE_BUCKETS) {
+        pruneAuthBuckets(nowMs);
+      }
+      if (homeAuthFailures.size >= MAX_AUTH_RATE_BUCKETS) {
+        return;
+      }
+      entries = [];
+      homeAuthFailures.set(clientKey, entries);
+    } else {
+      homeAuthFailures.delete(clientKey);
+      homeAuthFailures.set(clientKey, entries);
+    }
+    const cutoff = nowMs - authRateLimit.windowMs;
+    while (entries.length > 0 && entries[0] <= cutoff) {
+      entries.shift();
+    }
+    entries.push(nowMs);
+  }
 
   async function getOnlineDispatch() {
     if (!onlineDispatchPromise) {
@@ -158,7 +409,9 @@ export function createAppServer(config, store, options = {}) {
         if (typeof dispatch !== "function") {
           throw new Error("createOnline must return a dispatch function.");
         }
-        return dispatch;
+        const allowedActions =
+          mod?.ONLINE_ACTIONS instanceof Set ? mod.ONLINE_ACTIONS : DEFAULT_ONLINE_ACTIONS;
+        return { dispatch, allowedActions };
       })();
     }
     return onlineDispatchPromise;
@@ -171,7 +424,7 @@ export function createAppServer(config, store, options = {}) {
 
       if (origin !== undefined) {
         if (!allowedOriginSet.has(origin)) {
-          sendJson(res, 403, { error: "origin_not_allowed" });
+          await sendJson(res, 403, { error: "origin_not_allowed" }, {}, req);
           return;
         }
         corsHeaders["Access-Control-Allow-Origin"] = origin;
@@ -182,11 +435,13 @@ export function createAppServer(config, store, options = {}) {
       }
 
       if (req.method === "OPTIONS") {
-        res.writeHead(204, {
-          ...SECURITY_HEADERS,
-          ...corsHeaders,
-        });
-        res.end();
+        if (!res.writableEnded && !res.destroyed && !res.headersSent) {
+          res.writeHead(204, {
+            ...SECURITY_HEADERS,
+            ...corsHeaders,
+          });
+          res.end();
+        }
         return;
       }
 
@@ -215,23 +470,35 @@ export function createAppServer(config, store, options = {}) {
           throw new HttpError(400, "invalid_online_action", "Invalid online action.");
         }
 
-        const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
-        const token = extractRawBearerToken(req.headers.authorization);
-
-        let dispatch;
+        let onlineService;
         try {
-          dispatch = await getOnlineDispatch();
+          onlineService = await getOnlineDispatch();
         } catch {
           onlineDispatchPromise = null;
-          sendJson(res, 503, { error: "online_unavailable" }, corsHeaders);
+          await sendJson(res, 503, { error: "online_unavailable" }, corsHeaders, req);
           return;
         }
 
+        if (!onlineService.allowedActions.has(action)) {
+          await sendJson(
+            res,
+            404,
+            { error: "unknown_action", message: `Unknown online action: ${action}` },
+            corsHeaders,
+            req,
+            { closeAfterSend: true }
+          );
+          return;
+        }
+
+        const body = await readJsonBody(req, config.limits.maxBodyBytes, { allowEmpty: true });
+        const token = extractRawBearerToken(req.headers.authorization);
+
         let result;
         try {
-          result = await dispatch({ action, body, token });
+          result = await onlineService.dispatch({ action, body, token });
         } catch {
-          sendJson(res, 500, { error: "online_dispatch_failed" }, corsHeaders);
+          await sendJson(res, 500, { error: "online_dispatch_failed" }, corsHeaders, req);
           return;
         }
 
@@ -241,7 +508,7 @@ export function createAppServer(config, store, options = {}) {
           result.status < 200 ||
           result.status > 599
         ) {
-          sendJson(res, 502, { error: "invalid_online_response" }, corsHeaders);
+          await sendJson(res, 502, { error: "invalid_online_response" }, corsHeaders, req);
           return;
         }
 
@@ -249,8 +516,27 @@ export function createAppServer(config, store, options = {}) {
         return;
       }
 
-      // All other endpoints require bearer authentication.
+      // All other endpoints require bearer authentication (with failed-attempt rate limiting).
+      const clientKey = req.socket?.remoteAddress || "unknown";
+      const nowMs = nowFn();
+      if (isHomeAuthBlocked(clientKey, nowMs)) {
+        await sendJson(
+          res,
+          429,
+          {
+            error: "rate_limited",
+            message: "Too many failed authentication attempts. Please try again later.",
+          },
+          {
+            ...corsHeaders,
+            "Retry-After": String(Math.max(1, Math.ceil(authRateLimit.windowMs / 1000))),
+          },
+          req
+        );
+        return;
+      }
       if (!verifyBearerToken(req.headers.authorization, expectedTokenDigest)) {
+        recordHomeAuthFailure(clientKey, nowMs);
         await sendJson(
           res,
           401,
@@ -320,49 +606,61 @@ export function createAppServer(config, store, options = {}) {
 
       await sendJson(res, 404, { error: "not_found" }, corsHeaders, req);
     } catch (err) {
-      if (res.headersSent) {
-        res.destroy();
-        return;
+      try {
+        if (res.headersSent || res.writableEnded || res.destroyed) {
+          if (!res.destroyed) {
+            res.destroy();
+          }
+          return;
+        }
+        if (err instanceof HttpError) {
+          await sendJson(
+            res,
+            err.statusCode,
+            {
+              error: err.code,
+              message: err.message,
+              ...(err.details ?? {}),
+            },
+            corsHeaders,
+            req,
+            { closeAfterSend: Boolean(err.closeConnection) }
+          );
+          return;
+        }
+        if (err instanceof AiError) {
+          await sendJson(
+            res,
+            err.statusCode,
+            {
+              error: err.code,
+              message: err.message,
+            },
+            corsHeaders,
+            req
+          );
+          return;
+        }
+        if (err instanceof StoreError) {
+          await sendJson(
+            res,
+            err.statusCode,
+            {
+              error: err.code,
+              message: err.message,
+              ...(err.details ?? {}),
+            },
+            corsHeaders,
+            req
+          );
+          return;
+        }
+        await sendJson(res, 500, { error: "internal_error" }, corsHeaders, req);
+      } catch {
+        if (!res.destroyed) {
+          res.destroy();
+        }
       }
-      if (err instanceof HttpError) {
-        sendJson(
-          res,
-          err.statusCode,
-          {
-            error: err.code,
-            message: err.message,
-            ...(err.details ?? {}),
-          },
-          corsHeaders
-        );
-        return;
-      }
-      if (err instanceof AiError) {
-        sendJson(
-          res,
-          err.statusCode,
-          {
-            error: err.code,
-            message: err.message,
-          },
-          corsHeaders
-        );
-        return;
-      }
-      if (err instanceof StoreError) {
-        sendJson(
-          res,
-          err.statusCode,
-          {
-            error: err.code,
-            message: err.message,
-            ...(err.details ?? {}),
-          },
-          corsHeaders
-        );
-        return;
-      }
-      sendJson(res, 500, { error: "internal_error" }, corsHeaders);
     }
   });
 

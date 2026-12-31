@@ -10,6 +10,8 @@ import {
   sharePhoto,
   revokePhoto,
   listShares,
+  validateJpegDataUrl,
+  sanitizeImageSrc,
 } from "./library.js";
 import { createOnlineClient, DEFAULT_ONLINE_BASE_URL } from "../../core/networking/online-client.js";
 
@@ -181,9 +183,17 @@ function friendLabel(friend) {
   return dn && dn !== friend.username ? `${dn} (@${friend.username})` : `@${friend.username}`;
 }
 
+function safeLocalPhotoSrc(src) {
+  try {
+    return validateJpegDataUrl(src);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Mount the Media Center Gallery tab into `root`.
- * @param {{ root: HTMLElement, notify?: (msg: string) => void, clientFactory?: () => ReturnType<typeof createOnlineClient> }} options
+ * @param {{ root: HTMLElement, notify?: (msg: string) => void, clientFactory?: (opts?: { onAuthInvalidated?: Function }) => ReturnType<typeof createOnlineClient> }} options
  */
 export function mount({ root, notify, clientFactory } = {}) {
   if (!root || typeof root.append !== "function" || typeof root.replaceChildren !== "function") {
@@ -191,7 +201,6 @@ export function mount({ root, notify, clientFactory } = {}) {
   }
 
   const emitNotify = typeof notify === "function" ? notify : () => {};
-  const client = typeof clientFactory === "function" ? clientFactory() : createOnlineClient();
 
   let destroyed = false;
   let suspended = false;
@@ -219,6 +228,25 @@ export function mount({ root, notify, clientFactory } = {}) {
   let sharePhotoId = "";
   let shareRecipient = "";
   let pendingPreview = null; // { photoId, recipient, title, album, src }
+
+  function handleAuthInvalidated(info = {}) {
+    if (destroyed) return;
+    clearRemoteState({ keepError: true });
+    currentUser = "";
+    shareRecipient = "";
+    sharePhotoId = "";
+    shareError =
+      info?.code === "account_suspended"
+        ? "Account suspended. Remote shares and session state were cleared."
+        : "Session expired or revoked. Remote shares and session state were cleared.";
+    announce(shareError);
+    render();
+  }
+
+  const client =
+    typeof clientFactory === "function"
+      ? clientFactory({ onAuthInvalidated: handleAuthInvalidated })
+      : createOnlineClient({ onAuthInvalidated: handleAuthInvalidated });
 
   const container = el("section", {
     className: "mg-root",
@@ -345,6 +373,11 @@ export function mount({ root, notify, clientFactory } = {}) {
       if (destroyed || suspended || myMountGen !== mountGen || myShareGen !== shareGen) {
         return;
       }
+      if (err?.status === 401 || err?.code === "account_suspended") {
+        client.disconnect?.();
+        handleAuthInvalidated({ status: err?.status, code: err?.code });
+        return;
+      }
       // Clear remote shares/friends immediately on error so stale data never lingers.
       friends = [];
       remoteShares = [];
@@ -387,16 +420,19 @@ export function mount({ root, notify, clientFactory } = {}) {
 
   async function handleLogout() {
     const myMountGen = mountGen;
+    const logoutPromise = client.request("logout", {});
     clearRemoteState();
     currentUser = "";
     shareRecipient = "";
+    sharePhotoId = "";
+    const myShareGen = shareGen;
     render();
     try {
-      await client.request("logout", {});
+      await logoutPromise;
     } catch {
       // Token and remote state are already cleared locally.
     }
-    if (!destroyed && myMountGen === mountGen) {
+    if (!destroyed && myMountGen === mountGen && myShareGen === shareGen && !client.isSignedIn()) {
       announce("Signed out and cleared remote shares.");
       render();
     }
@@ -421,6 +457,11 @@ export function mount({ root, notify, clientFactory } = {}) {
       await refreshShares({ silent: true });
     } catch (err) {
       if (destroyed || suspended || myMountGen !== mountGen || myShareGen !== shareGen) {
+        return;
+      }
+      if (err?.status === 401 || err?.code === "account_suspended") {
+        client.disconnect?.();
+        handleAuthInvalidated({ status: err?.status, code: err?.code });
         return;
       }
       friends = [];
@@ -452,6 +493,11 @@ export function mount({ root, notify, clientFactory } = {}) {
       await refreshShares({ silent: true });
     } catch (err) {
       if (destroyed || suspended || myMountGen !== mountGen || myShareGen !== shareGen) {
+        return;
+      }
+      if (err?.status === 401 || err?.code === "account_suspended") {
+        client.disconnect?.();
+        handleAuthInvalidated({ status: err?.status, code: err?.code });
         return;
       }
       friends = [];
@@ -787,17 +833,20 @@ export function mount({ root, notify, clientFactory } = {}) {
     const grid = el("div", { className: "mg-photo-grid" });
     for (const photo of filtered) {
       const isSelected = photo.id === selectedPhotoId;
+      const safeSrc = safeLocalPhotoSrc(photo.src);
       const card = el(
         "article",
         { className: `mg-card ${isSelected ? "is-selected" : ""}` },
         el(
           "div",
           { className: "mg-thumb-wrap" },
-          el("img", {
-            className: "mg-thumb",
-            src: photo.src,
-            alt: photo.title || photo.place || "Private photo",
-          }),
+          safeSrc
+            ? el("img", {
+                className: "mg-thumb",
+                src: safeSrc,
+                alt: photo.title || photo.place || "Private photo",
+              })
+            : el("p", { className: "mg-error" }, "Blocked unsafe image."),
         ),
         el("h4", { className: "mg-card-title" }, photo.title || "Untitled Photo"),
         el("p", { className: "mg-card-meta" }, `${photo.album || "Unfiled"}${photo.place ? ` • ${photo.place}` : ""}`),
@@ -1059,6 +1108,7 @@ export function mount({ root, notify, clientFactory } = {}) {
         captionParts.push(`Map (${formatPercent(photo.x)}, ${formatPercent(photo.y)})`);
       }
 
+      const safeSrc = safeLocalPhotoSrc(photo.src);
       grid.append(
         el(
           "article",
@@ -1066,11 +1116,13 @@ export function mount({ root, notify, clientFactory } = {}) {
           el(
             "div",
             { className: "mg-thumb-wrap" },
-            el("img", {
-              className: "mg-thumb",
-              src: photo.src,
-              alt: photo.title || photo.place || "Museum exhibit",
-            }),
+            safeSrc
+              ? el("img", {
+                  className: "mg-thumb",
+                  src: safeSrc,
+                  alt: photo.title || photo.place || "Museum exhibit",
+                })
+              : el("p", { className: "mg-error" }, "Blocked unsafe image."),
           ),
           el(
             "div",
@@ -1275,6 +1327,7 @@ export function mount({ root, notify, clientFactory } = {}) {
     );
 
     if (pendingPreview) {
+      const safePreviewSrc = safeLocalPhotoSrc(pendingPreview.src);
       sendPanel.append(
         el(
           "div",
@@ -1284,11 +1337,13 @@ export function mount({ root, notify, clientFactory } = {}) {
           el(
             "div",
             { className: "mg-preview-media" },
-            el("img", {
-              className: "mg-preview-img",
-              src: pendingPreview.src,
-              alt: pendingPreview.title || "Share preview",
-            }),
+            safePreviewSrc
+              ? el("img", {
+                  className: "mg-preview-img",
+                  src: safePreviewSrc,
+                  alt: pendingPreview.title || "Share preview",
+                })
+              : el("p", { className: "mg-error" }, "Blocked unsafe image."),
             el(
               "div",
               null,
@@ -1341,26 +1396,29 @@ export function mount({ root, notify, clientFactory } = {}) {
         : el(
             "ul",
             { className: "mg-share-list" },
-            ...incoming.map((item) =>
-              el(
+            ...incoming.map((item) => {
+              const safeImg = sanitizeImageSrc(item.image);
+              return el(
                 "li",
                 { className: "mg-share-item" },
-                el("img", {
-                  className: "mg-share-thumb",
-                  src: item.image,
-                  alt: item.title || `Photo from @${item.from}`,
-                  loading: "lazy",
-                  decoding: "async",
-                  referrerPolicy: "no-referrer",
-                }),
+                safeImg
+                  ? el("img", {
+                      className: "mg-share-thumb",
+                      src: safeImg,
+                      alt: item.title || `Photo from @${item.from}`,
+                      loading: "lazy",
+                      decoding: "async",
+                      referrerPolicy: "no-referrer",
+                    })
+                  : el("p", { className: "mg-error" }, "Blocked unsafe image."),
                 el(
                   "div",
                   { className: "mg-share-info" },
                   el("strong", null, item.title || "Shared Photo"),
                   el("p", { className: "mg-muted" }, `From @${item.from}${item.album ? ` • ${item.album}` : ""}`),
                 ),
-              ),
-            ),
+              );
+            }),
           ),
     );
 
@@ -1373,18 +1431,21 @@ export function mount({ root, notify, clientFactory } = {}) {
         : el(
             "ul",
             { className: "mg-share-list" },
-            ...outgoing.map((item) =>
-              el(
+            ...outgoing.map((item) => {
+              const safeImg = sanitizeImageSrc(item.image);
+              return el(
                 "li",
                 { className: "mg-share-item" },
-                el("img", {
-                  className: "mg-share-thumb",
-                  src: item.image,
-                  alt: item.title || `Photo to @${item.to}`,
-                  loading: "lazy",
-                  decoding: "async",
-                  referrerPolicy: "no-referrer",
-                }),
+                safeImg
+                  ? el("img", {
+                      className: "mg-share-thumb",
+                      src: safeImg,
+                      alt: item.title || `Photo to @${item.to}`,
+                      loading: "lazy",
+                      decoding: "async",
+                      referrerPolicy: "no-referrer",
+                    })
+                  : el("p", { className: "mg-error" }, "Blocked unsafe image."),
                 el(
                   "div",
                   { className: "mg-share-info" },
@@ -1401,8 +1462,8 @@ export function mount({ root, notify, clientFactory } = {}) {
                   },
                   "Revoke",
                 ),
-              ),
-            ),
+              );
+            }),
           ),
     );
 

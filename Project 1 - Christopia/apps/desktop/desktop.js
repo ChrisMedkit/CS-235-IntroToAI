@@ -833,11 +833,12 @@ function openApp(appId, { launcher, workspace } = {}) {
     resolveReady = resolve;
     rejectReady = reject;
   });
+  win.ready.catch(() => {});
 
   const ac = new AbortController();
   const observer = new MutationObserver(() => syncTaskbar());
   observer.observe(win, { attributes: true, attributeFilter: ["data-dirty"] });
-  winControllers.set(win, { ac, observer });
+  winControllers.set(win, { ac, observer, rejectReady });
 
   const resolvedLauncher =
     launcher ??
@@ -1113,6 +1114,7 @@ async function closeWindow(win) {
     const entry = winControllers.get(win);
     entry?.ac?.abort();
     entry?.observer?.disconnect();
+    entry?.rejectReady?.(new Error("Window closed before ready."));
     winControllers.delete(win);
     customRects.delete(win);
     savedNormalRects.delete(win);
@@ -1287,7 +1289,8 @@ function launch(event) {
 
 function loadPositions() {
   try {
-    return JSON.parse(localStorage.getItem(POSITIONS_KEY)) ?? {};
+    const parsed = JSON.parse(localStorage.getItem(POSITIONS_KEY));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -1461,7 +1464,8 @@ function layout() {
   }));
   const placements = folderMetrics.map(({ w, width, height }, i) => {
     const fallback = { x: i === 0 ? 16 : desktopWidth - width - 16, y: 16 + i * 56 };
-    const { x, y } = saved[w.id] ?? fallback;
+    const pos = Object.hasOwn(saved, w.id) ? saved[w.id] : null;
+    const { x, y } = Number.isFinite(pos?.x) && Number.isFinite(pos?.y) ? pos : fallback;
     const left = clamp(x, 0, desktopWidth - width);
     const top = Math.max(0, y);
     return { w, left, top, bottom: top + height };

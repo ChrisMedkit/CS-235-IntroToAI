@@ -8,9 +8,16 @@ import { loadRecord, saveRecord } from "../storage/storage.js";
 export const DEFAULT_ONLINE_BASE_URL = "http://127.0.0.1:8787";
 
 const ACTION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
-import { isPlainObject, isValidVault } from "../../shared/contracts/journal-vault.js";
+import {
+  isPlainObject,
+  isValidVault,
+  MIN_REMOTE_PBKDF2_ITERATIONS,
+  MAX_VAULT_BYTES,
+} from "../../shared/contracts/journal-vault.js";
 import { isLoopbackHostname } from "../../shared/utilities/guards.js";
 export { isValidVault, isLoopbackHostname };
+
+const UTF8_ENCODER = new TextEncoder();
 
 function vaultsEqual(a, b) {
   return (
@@ -80,9 +87,9 @@ function createCodedError(message, code, extra = {}) {
  * Create a memory-only Online client for POST /online/<action>.
  * Never persists tokens or credentials; rejects redirects, caches, and cookies;
  * aborts and ignores stale responses on disconnect, logout, or logoutAll.
- * @param {{ fetchImpl?: typeof fetch }} [options]
+ * @param {{ fetchImpl?: typeof fetch, onAuthInvalidated?: (info: { status: number, code: string, action: string }) => void }} [options]
  */
-export function createOnlineClient({ fetchImpl } = {}) {
+export function createOnlineClient({ fetchImpl, onAuthInvalidated } = {}) {
   let connectionGen = 0;
   let baseUrl = DEFAULT_ONLINE_BASE_URL;
   let token = "";
@@ -134,6 +141,7 @@ export function createOnlineClient({ fetchImpl } = {}) {
 
     const payload = JSON.stringify(body === undefined ? {} : body);
     const authenticating = action === "login" || action === "register" || action === "recover";
+    const isLogout = action === "logout" || action === "logoutAll";
     // Invalidate older account responses, even when a transport ignores abort.
     // Let any pending sign-out reach the server before its result is ignored.
     if (authenticating) {
@@ -142,7 +150,7 @@ export function createOnlineClient({ fetchImpl } = {}) {
     }
     const activeToken = token;
 
-    if (action === "logout" || action === "logoutAll") {
+    if (isLogout) {
       // Invalidate any prior in-flight requests and drop the memory bearer immediately.
       connectionGen += 1;
       abortAllInFlight();
@@ -204,10 +212,24 @@ export function createOnlineClient({ fetchImpl } = {}) {
       }
 
       if (!res.ok) {
+        const code = (data && typeof data === "object" && data.error) || `HTTP_${res.status}`;
+        if (!authenticating && !isLogout && (res.status === 401 || code === "account_suspended")) {
+          token = "";
+          connectionGen += 1;
+          activeControllers.delete(controller);
+          abortAllInFlight();
+          if (typeof onAuthInvalidated === "function") {
+            try {
+              onAuthInvalidated({ status: res.status, code, action });
+            } catch {
+              // Ignore observer errors so original HTTP error still propagates.
+            }
+          }
+        }
         const msg =
           (data && typeof data === "object" && (data.message || data.error)) ||
           `Request failed (HTTP ${res.status}).`;
-        throw createCodedError(String(msg), data?.error || `HTTP_${res.status}`, {
+        throw createCodedError(String(msg), code, {
           status: res.status,
           data,
         });
@@ -311,7 +333,18 @@ export async function downloadVault(client) {
       "REMOTE_VAULT_MISSING",
     );
   }
-  if (!isValidVault(remote.vault)) {
+  let serializedVault;
+  try {
+    serializedVault = JSON.stringify(remote.vault);
+  } catch {
+    serializedVault = "";
+  }
+  if (
+    typeof serializedVault !== "string" ||
+    serializedVault.length === 0 ||
+    UTF8_ENCODER.encode(serializedVault).byteLength > MAX_VAULT_BYTES ||
+    !isValidVault(remote.vault, { minIterations: MIN_REMOTE_PBKDF2_ITERATIONS })
+  ) {
     throw createCodedError(
       "Remote journal vault is damaged or has an invalid format.",
       "INVALID_REMOTE_VAULT",

@@ -30,11 +30,12 @@ function jsonResponse(body, { status = 200, redirected = false } = {}) {
 }
 
 function makeVault(tag = "1") {
+  const fit = (label, len) => `${label}-${tag}`.padEnd(len, "_").slice(-len);
   return {
-    salt: btoa(`salt-${tag}`),
-    iterations: 100000,
-    check: { iv: btoa(`civ-${tag}`), data: btoa(`cdata-${tag}`) },
-    pages: { iv: btoa(`piv-${tag}`), data: btoa(`pdata-${tag}`) },
+    salt: btoa(fit("salt", 16)),
+    iterations: 100_000,
+    check: { iv: btoa(fit("civ", 12)), data: btoa(`cdata-${tag}`.padEnd(20, "_")) },
+    pages: { iv: btoa(fit("piv", 12)), data: btoa(`pdata-${tag}`.padEnd(20, "_")) },
   };
 }
 
@@ -279,6 +280,21 @@ test("downloadVault rejects missing or invalid remote vault and blocked/damaged 
   await assert.rejects(() => downloadVault(client), (err) => err.code === "REMOTE_VAULT_MISSING");
 
   remotePayload = { vault: { salt: "not-valid-vault" }, revision: 1 };
+  await assert.rejects(() => downloadVault(client), (err) => err.code === "INVALID_REMOTE_VAULT");
+
+  // Short-byte or downgraded PBKDF2 remote vaults must also be rejected.
+  remotePayload = {
+    vault: {
+      salt: btoa("short"),
+      iterations: 100_000,
+      check: { iv: btoa("123456789012"), data: btoa("1234567890123456") },
+      pages: { iv: btoa("123456789012"), data: btoa("1234567890123456") },
+    },
+    revision: 1,
+  };
+  await assert.rejects(() => downloadVault(client), (err) => err.code === "INVALID_REMOTE_VAULT");
+
+  remotePayload = { vault: { ...makeVault("downgraded"), iterations: 1000 }, revision: 1 };
   await assert.rejects(() => downloadVault(client), (err) => err.code === "INVALID_REMOTE_VAULT");
 
   remotePayload = { vault: makeVault("ok"), revision: 2 };

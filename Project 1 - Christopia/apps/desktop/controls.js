@@ -139,6 +139,7 @@ export function installControls(shell, options = {}) {
   const winTelemetry = new WeakMap();
   const observedFrames = new WeakSet();
   const observedDocs = new WeakSet();
+  const windowCleanups = new Map();
   const utilityButtons = new Map();
   const toastTimers = new Map();
   const cleanupListeners = [];
@@ -146,7 +147,43 @@ export function installControls(shell, options = {}) {
   function on(target, type, handler, captureOrOpts) {
     if (!target?.addEventListener) return;
     target.addEventListener(type, handler, captureOrOpts);
-    cleanupListeners.push(() => target.removeEventListener(type, handler, captureOrOpts));
+    cleanupListeners.push(() => target.removeEventListener?.(type, handler, captureOrOpts));
+  }
+
+  function ensureWinCleanup(appWin) {
+    let entry = windowCleanups.get(appWin);
+    if (!entry) {
+      entry = { frameCleanups: [], docCleanups: [], frame: null, frameDoc: null };
+      windowCleanups.set(appWin, entry);
+    }
+    return entry;
+  }
+
+  function onWindowTarget(bucket, target, type, handler, captureOrOpts) {
+    if (destroyed || !target?.addEventListener) return;
+    target.addEventListener(type, handler, captureOrOpts);
+    bucket.push(() => target.removeEventListener?.(type, handler, captureOrOpts));
+  }
+
+  function untrackWindow(appWin) {
+    const entry = windowCleanups.get(appWin);
+    if (entry) {
+      for (const unlisten of entry.docCleanups.splice(0)) unlisten();
+      for (const unlisten of entry.frameCleanups.splice(0)) unlisten();
+      if (entry.frame) observedFrames.delete(entry.frame);
+      if (entry.frameDoc) observedDocs.delete(entry.frameDoc);
+      windowCleanups.delete(appWin);
+    }
+    winTelemetry.delete(appWin);
+  }
+
+  function pruneClosedWindows() {
+    const liveApps = new Set(getApps());
+    for (const appWin of [...windowCleanups.keys()]) {
+      if (appWin.isConnected === false || !liveApps.has(appWin)) {
+        untrackWindow(appWin);
+      }
+    }
   }
 
   const getApps = () => (typeof shell.apps === "function" ? [...(shell.apps() ?? [])] : []);
@@ -245,7 +282,7 @@ export function installControls(shell, options = {}) {
   }
 
   const startMenuEl = doc.getElementById?.("start-menu");
-  startMenuEl?.addEventListener?.("christopia:start-menu-populated", () => {
+  on(startMenuEl, "christopia:start-menu-populated", () => {
     syncLauncherCatalogState();
   });
 
@@ -1599,7 +1636,7 @@ export function installControls(shell, options = {}) {
 
   /* ---------- Frame tracking & shortcut bridging ---------- */
   function attachFrameHandlers(appWin, frame) {
-    if (!frame) return;
+    if (!frame || destroyed || !windowCleanups.has(appWin)) return;
     let frameDoc = null;
     try {
       frameDoc = frame.contentDocument;
@@ -1607,12 +1644,16 @@ export function installControls(shell, options = {}) {
       return;
     }
     if (!frameDoc || observedDocs.has(frameDoc)) return;
+    const entry = ensureWinCleanup(appWin);
+    for (const unlisten of entry.docCleanups.splice(0)) unlisten();
+    if (entry.frameDoc) observedDocs.delete(entry.frameDoc);
     observedDocs.add(frameDoc);
+    entry.frameDoc = frameDoc;
 
     injectStylesheet(frameDoc);
     applyPreferencesToDoc(frameDoc, prefs, systemReduced);
 
-    frameDoc.addEventListener("keydown", (e) => {
+    onWindowTarget(entry.docCleanups, frameDoc, "keydown", (e) => {
       const matched = matchShortcut(e, { inFrame: true });
       if (!matched) return;
       e.preventDefault();
@@ -1628,19 +1669,19 @@ export function installControls(shell, options = {}) {
         meta.lastActivityAt = Date.now();
         if (isEdit) meta.edited = true;
       };
-      frameDoc.addEventListener("pointerdown", () => noteActivity(false), {
+      onWindowTarget(entry.docCleanups, frameDoc, "pointerdown", () => noteActivity(false), {
         capture: true,
         passive: true,
       });
-      frameDoc.addEventListener("keydown", () => noteActivity(false), {
+      onWindowTarget(entry.docCleanups, frameDoc, "keydown", () => noteActivity(false), {
         capture: true,
         passive: true,
       });
-      frameDoc.addEventListener("input", () => noteActivity(true), {
+      onWindowTarget(entry.docCleanups, frameDoc, "input", () => noteActivity(true), {
         capture: true,
         passive: true,
       });
-      frameDoc.addEventListener("change", () => noteActivity(true), {
+      onWindowTarget(entry.docCleanups, frameDoc, "change", () => noteActivity(true), {
         capture: true,
         passive: true,
       });
@@ -1648,7 +1689,7 @@ export function installControls(shell, options = {}) {
   }
 
   function trackWindow(appWin) {
-    if (!appWin || winTelemetry.has(appWin)) return;
+    if (!appWin || destroyed || winTelemetry.has(appWin)) return;
     const openedAt = Date.now();
     const frame = appWin.querySelector?.("iframe.app-frame");
     let alreadyComplete = false;
@@ -1668,8 +1709,10 @@ export function installControls(shell, options = {}) {
       edited: false,
     };
     winTelemetry.set(appWin, meta);
+    const entry = ensureWinCleanup(appWin);
 
     const markReady = () => {
+      if (destroyed || !windowCleanups.has(appWin)) return;
       const current = winTelemetry.get(appWin);
       if (current && current.status === "loading") {
         current.readyAt = Date.now();
@@ -1682,6 +1725,7 @@ export function installControls(shell, options = {}) {
 
     if (appWin.ready && typeof appWin.ready.then === "function") {
       appWin.ready.then(markReady, () => {
+        if (destroyed || !windowCleanups.has(appWin)) return;
         const current = winTelemetry.get(appWin);
         if (current) current.status = "error";
         if (!dialogs.taskManager.el.hidden) renderTaskManager();
@@ -1692,7 +1736,8 @@ export function installControls(shell, options = {}) {
 
     if (frame && !observedFrames.has(frame)) {
       observedFrames.add(frame);
-      frame.addEventListener("load", markReady);
+      entry.frame = frame;
+      onWindowTarget(entry.frameCleanups, frame, "load", markReady);
     }
   }
 
@@ -1817,17 +1862,25 @@ export function installControls(shell, options = {}) {
   );
 
   on(doc, "astra:open", (e) => {
-    const appWin = e?.detail;
+    const appWin = e?.detail?.win ?? e?.detail;
     if (appWin) trackWindow(appWin);
     if (!dialogs.taskManager.el.hidden) renderTaskManager();
     if (!dialogs.catalog.el.hidden) renderCatalogList();
   });
 
   on(doc, "astra:change", () => {
+    pruneClosedWindows();
     for (const appWin of getApps()) trackWindow(appWin);
     if (!dialogs.taskManager.el.hidden) renderTaskManager();
     if (!dialogs.catalog.el.hidden) renderCatalogList();
   });
+
+  let desktopObserver = null;
+  const desktopEl = doc.getElementById?.("desktop");
+  if (desktopEl && typeof MutationObserver === "function") {
+    desktopObserver = new MutationObserver(() => pruneClosedWindows());
+    desktopObserver.observe(desktopEl, { childList: true });
+  }
 
   if (winGlobal) {
     on(winGlobal, "resize", () => {
@@ -1872,6 +1925,9 @@ export function installControls(shell, options = {}) {
       destroyed = true;
       stopTaskManagerTimer();
       closeActiveSequence();
+      desktopObserver?.disconnect();
+      desktopObserver = null;
+      for (const appWin of [...windowCleanups.keys()]) untrackWindow(appWin);
       for (const toast of [...toastRegion.children]) dismissToast(toast);
       for (const unlisten of cleanupListeners) unlisten();
       cleanupListeners.length = 0;

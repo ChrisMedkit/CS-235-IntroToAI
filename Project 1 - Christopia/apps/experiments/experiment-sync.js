@@ -203,17 +203,26 @@ function cloneStateValue(value) {
   return validateJsonValue(value);
 }
 
-function isRevokedError(err) {
+function isAuthError(err) {
   const status = err?.status;
   const code = err?.code;
   return (
     status === 401 ||
+    code === "HTTP_401" ||
+    code === "UNAUTHORIZED" ||
+    code === "unauthorized" ||
+    code === "account_suspended"
+  );
+}
+
+function isRevokedError(err) {
+  const status = err?.status;
+  const code = err?.code;
+  return (
     status === 403 ||
     status === 404 ||
-    code === "HTTP_401" ||
     code === "HTTP_403" ||
     code === "HTTP_404" ||
-    code === "UNAUTHORIZED" ||
     code === "FORBIDDEN" ||
     code === "NOT_FOUND" ||
     code === "REVOKED"
@@ -302,7 +311,7 @@ export function createExperimentSync({ client, onChange } = {}) {
 
   function schedulePoll() {
     clearPollTimer();
-    if (destroyed || suspended || !snapshot || status === "revoked") {
+    if (destroyed || suspended || !snapshot || status === "revoked" || status === "auth_expired") {
       return;
     }
     const scheduledSessionGen = sessionGen;
@@ -336,6 +345,21 @@ export function createExperimentSync({ client, onChange } = {}) {
     }
   }
 
+  function applyAuthExpired(err) {
+    sessionGen += 1;
+    pollGen += 1;
+    writeGen += 1;
+    clearPollTimer();
+    snapshot = null;
+    pending = null;
+    pendingExpectedRevision = null;
+    pendingMutationId = null;
+    hasConflict = false;
+    status = "auth_expired";
+    error = err?.message || "Session expired or account suspended. Sign in again to continue.";
+    emit();
+  }
+
   function applyRevoked(err) {
     sessionGen += 1;
     pollGen += 1;
@@ -352,6 +376,10 @@ export function createExperimentSync({ client, onChange } = {}) {
   }
 
   function handleRequestError(err, { isSave = false } = {}) {
+    if (isAuthError(err)) {
+      applyAuthExpired(err);
+      return;
+    }
     if (isRevokedError(err)) {
       applyRevoked(err);
       return;
@@ -502,7 +530,7 @@ export function createExperimentSync({ client, onChange } = {}) {
   }
 
   async function runPollTick() {
-    if (destroyed || suspended || !snapshot || status === "revoked") {
+    if (destroyed || suspended || !snapshot || status === "revoked" || status === "auth_expired") {
       return;
     }
     if (inFlightCount > 0) {
@@ -545,7 +573,9 @@ export function createExperimentSync({ client, onChange } = {}) {
       if (destroyed || mySessionGen !== sessionGen || err?.code === "STALE_RESPONSE") {
         throw err;
       }
-      if (isRevokedError(err)) {
+      if (isAuthError(err)) {
+        applyAuthExpired(err);
+      } else if (isRevokedError(err)) {
         applyRevoked(err);
       } else if (isOfflineError(err)) {
         snapshot = null;
@@ -623,8 +653,9 @@ export function createExperimentSync({ client, onChange } = {}) {
       }
       return validateListResponse(raw);
     } catch (err) {
-      if (!destroyed && mySessionGen === sessionGen && isRevokedError(err)) {
-        applyRevoked(err);
+      if (!destroyed && mySessionGen === sessionGen) {
+        if (isAuthError(err)) applyAuthExpired(err);
+        else if (isRevokedError(err)) applyRevoked(err);
       }
       throw err;
     }
@@ -641,6 +672,9 @@ export function createExperimentSync({ client, onChange } = {}) {
         "CONFLICT_PENDING",
       );
     }
+    if (status === "auth_expired") {
+      throw createCodedError("Session expired. Sign in again before saving.", "UNAUTHORIZED");
+    }
     if (status === "revoked") {
       throw createCodedError("Experiment access has been revoked.", "REVOKED");
     }
@@ -650,10 +684,18 @@ export function createExperimentSync({ client, onChange } = {}) {
     const validRecord = validateRecord(record);
     const expectedRevision = validateRevision(baseRevision, "baseRevision");
 
+    const reuseMutationId =
+      pending !== null &&
+      pendingMutationId !== null &&
+      pendingExpectedRevision === expectedRevision &&
+      JSON.stringify(validRecord) === JSON.stringify(pending);
+
     writeGen += 1;
     pending = validRecord;
     pendingExpectedRevision = expectedRevision;
-    pendingMutationId = generateMutationId();
+    if (!reuseMutationId) {
+      pendingMutationId = generateMutationId();
+    }
     status = "saving";
     error = "";
     emit();
@@ -687,8 +729,9 @@ export function createExperimentSync({ client, onChange } = {}) {
       }
       return validateHistoryResponse(raw);
     } catch (err) {
-      if (!destroyed && mySessionGen === sessionGen && isRevokedError(err)) {
-        applyRevoked(err);
+      if (!destroyed && mySessionGen === sessionGen) {
+        if (isAuthError(err)) applyAuthExpired(err);
+        else if (isRevokedError(err)) applyRevoked(err);
       }
       throw err;
     }
@@ -853,6 +896,8 @@ export function createExperimentSync({ client, onChange } = {}) {
         inFlightCount -= 1;
       }
 
+      pendingExpectedRevision = latestRevision;
+      hasConflict = false;
       pendingMutationId = generateMutationId();
       status = "saving";
       error = "";
@@ -874,7 +919,7 @@ export function createExperimentSync({ client, onChange } = {}) {
   function resume() {
     if (destroyed || !suspended) return;
     suspended = false;
-    if (snapshot && status !== "revoked") {
+    if (snapshot && status !== "revoked" && status !== "auth_expired") {
       void runPollTick();
     }
   }

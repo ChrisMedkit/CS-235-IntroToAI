@@ -300,6 +300,21 @@ function init() {
   );
   $("sort-shuffle").addEventListener("click", () => shuffle(Number(size.value)), { signal });
   $("sort-reset").addEventListener("click", reset, { signal });
+  win?.addEventListener?.(
+    "pagehide",
+    (e) => {
+      if (!e.persisted) close();
+      else suspend();
+    },
+    { signal },
+  );
+  win?.addEventListener?.(
+    "pageshow",
+    (e) => {
+      if (e.persisted) resume();
+    },
+    { signal },
+  );
   registerCSAdapter("sorting", { read: readState, write: writeState }, hostWindow());
   shuffle(Number(size.value));
 }

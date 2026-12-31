@@ -1,5 +1,7 @@
 # Christopia
 
+[AE security hardening, integrity checks, and adversarial recovery](docs/ae-security.md)
+
 [AC and AD developer experience, production bundling and performance checks](docs/ac-ad.md)
 
 [AA and AB architecture, security and performance checks](docs/aa-ab.md)

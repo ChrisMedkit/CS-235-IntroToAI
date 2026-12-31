@@ -1,11 +1,10 @@
 import crypto from "node:crypto";
+import { CONTROL_CHAR_RE, isPlainObject, RESERVED_USERNAMES, USERNAME_RE } from "./store.mjs";
 
-const USERNAME_RE = /^[a-zA-Z0-9._@-]{1,64}$/;
-const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 const NAMED_COLOR_RE = /^[a-zA-Z]{1,20}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
-const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 const ISO_DATE_RE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](\d{2}):(\d{2}))?)?$/;
 
@@ -31,7 +30,7 @@ const KIND_FIELDS = {
   stroke: { required: ["points"], optional: ["color"] },
 };
 
-const LIMITS = {
+export const SOCIAL_LIMITS = Object.freeze({
   id: 128,
   mutationId: 128,
   title: 200,
@@ -51,7 +50,12 @@ const LIMITS = {
   vaultIv: 256,
   vaultCheckData: 1024,
   vaultPagesData: 2_000_000,
-};
+  maxItemsPerAuthor: 500,
+  maxItems: 5000,
+  maxIdempotencyPerUser: 256,
+  maxRemoved: 1000,
+});
+const LIMITS = SOCIAL_LIMITS;
 
 export class SocialError extends Error {
   /**
@@ -68,14 +72,6 @@ export class SocialError extends Error {
   }
 }
 
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
 function assertAllowedKeys(obj, allowedKeys, label) {
   for (const key of Object.keys(obj)) {
     if (!allowedKeys.has(key)) {
@@ -85,10 +81,18 @@ function assertAllowedKeys(obj, allowedKeys, label) {
 }
 
 function validateUsername(value, label) {
-  if (typeof value !== "string" || !USERNAME_RE.test(value)) {
-    throw new SocialError(400, "invalid_username", `${label} must be a valid username (1-64 safe characters).`);
+  if (typeof value !== "string") {
+    throw new SocialError(400, "invalid_username", `${label} must be a valid username.`);
   }
-  return value;
+  const normalized = value.trim().toLowerCase();
+  if (!USERNAME_RE.test(normalized) || RESERVED_USERNAMES.has(normalized)) {
+    throw new SocialError(
+      400,
+      "invalid_username",
+      `${label} must be 3-32 characters using lowercase letters, digits, '.', '_', or '-'.`
+    );
+  }
+  return normalized;
 }
 
 function validateBoundedString(value, field, maxLen, { allowNewlines = true } = {}) {
@@ -165,25 +169,17 @@ function validateDateString(value) {
 
 function validateImage(value) {
   const str = validateBoundedString(value, "image", LIMITS.image, { allowNewlines: false });
-  if (DATA_IMAGE_RE.test(str)) {
-    return str;
-  }
-  if (str.startsWith("https://") || str.startsWith("http://")) {
-    let url;
-    try {
-      url = new URL(str);
-    } catch {
-      throw new SocialError(400, "invalid_image", "image URL is malformed.");
+  const match = DATA_IMAGE_RE.exec(str);
+  if (match) {
+    const b64 = match[1];
+    if (b64.length % 4 === 0 && Buffer.from(b64, "base64").length > 0) {
+      return str;
     }
-    if (url.protocol !== "https:" && url.protocol !== "http:") {
-      throw new SocialError(400, "invalid_image", "image URL must use http or https.");
-    }
-    return str;
   }
   throw new SocialError(
     400,
     "invalid_image",
-    "image must be a base64 image data URL (png/jpeg/gif/webp) or http(s) URL."
+    "image must be a base64 raster image data URL (png/jpeg/gif/webp)."
   );
 }
 
@@ -403,6 +399,115 @@ function validateAndNormalizeCreate(body, username) {
   return { kind, to, mutationId, fields };
 }
 
+function collectDescendantIds(items, rootId) {
+  const removeSet = new Set([rootId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const item of items) {
+      if (
+        item &&
+        item.kind === "reply" &&
+        typeof item.id === "string" &&
+        !removeSet.has(item.id) &&
+        removeSet.has(item.parentId)
+      ) {
+        removeSet.add(item.id);
+        added = true;
+      }
+    }
+  }
+  return removeSet;
+}
+
+function removeItemAndDescendants(social, rootId) {
+  const removeSet = collectDescendantIds(social.items, rootId);
+  social.items = social.items.filter((it) => !it || !removeSet.has(it.id));
+  return removeSet;
+}
+
+function nextSequence(map) {
+  let maxSeq = 0;
+  for (const entry of Object.values(map)) {
+    if (entry && typeof entry.seq === "number" && entry.seq > maxSeq) {
+      maxSeq = entry.seq;
+    }
+  }
+  return maxSeq + 1;
+}
+
+function pruneOldestByTimestamp(map, maxEntries, getAt) {
+  const keys = Object.keys(map);
+  while (keys.length >= maxEntries) {
+    let oldestKey = keys[0];
+    let oldestAt = Infinity;
+    let oldestSeq = Infinity;
+    for (const k of keys) {
+      const entry = map[k];
+      const at = getAt(entry);
+      const seq = typeof entry?.seq === "number" ? entry.seq : 0;
+      if (at < oldestAt || (at === oldestAt && seq < oldestSeq)) {
+        oldestAt = at;
+        oldestSeq = seq;
+        oldestKey = k;
+      }
+    }
+    delete map[oldestKey];
+    const idx = keys.indexOf(oldestKey);
+    if (idx !== -1) keys.splice(idx, 1);
+  }
+}
+
+function enforceSocialItemBounds(social, authorUsername) {
+  let authorCount = 0;
+  let oldestAuthorItemId = null;
+  for (const item of social.items) {
+    if (item && item.from === authorUsername) {
+      authorCount += 1;
+      if (oldestAuthorItemId === null) {
+        oldestAuthorItemId = item.id;
+      }
+    }
+  }
+  while (authorCount >= LIMITS.maxItemsPerAuthor && oldestAuthorItemId !== null) {
+    removeItemAndDescendants(social, oldestAuthorItemId);
+    authorCount = 0;
+    oldestAuthorItemId = null;
+    for (const item of social.items) {
+      if (item && item.from === authorUsername) {
+        authorCount += 1;
+        if (oldestAuthorItemId === null) {
+          oldestAuthorItemId = item.id;
+        }
+      }
+    }
+  }
+
+  while (social.items.length >= LIMITS.maxItems) {
+    const counts = new Map();
+    for (const item of social.items) {
+      if (item && typeof item.from === "string") {
+        counts.set(item.from, (counts.get(item.from) ?? 0) + 1);
+      }
+    }
+    let topAuthor = null;
+    let topCount = -1;
+    for (const [author, count] of counts) {
+      if (count > topCount) {
+        topCount = count;
+        topAuthor = author;
+      }
+    }
+    const targetItem =
+      (topAuthor ? social.items.find((it) => it && it.from === topAuthor) : null) ?? social.items[0];
+    if (!targetItem || typeof targetItem.id !== "string") {
+      social.items.shift();
+    } else {
+      removeItemAndDescendants(social, targetItem.id);
+    }
+  }
+}
+
 function handleCreate(ctx, body) {
   const { kind, to, mutationId, fields } = validateAndNormalizeCreate(body, ctx.username);
   const fingerprint = JSON.stringify({ kind, to, fields });
@@ -421,6 +526,8 @@ function handleCreate(ctx, body) {
         "mutationId was already used with a different payload."
       );
     }
+    existing.at = ctx.now;
+    existing.seq = nextSequence(userIdem);
     return structuredClone(existing.response);
   }
 
@@ -441,6 +548,8 @@ function handleCreate(ctx, body) {
     }
   }
 
+  enforceSocialItemBounds(social, ctx.username);
+
   const item = {
     id: crypto.randomUUID(),
     kind,
@@ -456,8 +565,15 @@ function handleCreate(ctx, body) {
   if (!Object.hasOwn(social.idempotency, ctx.username)) {
     social.idempotency[ctx.username] = {};
   }
+  pruneOldestByTimestamp(
+    social.idempotency[ctx.username],
+    LIMITS.maxIdempotencyPerUser,
+    (entry) => (typeof entry?.at === "number" ? entry.at : 0)
+  );
   social.idempotency[ctx.username][mutationId] = {
     fingerprint,
+    at: ctx.now,
+    seq: nextSequence(social.idempotency[ctx.username]),
     response: structuredClone(response),
   };
 
@@ -487,8 +603,13 @@ function handleRemove(ctx, body) {
     throw new SocialError(403, "remove_forbidden", "Only the author can remove this item.");
   }
 
-  social.items.splice(idx, 1);
-  social.removed[id] = { by: ctx.username, at: ctx.now };
+  removeItemAndDescendants(social, id);
+  pruneOldestByTimestamp(
+    social.removed,
+    LIMITS.maxRemoved,
+    (entry) => (typeof entry?.at === "number" ? entry.at : 0)
+  );
+  social.removed[id] = { by: ctx.username, at: ctx.now, seq: nextSequence(social.removed) };
 
   return { removed: true, id };
 }

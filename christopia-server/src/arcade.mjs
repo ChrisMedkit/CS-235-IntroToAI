@@ -1,13 +1,11 @@
 import crypto from "node:crypto";
-import { isPlainObject } from "./store.mjs";
+import { CONTROL_CHAR_RE, isPlainObject, RESERVED_USERNAMES, USERNAME_RE } from "./store.mjs";
 
 export const GRID_WIDTH = 16;
 export const GRID_HEIGHT = 16;
 export const GRID_SIZE = GRID_WIDTH * GRID_HEIGHT;
 export const MAX_COLOR = 5;
 
-const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const MAX_MUTATION_ID_LEN = 128;
 const MAX_IDEMPOTENCY_PER_BOARD = 64;
 const MAX_BOARDS = 500;
@@ -123,7 +121,7 @@ function normalizeUsername(value, label) {
     throw new ArcadeError(400, "invalid_username", `${label} must be a valid username.`);
   }
   const normalized = value.trim().toLowerCase();
-  if (!USERNAME_RE.test(normalized)) {
+  if (!USERNAME_RE.test(normalized) || RESERVED_USERNAMES.has(normalized)) {
     throw new ArcadeError(400, "invalid_username", `${label} must be a valid username.`);
   }
   return normalized;
@@ -413,7 +411,7 @@ export function clearArcadePair(db, userA, userB) {
   }
   const a = userA.trim().toLowerCase();
   const b = userB.trim().toLowerCase();
-  if (!a || !b) {
+  if (!USERNAME_RE.test(a) || !USERNAME_RE.test(b) || RESERVED_USERNAMES.has(a) || RESERVED_USERNAMES.has(b)) {
     return;
   }
   const pairKey = makePairKey(a, b);

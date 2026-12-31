@@ -5,6 +5,8 @@
 import { reencodePhotoViaCanvas, sanitizeImageSrc } from "../social/online-sharing.js";
 import { isPlainObject } from "../../shared/utilities/guards.js";
 
+export { sanitizeImageSrc };
+
 export const MEDIA_DB_NAME = "christopia-media";
 export const MEDIA_DB_VERSION = 1;
 export const PHOTOS_STORE = "photos";
@@ -34,12 +36,37 @@ export class MediaError extends Error {
 
 let cachedDb = null;
 let cachedIdbFactory = null;
+let openPromise = null;
+let openIdbFactory = null;
 
 function resetCachedDb(target) {
   if (!target || cachedDb === target) {
     cachedDb = null;
     cachedIdbFactory = null;
   }
+}
+
+function isQuotaError(err) {
+  if (!err) return false;
+  return (
+    err.name === "QuotaExceededError" ||
+    err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    err.code === 22 ||
+    err.code === 1014 ||
+    /quota/i.test(String(err.message || ""))
+  );
+}
+
+function toStoreError(defaultCode, defaultMessage, err) {
+  if (err instanceof MediaError) return err;
+  if (isQuotaError(err)) {
+    return new MediaError(
+      "STORAGE_QUOTA",
+      err?.message || "Browser storage quota exceeded for media library.",
+      { cause: err },
+    );
+  }
+  return new MediaError(defaultCode, err?.message || defaultMessage, { cause: err });
 }
 
 function generateId() {
@@ -91,7 +118,7 @@ function validateFeatured(value) {
   return value;
 }
 
-function validateJpegDataUrl(src) {
+export function validateJpegDataUrl(src) {
   if (
     typeof src !== "string" ||
     src.length > MAX_PHOTO_DATA_URL_CHARS ||
@@ -118,6 +145,25 @@ function clonePhotoItem(item) {
   };
 }
 
+function normalizeStoredPhoto(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (typeof raw.id !== "string" || raw.id.trim().length === 0) return null;
+  try {
+    return {
+      id: raw.id,
+      title: validateOptionalText(raw.title, "title", LIMITS.title),
+      album: validateOptionalText(raw.album, "album", LIMITS.album),
+      place: validateOptionalText(raw.place, "place", LIMITS.place),
+      x: validateNormalizedCoord(raw.x, "x"),
+      y: validateNormalizedCoord(raw.y, "y"),
+      featured: validateFeatured(raw.featured),
+      src: validateJpegDataUrl(raw.src),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function hasStoreName(list, name) {
   if (!list) return false;
   if (typeof list.contains === "function") return list.contains(name);
@@ -132,12 +178,23 @@ function openMediaDb() {
   if (cachedDb && !cachedDb.closed && cachedIdbFactory === idb) {
     return Promise.resolve(cachedDb);
   }
+  if (openPromise && openIdbFactory === idb) {
+    return openPromise;
+  }
   cachedDb = null;
   cachedIdbFactory = null;
+  openIdbFactory = idb;
 
-  return new Promise((resolve, reject) => {
+  const pending = new Promise((resolve, reject) => {
     let settled = false;
-    const req = idb.open(MEDIA_DB_NAME, MEDIA_DB_VERSION);
+    let req;
+    try {
+      req = idb.open(MEDIA_DB_NAME, MEDIA_DB_VERSION);
+    } catch (err) {
+      settled = true;
+      reject(toStoreError("IDB_OPEN_FAILED", "Failed to open media IndexedDB.", err));
+      return;
+    }
 
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -152,20 +209,23 @@ function openMediaDb() {
       reject(new MediaError("IDB_BLOCKED", "Media IndexedDB upgrade was blocked."));
     };
 
-    req.onerror = () => {
+    req.onerror = (event) => {
+      event?.stopPropagation?.();
       if (settled) return;
       settled = true;
-      reject(
-        new MediaError(
-          "IDB_OPEN_FAILED",
-          req.error?.message || "Failed to open media IndexedDB.",
-          { cause: req.error },
-        ),
-      );
+      reject(toStoreError("IDB_OPEN_FAILED", "Failed to open media IndexedDB.", req.error));
     };
 
     req.onsuccess = () => {
       const db = req.result;
+      if (settled) {
+        try {
+          db.close();
+        } catch {
+          // Ignore close errors on orphaned connection.
+        }
+        return;
+      }
       db.onversionchange = () => {
         try {
           db.close();
@@ -177,67 +237,71 @@ function openMediaDb() {
       db.onclose = () => resetCachedDb(db);
       cachedDb = db;
       cachedIdbFactory = idb;
-      if (!settled) {
-        settled = true;
-        resolve(db);
-      }
+      settled = true;
+      resolve(db);
     };
   });
+
+  openPromise = pending;
+  pending.then(
+    () => {
+      if (openPromise === pending) {
+        openPromise = null;
+        openIdbFactory = null;
+      }
+    },
+    () => {
+      if (openPromise === pending) {
+        openPromise = null;
+        openIdbFactory = null;
+      }
+    },
+  );
+  return pending;
 }
 
-function runStoreTx(mode, fn) {
-  return openMediaDb().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        let tx;
-        try {
-          tx = db.transaction(PHOTOS_STORE, mode);
-        } catch (err) {
-          resetCachedDb(db);
-          reject(
-            new MediaError("IDB_TX_FAILED", err?.message || "Failed to start IndexedDB transaction.", {
-              cause: err,
-            }),
-          );
-          return;
-        }
+async function runStoreTx(mode, fn) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const db = await openMediaDb();
+    let tx;
+    try {
+      tx = db.transaction(PHOTOS_STORE, mode);
+    } catch (err) {
+      resetCachedDb(db);
+      if (attempt === 0 && err?.name === "InvalidStateError") {
+        continue;
+      }
+      throw toStoreError("IDB_TX_FAILED", "Failed to start IndexedDB transaction.", err);
+    }
 
-        let result;
-        let settled = false;
+    return await new Promise((resolve, reject) => {
+      let result;
+      let settled = false;
 
-        tx.oncomplete = () => {
-          if (settled) return;
-          settled = true;
-          resolve(result);
-        };
-        tx.onabort = () => {
-          if (settled) return;
-          settled = true;
-          reject(
-            new MediaError(
-              "IDB_TX_ABORTED",
-              tx.error?.message || "IndexedDB transaction aborted.",
-              { cause: tx.error },
-            ),
-          );
-        };
-        tx.onerror = () => {
-          if (settled) return;
-          settled = true;
-          reject(
-            new MediaError(
-              "IDB_TX_ERROR",
-              tx.error?.message || "IndexedDB transaction failed.",
-              { cause: tx.error },
-            ),
-          );
-        };
+      tx.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+      tx.onabort = () => {
+        if (settled) return;
+        settled = true;
+        reject(toStoreError("IDB_TX_ABORTED", "IndexedDB transaction aborted.", tx.error));
+      };
+      tx.onerror = () => {
+        if (settled) return;
+        settled = true;
+        reject(toStoreError("IDB_TX_ERROR", "IndexedDB transaction failed.", tx.error));
+      };
 
-        try {
-          const store = tx.objectStore(PHOTOS_STORE);
-          fn(store, (val) => {
+      try {
+        const store = tx.objectStore(PHOTOS_STORE);
+        fn(
+          store,
+          (val) => {
             result = val;
-          }, (err) => {
+          },
+          (err) => {
             if (!settled) {
               settled = true;
               try {
@@ -247,20 +311,22 @@ function runStoreTx(mode, fn) {
               }
               reject(err);
             }
-          });
-        } catch (err) {
-          if (!settled) {
-            settled = true;
-            try {
-              tx.abort();
-            } catch {
-              // Ignore abort errors.
-            }
-            reject(err);
+          },
+        );
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          try {
+            tx.abort();
+          } catch {
+            // Ignore abort errors.
           }
+          reject(toStoreError("IDB_TX_ERROR", "IndexedDB transaction failed.", err));
         }
-      }),
-  );
+      }
+    });
+  }
+  throw new MediaError("IDB_TX_FAILED", "Failed to start IndexedDB transaction.");
 }
 
 /**
@@ -298,24 +364,33 @@ export async function addPhoto(file, meta = {}) {
   await runStoreTx("readwrite", (store, setResult, fail) => {
     const req = store.add(item);
     req.onsuccess = () => setResult(item);
-    req.onerror = () =>
-      fail(new MediaError("IDB_WRITE_FAILED", req.error?.message || "Failed to store photo.", { cause: req.error }));
+    req.onerror = (event) => {
+      event?.stopPropagation?.();
+      fail(toStoreError("IDB_WRITE_FAILED", "Failed to store photo.", req.error));
+    };
   });
 
   return clonePhotoItem(item);
 }
 
 /**
- * List all locally stored photos from IndexedDB.
+ * List all valid locally stored photos from IndexedDB, skipping corrupted rows.
  */
 export async function listPhotos() {
   const rows = await runStoreTx("readonly", (store, setResult, fail) => {
     const req = store.getAll();
     req.onsuccess = () => setResult(Array.isArray(req.result) ? req.result : []);
-    req.onerror = () =>
-      fail(new MediaError("IDB_READ_FAILED", req.error?.message || "Failed to list photos.", { cause: req.error }));
+    req.onerror = (event) => {
+      event?.stopPropagation?.();
+      fail(toStoreError("IDB_READ_FAILED", "Failed to list photos.", req.error));
+    };
   });
-  return rows.map(clonePhotoItem);
+  const valid = [];
+  for (const row of rows) {
+    const normalized = normalizeStoredPhoto(row);
+    if (normalized) valid.push(normalized);
+  }
+  return valid;
 }
 
 /**
@@ -356,22 +431,31 @@ export async function updatePhoto(id, patch) {
 
   const updated = await runStoreTx("readwrite", (store, setResult, fail) => {
     const getReq = store.get(validId);
-    getReq.onerror = () =>
-      fail(new MediaError("IDB_READ_FAILED", getReq.error?.message || "Failed to read photo.", { cause: getReq.error }));
+    getReq.onerror = (event) => {
+      event?.stopPropagation?.();
+      fail(toStoreError("IDB_READ_FAILED", "Failed to read photo.", getReq.error));
+    };
     getReq.onsuccess = () => {
       const existing = getReq.result;
       if (!existing) {
         fail(new MediaError("NOT_FOUND", `Photo "${validId}" not found.`));
         return;
       }
+      const normalized = normalizeStoredPhoto(existing);
+      if (!normalized) {
+        fail(new MediaError("CORRUPT_RECORD", `Photo "${validId}" is corrupted and cannot be updated.`));
+        return;
+      }
       const next = {
-        ...clonePhotoItem(existing),
+        ...normalized,
         ...normalizedPatch,
       };
       const putReq = store.put(next);
       putReq.onsuccess = () => setResult(next);
-      putReq.onerror = () =>
-        fail(new MediaError("IDB_WRITE_FAILED", putReq.error?.message || "Failed to update photo.", { cause: putReq.error }));
+      putReq.onerror = (event) => {
+        event?.stopPropagation?.();
+        fail(toStoreError("IDB_WRITE_FAILED", "Failed to update photo.", putReq.error));
+      };
     };
   });
 
@@ -386,14 +470,18 @@ export async function removePhoto(id) {
   const validId = validateNonEmptyString(id, "id");
   return runStoreTx("readwrite", (store, setResult, fail) => {
     const getReq = store.get(validId);
-    getReq.onerror = () =>
-      fail(new MediaError("IDB_READ_FAILED", getReq.error?.message || "Failed to read photo.", { cause: getReq.error }));
+    getReq.onerror = (event) => {
+      event?.stopPropagation?.();
+      fail(toStoreError("IDB_READ_FAILED", "Failed to read photo.", getReq.error));
+    };
     getReq.onsuccess = () => {
       const existed = Boolean(getReq.result);
       const delReq = store.delete(validId);
       delReq.onsuccess = () => setResult({ removed: existed, id: validId });
-      delReq.onerror = () =>
-        fail(new MediaError("IDB_WRITE_FAILED", delReq.error?.message || "Failed to remove photo.", { cause: delReq.error }));
+      delReq.onerror = (event) => {
+        event?.stopPropagation?.();
+        fail(toStoreError("IDB_WRITE_FAILED", "Failed to remove photo.", delReq.error));
+      };
     };
   });
 }
@@ -410,9 +498,21 @@ function assertSignedInClient(client, opLabel) {
 async function getLocalPhotoById(id) {
   return runStoreTx("readonly", (store, setResult, fail) => {
     const req = store.get(id);
-    req.onsuccess = () => setResult(req.result ? clonePhotoItem(req.result) : null);
-    req.onerror = () =>
-      fail(new MediaError("IDB_READ_FAILED", req.error?.message || "Failed to read photo.", { cause: req.error }));
+    req.onsuccess = () => {
+      if (!req.result) {
+        setResult(null);
+        return;
+      }
+      if (!isPlainObject(req.result)) {
+        fail(new MediaError("CORRUPT_RECORD", `Local photo "${id}" is corrupted.`));
+        return;
+      }
+      setResult(clonePhotoItem(req.result));
+    };
+    req.onerror = (event) => {
+      event?.stopPropagation?.();
+      fail(toStoreError("IDB_READ_FAILED", "Failed to read photo.", req.error));
+    };
   });
 }
 

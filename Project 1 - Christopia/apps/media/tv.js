@@ -1081,7 +1081,6 @@ export function mount({ root, notify, reducedMotion, getReducedMotion } = {}) {
     try {
       video.pause?.();
       video.removeAttribute?.("src");
-      video.src = "";
       video.load?.();
     } catch {
       // Ignore
@@ -1331,7 +1330,6 @@ export function mount({ root, notify, reducedMotion, getReducedMotion } = {}) {
     try {
       video.pause?.();
       video.removeAttribute?.("src");
-      video.src = "";
       video.load?.();
     } catch {
       // Ignore video cleanup errors

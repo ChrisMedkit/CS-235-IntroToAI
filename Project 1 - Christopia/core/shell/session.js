@@ -29,6 +29,7 @@ const MIN_WORKSPACE = 1;
 const MAX_WORKSPACE = 4;
 const DEFAULT_WORKSPACE = 1;
 const MAX_FILE_ID_LENGTH = 256;
+const MAX_SESSION_WINDOWS = 32;
 const TRANSIENT_LOAD_FAIL_SYM = Symbol.for("christopia.transientLoadFailure");
 const UNKNOWN_STORAGE = Symbol("unknown-storage");
 const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.id, tool]));
@@ -391,6 +392,10 @@ export function parseSessionSnapshot(rawText) {
   const indexMap = new Map();
 
   for (let i = 0; i < rawWindows.length; i++) {
+    if (cleanWindows.length >= MAX_SESSION_WINDOWS) {
+      repaired = true;
+      break;
+    }
     const result = normalizeWindowEntry(rawWindows[i], seenSingle);
     if (result.repaired) repaired = true;
     if (!result.entry) continue;
@@ -872,9 +877,14 @@ export async function installSession(shell) {
         }
 
         const entryWorkspace = entry.workspace ?? DEFAULT_WORKSPACE;
-        const win = await asInternal(() =>
-          shell.open?.(entry.appId, { workspace: entryWorkspace }),
-        );
+        let win = null;
+        try {
+          win = await asInternal(() =>
+            shell.open?.(entry.appId, { workspace: entryWorkspace }),
+          );
+        } catch {
+          win = null;
+        }
         if (!win) {
           changedDuringRestore = true;
           continue;

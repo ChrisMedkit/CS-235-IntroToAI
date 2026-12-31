@@ -24,7 +24,7 @@
  */
 
 import { StorageConflictError, isConflictError } from "../../core/storage/storage.js";
-import { isPlainObject } from "../../shared/utilities/guards.js";
+import { FORBIDDEN_KEYS, isPlainObject } from "../../shared/utilities/guards.js";
 
 export { StorageConflictError, isConflictError };
 
@@ -160,6 +160,9 @@ function validateJsonValue(value, depth, seen) {
     }
   } else if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
+      if (FORBIDDEN_KEYS.has(key)) {
+        throw new ArcadeSaveError("INVALID_DATA", `Forbidden key "${key}" is not allowed in arcade saves.`);
+      }
       if (CREDENTIAL_KEY_RE.test(key)) {
         throw new ArcadeSaveError("CREDENTIAL_REJECTED", `Credential key "${key}" is not allowed in arcade saves.`);
       }
@@ -242,6 +245,14 @@ function parseJsonPreserving(raw, collection) {
   if (typeof raw !== "string" || raw.length === 0) {
     throw new ArcadeSaveError("CORRUPT_SAVE", `Corrupt empty data for "${collection}".`, { collection });
   }
+  const maxBytes = getMaxSaveBytes(collection);
+  if (UTF8_ENCODER.encode(raw).byteLength > maxBytes) {
+    throw new ArcadeSaveError(
+      "CORRUPT_SAVE",
+      `Stored payload for "${collection}" exceeds ${maxBytes} bytes.`,
+      { collection },
+    );
+  }
   try {
     return JSON.parse(raw);
   } catch (err) {
@@ -253,7 +264,7 @@ function parseJsonPreserving(raw, collection) {
 }
 
 function checkVersion(parsed, collection) {
-  if (!isPlainObject(parsed)) {
+  if (!isPlainObject(parsed, { rejectForbiddenKeys: true })) {
     throw new ArcadeSaveError("CORRUPT_SAVE", `Invalid record shape for "${collection}".`, { collection });
   }
   if (!Object.hasOwn(parsed, "version") || parsed.version === undefined) {
@@ -273,13 +284,26 @@ function checkVersion(parsed, collection) {
   return v;
 }
 
+function validateStoredState(state, collection) {
+  try {
+    validateJsonValue(state, 0, new Set());
+  } catch (err) {
+    throw new ArcadeSaveError(
+      "CORRUPT_SAVE",
+      err?.message || `Corrupt save state in "${collection}".`,
+      { cause: err, collection },
+    );
+  }
+  return structuredClone(state);
+}
+
 function normalizeGameSaveRecord(parsed, id, collection) {
   const version = checkVersion(parsed, collection);
   if (version === ARCADE_SAVE_VERSION) {
     if (!Object.hasOwn(parsed, "state") || parsed.state === null || parsed.state === undefined) {
       throw new ArcadeSaveError("CORRUPT_SAVE", `Missing state in v2 save for "${id}".`, { collection });
     }
-    return structuredClone(parsed.state);
+    return validateStoredState(parsed.state, collection);
   }
   // Legacy v1 migration: supports { version: 1, state }, { version: 1, data }, or unversioned plain state.
   if (Object.hasOwn(parsed, "version")) {
@@ -291,9 +315,9 @@ function normalizeGameSaveRecord(parsed, id, collection) {
     if (legacyState === null || legacyState === undefined) {
       throw new ArcadeSaveError("CORRUPT_SAVE", `Missing state in v1 save for "${id}".`, { collection });
     }
-    return structuredClone(legacyState);
+    return validateStoredState(legacyState, collection);
   }
-  return structuredClone(parsed);
+  return validateStoredState(parsed, collection);
 }
 
 function emptyProfile() {
@@ -319,12 +343,16 @@ function normalizeAchievements(rawList, collection) {
       }
       continue;
     }
-    if (!isPlainObject(item) || !VALID_ID_SET.has(item.id) || typeof item.label !== "string") {
+    if (
+      !isPlainObject(item, { rejectForbiddenKeys: true }) ||
+      !VALID_ID_SET.has(item.id) ||
+      typeof item.label !== "string"
+    ) {
       throw new ArcadeSaveError("CORRUPT_SAVE", `Invalid achievement entry in "${collection}".`, { collection });
     }
     const label = item.label.trim();
-    if (!label) {
-      throw new ArcadeSaveError("CORRUPT_SAVE", `Empty achievement label in "${collection}".`, { collection });
+    if (!label || label.length > MAX_LABEL_LENGTH || CREDENTIAL_VALUE_RE.test(label)) {
+      throw new ArcadeSaveError("CORRUPT_SAVE", `Invalid achievement label in "${collection}".`, { collection });
     }
     if (!seen.has(item.id)) {
       seen.add(item.id);
@@ -336,7 +364,7 @@ function normalizeAchievements(rawList, collection) {
 
 function normalizeLeaderboards(rawBoards, collection) {
   if (rawBoards === undefined) return {};
-  if (!isPlainObject(rawBoards)) {
+  if (!isPlainObject(rawBoards, { rejectForbiddenKeys: true })) {
     throw new ArcadeSaveError("CORRUPT_SAVE", `Invalid leaderboards map in "${collection}".`, { collection });
   }
   const out = {};
@@ -347,9 +375,11 @@ function normalizeLeaderboards(rawBoards, collection) {
     const normalized = [];
     for (const entry of entries) {
       if (
-        !isPlainObject(entry) ||
+        !isPlainObject(entry, { rejectForbiddenKeys: true }) ||
         typeof entry.player !== "string" ||
         !entry.player.trim() ||
+        entry.player.trim().length > MAX_PLAYER_LENGTH ||
+        CREDENTIAL_VALUE_RE.test(entry.player.trim()) ||
         typeof entry.score !== "number" ||
         !Number.isFinite(entry.score)
       ) {
@@ -408,15 +438,15 @@ export function createArcadeStore(options = {}) {
     return { data: gameData, revision: state.revision, exists: true };
   }
 
-  function readAndValidateProfile(storage) {
+  function readAndValidateProfile(storage, { track = true } = {}) {
     const state = readRawState(storage, PROFILE_COLLECTION);
     if (!state.exists) {
-      trackRevision(PROFILE_COLLECTION, state.revision);
+      if (track) trackRevision(PROFILE_COLLECTION, state.revision);
       return { data: emptyProfile(), revision: state.revision, exists: false };
     }
     const parsed = parseJsonPreserving(state.raw, PROFILE_COLLECTION);
     const profile = normalizeProfileRecord(parsed, PROFILE_COLLECTION);
-    trackRevision(PROFILE_COLLECTION, state.revision);
+    if (track) trackRevision(PROFILE_COLLECTION, state.revision);
     return { data: profile, revision: state.revision, exists: true };
   }
 
@@ -528,13 +558,19 @@ export function createArcadeStore(options = {}) {
 
     /**
      * Synchronously clear a game's saved state.
+     * Preserves corrupt or future-version saves unless `{ force: true }` is explicitly passed.
      * @param {string} id
+     * @param {{ force?: boolean }} [opts]
      */
-    clear(id) {
+    clear(id, { force = false } = {}) {
       assertValidId(id);
       const storage = getStorage(options.storage);
       const collection = SAVE_COLLECTION_PREFIX + id;
-      const current = readRawState(storage, collection);
+      const current = force
+        ? readRawState(storage, collection)
+        : ensureWritableExistingRecord(storage, collection, (parsed) =>
+            normalizeGameSaveRecord(parsed, id, collection),
+          );
       const expectedRevision = knownRevisions.get(collection);
       if (expectedRevision !== undefined && current.revision !== expectedRevision) {
         throw new StorageConflictError(collection, expectedRevision, current.revision);
@@ -579,11 +615,12 @@ export function createArcadeStore(options = {}) {
       const cleanLabel = assertBoundedText(label, "label", MAX_LABEL_LENGTH);
       const storage = getStorage(options.storage);
       const expectedBefore = knownRevisions.get(PROFILE_COLLECTION);
-      const { data: profile, revision } = readAndValidateProfile(storage);
+      const { data: profile, revision } = readAndValidateProfile(storage, { track: false });
       if (expectedBefore !== undefined && revision !== expectedBefore) {
         throw new StorageConflictError(PROFILE_COLLECTION, expectedBefore, revision);
       }
       if (profile.achievements.some((entry) => entry.id === id)) {
+        trackRevision(PROFILE_COLLECTION, revision);
         return;
       }
       profile.achievements.push({ id, label: cleanLabel });
@@ -606,7 +643,7 @@ export function createArcadeStore(options = {}) {
       }
       const storage = getStorage(options.storage);
       const expectedBefore = knownRevisions.get(PROFILE_COLLECTION);
-      const { data: profile, revision } = readAndValidateProfile(storage);
+      const { data: profile, revision } = readAndValidateProfile(storage, { track: false });
       if (expectedBefore !== undefined && revision !== expectedBefore) {
         throw new StorageConflictError(PROFILE_COLLECTION, expectedBefore, revision);
       }
@@ -628,7 +665,7 @@ export function createArcadeStore(options = {}) {
       assertValidSkin(skin);
       const storage = getStorage(options.storage);
       const expectedBefore = knownRevisions.get(PROFILE_COLLECTION);
-      const { data: profile, revision } = readAndValidateProfile(storage);
+      const { data: profile, revision } = readAndValidateProfile(storage, { track: false });
       if (expectedBefore !== undefined && revision !== expectedBefore) {
         throw new StorageConflictError(PROFILE_COLLECTION, expectedBefore, revision);
       }

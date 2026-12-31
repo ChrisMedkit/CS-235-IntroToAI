@@ -60,6 +60,7 @@ const LABELS = {
 };
 const LIST_TYPES = new Set(["bullet", "number", "todo"]);
 const PLAIN_TYPES = new Set(["code", "math"]); // stored as plain text, no formatting
+const VALID_BLOCK_TYPES = new Set([...Object.keys(LABELS), "divider"]);
 
 // Key and pages exist only in memory while unlocked; lock() drops them.
 let key = null;
@@ -77,10 +78,80 @@ let listeners = null;
 let conflictCopyId = null;
 let syncedPageSnapshots = new Map();
 let pendingPagehideLock = false;
-let pendingRecoveryDraft = null;
+let pendingRecoveryDraft = null; // holds ONLY encrypted ciphertext + vault metadata, never plaintext
+let stashingDraft = null;
 
 const current = () => pages.find((p) => p.id === currentId);
 const newBlock = (type = "text", text = "") => ({ id: crypto.randomUUID(), type, text });
+
+function normalizeBlock(raw) {
+  if (!isPlainObject(raw)) return null;
+  const type = typeof raw.type === "string" && VALID_BLOCK_TYPES.has(raw.type) ? raw.type : "text";
+  const id = typeof raw.id === "string" && raw.id.length > 0 ? raw.id : crypto.randomUUID();
+  if (type === "divider") return { id, type };
+  const block = {
+    id,
+    type,
+    text: typeof raw.text === "string" ? raw.text : "",
+  };
+  if (typeof raw.html === "string" && !PLAIN_TYPES.has(type)) {
+    block.html = raw.html;
+  }
+  if (type === "todo") {
+    block.checked = Boolean(raw.checked);
+  }
+  if (type === "toggle") {
+    block.body = typeof raw.body === "string" ? raw.body : "";
+    block.open = Boolean(raw.open);
+  }
+  return block;
+}
+
+function normalizePages(rawPages) {
+  if (!Array.isArray(rawPages)) throw new Error("Invalid pages");
+  const now = Date.now();
+  const seenIds = new Set();
+  const normalized = [];
+  for (let i = 0; i < rawPages.length; i++) {
+    const raw = rawPages[i];
+    if (!isPlainObject(raw)) continue;
+    let id = typeof raw.id === "string" && raw.id.length > 0 ? raw.id : crypto.randomUUID();
+    if (seenIds.has(id)) id = crypto.randomUUID();
+    seenIds.add(id);
+    const blocks = Array.isArray(raw.blocks) ? raw.blocks.map(normalizeBlock).filter(Boolean) : [];
+    normalized.push({
+      id,
+      parentId: typeof raw.parentId === "string" && raw.parentId.length > 0 ? raw.parentId : null,
+      order: Number.isFinite(raw.order) ? raw.order : i,
+      icon: typeof raw.icon === "string" && raw.icon.length > 0 ? raw.icon : "📄",
+      title: typeof raw.title === "string" ? raw.title : "",
+      blocks,
+      favorite: Boolean(raw.favorite),
+      trashed: Boolean(raw.trashed),
+      createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+      updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+    });
+  }
+  const byId = new Map(normalized.map((p) => [p.id, p]));
+  for (const page of normalized) {
+    if (page.parentId === null) continue;
+    if (!byId.has(page.parentId) || page.parentId === page.id) {
+      page.parentId = null;
+      continue;
+    }
+    const path = new Set([page.id]);
+    let cur = byId.get(page.parentId);
+    while (cur) {
+      if (path.has(cur.id)) {
+        page.parentId = null;
+        break;
+      }
+      path.add(cur.id);
+      cur = cur.parentId !== null ? byId.get(cur.parentId) : null;
+    }
+  }
+  return normalized;
+}
 
 /* ---------------- Lock, unlock, save ---------------- */
 
@@ -187,7 +258,11 @@ async function showLockScreen({ focus = true, preserveError = false } = {}) {
         "Browser storage is blocked (private mode?), so a journal can't be loaded or saved here.";
     } else if (status === "ok" && pendingRecoveryDraft) {
       $("lock-error").textContent =
-        "Your last edit could not be saved locally. Unlock to recover your unsaved draft.";
+        pendingRecoveryDraft.lastSaveError === "conflict"
+          ? "Journal was updated in another tab and locked. Unlock to recover your encrypted unsaved draft."
+          : pendingRecoveryDraft.lastSaveError === "conflict-damaged"
+            ? "Local conflict recovery copy is damaged; your journal was locked. Unlock to recover your encrypted unsaved draft."
+            : "Your last edit could not be saved locally. Unlock to recover your unsaved draft.";
     } else if (status === "ok" && conflictRec.status === "ok" && conflictRec.data.length > 0) {
       $("lock-error").textContent =
         "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
@@ -234,6 +309,7 @@ async function busy(form, message, work) {
 
 /** First run: passwords match + length >= 8; random salt; derive key; save an empty vault. */
 async function setup(password, confirm) {
+  clearLockInputs(); // don't leave passwords in DOM inputs during PBKDF2 or on error
   if (password.length < 8) return void ($("lock-error").textContent = "Use at least 8 characters.");
   if (password !== confirm)
     return void ($("lock-error").textContent = "The two passwords don't match.");
@@ -370,6 +446,17 @@ async function unlock(password) {
   clearLockInputs(); // don't leave it in the DOM either way
   const myEpoch = lockEpoch;
   await busy($("unlock-form"), "Unlocking…", async () => {
+    if (stashingDraft) {
+      try {
+        await stashingDraft;
+      } catch {
+        /* ignore stash errors */
+      }
+      if (myEpoch !== lockEpoch) {
+        $("lock-error").textContent = "";
+        return;
+      }
+    }
     const { data: stored, revision, status } = await loadRecord("journal-vault", null, {
       validate: isValidVault,
     });
@@ -390,7 +477,9 @@ async function unlock(password) {
       return;
     }
     try {
-      await decryptJSON(k, stored.check);
+      if ((await decryptJSON(k, stored.check)) !== "christopia") {
+        throw new Error("Invalid check");
+      }
     } catch {
       $("lock-error").textContent = "Wrong password.";
       $("unlock-password").focus();
@@ -399,8 +488,7 @@ async function unlock(password) {
     let decryptedPages;
     try {
       const decrypted = await decryptJSON(k, stored.pages);
-      if (!Array.isArray(decrypted)) throw new Error("Invalid pages");
-      decryptedPages = decrypted;
+      decryptedPages = normalizePages(decrypted);
     } catch {
       $("lock-error").textContent =
         "Your password is right, but the saved pages are damaged and can't be read.";
@@ -424,7 +512,7 @@ async function unlock(password) {
     }
 
     const decryptedDrafts = [];
-    const redundantIds = [];
+    let redundantIds = [];
     let undecryptableCount = 0;
 
     if (conflictRec.status === "ok" && conflictRec.data.length > 0) {
@@ -447,7 +535,13 @@ async function unlock(password) {
           }
           const payload = await decryptJSON(entryKey, entry.payload);
           if (isPlainObject(payload) && Array.isArray(payload.pages)) {
-            decryptedDrafts.push({ id: entry.id, payload });
+            decryptedDrafts.push({
+              id: entry.id,
+              payload: {
+                ...payload,
+                pages: normalizePages(payload.pages),
+              },
+            });
           } else {
             undecryptableCount += 1;
           }
@@ -481,10 +575,26 @@ async function unlock(password) {
           $("lock-error").textContent = "";
           return;
         }
-        await decryptJSON(draftKey, pendingRecoveryDraft.vault.check);
-        inMemoryDraft = pendingRecoveryDraft;
+        if ((await decryptJSON(draftKey, pendingRecoveryDraft.vault.check)) !== "christopia") {
+          throw new Error("Invalid draft check");
+        }
+        const draftPayload = await decryptJSON(draftKey, pendingRecoveryDraft.payload);
+        if (myEpoch !== lockEpoch) {
+          decryptedPages = null;
+          $("lock-error").textContent = "";
+          return;
+        }
+        if (isPlainObject(draftPayload) && Array.isArray(draftPayload.pages)) {
+          inMemoryDraft = {
+            pages: normalizePages(draftPayload.pages),
+            changedIds: Array.isArray(draftPayload.changedIds) ? draftPayload.changedIds : null,
+            currentId: typeof draftPayload.currentId === "string" ? draftPayload.currentId : null,
+            vaultRevision: pendingRecoveryDraft.vaultRevision,
+            lastSaveError: pendingRecoveryDraft.lastSaveError,
+          };
+        }
       } catch {
-        // Different password or invalid draft check; do not merge into this vault.
+        // Different password or invalid draft check/payload; do not merge into this vault.
       }
     }
 
@@ -534,14 +644,24 @@ async function unlock(password) {
       recoveredPages = mergeResult.addedPages;
       restoredDirect = mergeResult.restoredDirect;
       consumedIds = mergeResult.consumed;
-      redundantIds.push(...mergeResult.redundant);
+      redundantIds = [...mergeResult.redundant];
 
       if (recoveredPages.length > 0 || restoredDirect) {
         let savedMerged = false;
         let workingPages = mergeResult.workingPages;
         for (let attempt = 0; attempt < 4; attempt++) {
+          if (myEpoch !== lockEpoch) {
+            decryptedPages = null;
+            $("lock-error").textContent = "";
+            return;
+          }
           try {
             const encrypted = { ...activeVault, pages: await encryptJSON(k, workingPages) };
+            if (myEpoch !== lockEpoch) {
+              decryptedPages = null;
+              $("lock-error").textContent = "";
+              return;
+            }
             const saved = await saveRecord("journal-vault", encrypted, activeRevision);
             activeVault = encrypted;
             activeRevision = saved.revision;
@@ -551,6 +671,11 @@ async function unlock(password) {
           } catch (err) {
             if (!isConflictError(err) || attempt === 3) break;
             const reloaded = await loadRecord("journal-vault", null, { validate: isValidVault });
+            if (myEpoch !== lockEpoch) {
+              decryptedPages = null;
+              $("lock-error").textContent = "";
+              return;
+            }
             if (reloaded.status !== "ok") break;
             try {
               const latestKey =
@@ -563,8 +688,15 @@ async function unlock(password) {
                       fromBase64(reloaded.data.salt),
                       reloaded.data.iterations ?? PBKDF2_ITERATIONS,
                     );
-              const latestPages = await decryptJSON(latestKey, reloaded.data.pages);
-              if (!Array.isArray(latestPages)) break;
+              if (myEpoch !== lockEpoch) {
+                decryptedPages = null;
+                $("lock-error").textContent = "";
+                return;
+              }
+              if ((await decryptJSON(latestKey, reloaded.data.check)) !== "christopia") {
+                break;
+              }
+              const latestPages = normalizePages(await decryptJSON(latestKey, reloaded.data.pages));
               k = latestKey;
               activeVault = reloaded.data;
               activeRevision = reloaded.revision;
@@ -573,6 +705,7 @@ async function unlock(password) {
               recoveredPages = mergeResult.addedPages;
               restoredDirect = mergeResult.restoredDirect;
               consumedIds = mergeResult.consumed;
+              redundantIds = [...mergeResult.redundant];
             } catch {
               break;
             }
@@ -581,6 +714,11 @@ async function unlock(password) {
 
         if (savedMerged) {
           if (inMemoryDraft) pendingRecoveryDraft = null;
+          if (myEpoch !== lockEpoch) {
+            decryptedPages = null;
+            $("lock-error").textContent = "";
+            return;
+          }
           await removeConflictEntries([...consumedIds, ...redundantIds]);
         } else {
           // Keep journal-conflict intact so nothing is discarded; keep merged edits dirty in memory.
@@ -603,6 +741,11 @@ async function unlock(password) {
           return;
         }
       } else if (redundantIds.length > 0) {
+        if (myEpoch !== lockEpoch) {
+          decryptedPages = null;
+          $("lock-error").textContent = "";
+          return;
+        }
         await removeConflictEntries(redundantIds);
       }
     }
@@ -656,17 +799,37 @@ function openApp(k, v, revision) {
   openPage(first.id);
 }
 
-function stashPendingRecoveryDraft() {
-  if (!key || !vault || !Array.isArray(pages)) return;
-  if (!dirty && !lastSaveError) return;
-  pendingRecoveryDraft = {
-    pages: structuredClone(pages),
-    changedIds: changedPageIds(pages, syncedPageSnapshots),
-    vault: structuredClone(vault),
-    vaultRevision,
-    currentId,
-    lastSaveError,
-  };
+async function stashPendingRecoveryDraft(
+  k = key,
+  v = vault,
+  snapshotPages = pages,
+  snapshotChangedIds = null,
+  snapshotRevision = vaultRevision,
+  snapshotCurrentId = currentId,
+  snapshotError = lastSaveError,
+) {
+  if (!k || !v || !Array.isArray(snapshotPages)) return false;
+  try {
+    const changedIds = snapshotChangedIds ?? changedPageIds(snapshotPages, syncedPageSnapshots);
+    const payload = await encryptJSON(k, {
+      pages: snapshotPages,
+      changedIds,
+      currentId: snapshotCurrentId,
+    });
+    pendingRecoveryDraft = {
+      payload,
+      vault: {
+        salt: v.salt,
+        iterations: v.iterations ?? PBKDF2_ITERATIONS,
+        check: structuredClone(v.check),
+      },
+      vaultRevision: snapshotRevision,
+      lastSaveError: snapshotError,
+    };
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let saveTimer = null;
@@ -677,7 +840,7 @@ let locking = null;
 let dirty = false;
 let lastSaveError = null;
 
-/** Drop key + pages from memory, clear the editor DOM, show the lock screen. Returns true if locked. */
+/** Drop key + pages from memory, clear the editor DOM, show the lock screen. Always locks cleanly. */
 async function lock({ focus = true } = {}) {
   if (locking) return locking;
   locking = (async () => {
@@ -693,18 +856,26 @@ async function lock({ focus = true } = {}) {
     while (dirty && key && !lastSaveError) {
       await flush();
     }
-    if (dirty) {
-      // Locking drops the pages from memory: never do that while edits exist only there.
-      setSaveStatus(
-        lastSaveError === "conflict"
-          ? "Not saved (journal updated in another tab or window), so not locked: your draft is kept open."
-          : lastSaveError === "conflict-damaged"
-            ? "Not saved (local conflict recovery store is damaged), so not locked: your draft is kept open."
-            : "Not saved, so not locked: free up browser storage, then lock again",
+    if (dirty && key) {
+      // Encrypt the unsaved draft with the active key before dropping decrypted plaintext & key.
+      const stashed = await stashPendingRecoveryDraft(
+        key,
+        vault,
+        structuredClone(pages),
+        changedPageIds(pages, syncedPageSnapshots),
+        vaultRevision,
+        currentId,
+        lastSaveError ?? "storage",
       );
-      return false;
+      clearDecryptedState({ showLock: true });
+      await showLockScreen({ focus });
+      if (!stashed && $("lock-error")) {
+        $("lock-error").textContent =
+          "Your journal was locked, but the last unsaved edit could not be preserved.";
+      }
+      return true;
     }
-    clearDecryptedState();
+    clearDecryptedState({ showLock: true });
     await showLockScreen({ focus });
     return true;
   })();
@@ -869,9 +1040,30 @@ async function persist(k, v, snapshot, changedIds) {
             "An encrypted conflicting draft copy is saved locally. Unlock to recover it.";
         }
       } else {
-        stashPendingRecoveryDraft();
+        const draftKey = key;
+        const draftVault = vault;
+        const draftPages = structuredClone(pages);
+        const draftChangedIds = changedPageIds(pages, syncedPageSnapshots);
+        const draftRevision = vaultRevision;
+        const draftCurrentId = currentId;
+        const draftError = lastSaveError ?? "storage";
         clearDecryptedState({ showLock: true });
-        showLockScreen({ focus: false });
+        const stashTask = (async () => {
+          await stashPendingRecoveryDraft(
+            draftKey,
+            draftVault,
+            draftPages,
+            draftChangedIds,
+            draftRevision,
+            draftCurrentId,
+            draftError,
+          );
+          await showLockScreen({ focus: false });
+        })();
+        stashingDraft = stashTask;
+        void stashTask.finally(() => {
+          if (stashingDraft === stashTask) stashingDraft = null;
+        });
       }
     }
   }
@@ -930,16 +1122,27 @@ function addPage(parentId) {
 
 /** The page and every page under it. */
 function withDescendants(id) {
-  const out = [id];
-  for (let i = 0; i < out.length; i++)
-    for (const p of pages) if (p.parentId === out[i]) out.push(p.id);
-  return pages.filter((p) => out.includes(p.id));
+  const visited = new Set([id]);
+  const queue = [id];
+  for (let i = 0; i < queue.length; i++) {
+    const parentId = queue[i];
+    for (const p of pages) {
+      if (p.parentId === parentId && !visited.has(p.id)) {
+        visited.add(p.id);
+        queue.push(p.id);
+      }
+    }
+  }
+  return pages.filter((p) => visited.has(p.id));
 }
 
 function ancestors(page) {
   const chain = [];
-  for (let p = page; p && chain.length < 50; p = pages.find((x) => x.id === p.parentId))
+  const seen = new Set();
+  for (let p = page; p && !seen.has(p.id) && chain.length < 50; p = pages.find((x) => x.id === p.parentId)) {
+    seen.add(p.id);
     chain.unshift(p);
+  }
   return chain;
 }
 
@@ -1737,13 +1940,15 @@ function init() {
     async (e) => {
       if (!e.persisted) return;
       pendingPagehideLock = false;
-      if (key) {
-        const locked = await lock({ focus: false });
-        if (!locked && key) {
-          stashPendingRecoveryDraft();
-          clearDecryptedState({ showLock: true });
-          await showLockScreen({ focus: false });
+      if (stashingDraft) {
+        try {
+          await stashingDraft;
+        } catch {
+          /* ignore */
         }
+      }
+      if (key) {
+        await lock({ focus: false });
       } else {
         clearLockInputs();
         await showLockScreen({ focus: false });

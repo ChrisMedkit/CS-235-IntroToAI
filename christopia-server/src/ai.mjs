@@ -1,5 +1,5 @@
 import http from "node:http";
-import { isPlainObject } from "./store.mjs";
+import { hasForbiddenPrototypeKey, isPlainObject } from "./store.mjs";
 
 export const OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat";
 
@@ -124,9 +124,14 @@ export function defaultOllamaTransport(payload, opts = {}) {
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    let wallTimer = null;
     const finish = (err, value) => {
       if (settled) return;
       settled = true;
+      if (wallTimer) {
+        clearTimeout(wallTimer);
+        wallTimer = null;
+      }
       if (err) reject(err);
       else resolve(value);
     };
@@ -154,6 +159,20 @@ export function defaultOllamaTransport(payload, opts = {}) {
           return;
         }
 
+        const declaredLength = Number(res.headers["content-length"]);
+        if (Number.isFinite(declaredLength) && declaredLength > maxResponseBytes) {
+          res.destroy();
+          req.destroy();
+          finish(
+            new AiError(
+              502,
+              "ai_response_too_large",
+              `Local AI response exceeds ${maxResponseBytes} bytes.`
+            )
+          );
+          return;
+        }
+
         const chunks = [];
         let total = 0;
 
@@ -161,6 +180,7 @@ export function defaultOllamaTransport(payload, opts = {}) {
           total += chunk.length;
           if (total > maxResponseBytes) {
             res.destroy();
+            req.destroy();
             finish(
               new AiError(
                 502,
@@ -188,6 +208,12 @@ export function defaultOllamaTransport(payload, opts = {}) {
         });
       }
     );
+
+    wallTimer = setTimeout(() => {
+      req.destroy();
+      finish(new AiError(503, "ai_offline", "Local AI request timed out."));
+    }, timeoutMs);
+    wallTimer.unref?.();
 
     req.on("timeout", () => {
       req.destroy();
@@ -296,12 +322,7 @@ function isRelevantToQuery(question, evidenceText) {
   return matched >= minRequired;
 }
 
-function extractVerbatimSlice(excerptText, candidateQuote) {
-  const normQuote = candidateQuote.trim().replace(/\s+/g, " ");
-  if (!normQuote || extractMeaningfulTokens(normQuote).length === 0) {
-    return null;
-  }
-
+function normalizeExcerptForMatching(excerptText) {
   let normText = "";
   const origStarts = [];
   const origEnds = [];
@@ -330,9 +351,25 @@ function extractVerbatimSlice(excerptText, candidateQuote) {
     origEnds.pop();
   }
 
+  return {
+    raw: excerptText,
+    normText,
+    normLower: normText.toLowerCase(),
+    origStarts,
+    origEnds,
+  };
+}
+
+function extractVerbatimSlice(normalizedExcerpt, candidateQuote) {
+  const normQuote = candidateQuote.trim().replace(/\s+/g, " ");
+  if (!normQuote || extractMeaningfulTokens(normQuote).length === 0) {
+    return null;
+  }
+
+  const { raw, normText, normLower, origStarts, origEnds } = normalizedExcerpt;
   let idx = normText.indexOf(normQuote);
   if (idx === -1) {
-    idx = normText.toLowerCase().indexOf(normQuote.toLowerCase());
+    idx = normLower.indexOf(normQuote.toLowerCase());
   }
   if (idx === -1) {
     return null;
@@ -340,7 +377,7 @@ function extractVerbatimSlice(excerptText, candidateQuote) {
 
   const start = origStarts[idx];
   const end = origEnds[idx + normQuote.length - 1];
-  return excerptText.slice(start, end);
+  return raw.slice(start, end);
 }
 
 function buildMessages(question, excerpts) {
@@ -423,14 +460,16 @@ function buildGroundedResult(question, excerpts, parsedContent, uniqueCitations)
     };
   }
 
-  const excerptById = new Map(excerpts.map((excerpt) => [excerpt.id, excerpt]));
+  const normalizedExcerptsById = new Map(
+    excerpts.map((excerpt) => [excerpt.id, normalizeExcerptForMatching(excerpt.text)])
+  );
   const verifiedQuotes = [];
 
   for (const candidate of candidateQuotes) {
     for (const id of uniqueCitations) {
-      const excerpt = excerptById.get(id);
-      if (!excerpt) continue;
-      const verbatim = extractVerbatimSlice(excerpt.text, candidate);
+      const normalizedExcerpt = normalizedExcerptsById.get(id);
+      if (!normalizedExcerpt) continue;
+      const verbatim = extractVerbatimSlice(normalizedExcerpt, candidate);
       if (!verbatim) continue;
       const alreadyIncluded = verifiedQuotes.some(
         (item) => item.excerptId === id && item.text.includes(verbatim)
@@ -504,7 +543,11 @@ export async function askAi(rawBody, options = {}) {
     maxResponseBytes: options.maxResponseBytes ?? AI_LIMITS.maxResponseBytes,
   });
 
-  if (!isPlainObject(rawResponse) || !isPlainObject(rawResponse.message)) {
+  if (
+    !isPlainObject(rawResponse) ||
+    hasForbiddenPrototypeKey(rawResponse) ||
+    !isPlainObject(rawResponse.message)
+  ) {
     throw new AiError(502, "ai_invalid_response", "Local AI response is missing message content.");
   }
   if (typeof rawResponse.message.content !== "string") {
@@ -518,8 +561,8 @@ export async function askAi(rawBody, options = {}) {
     throw new AiError(502, "ai_invalid_response", "Local AI message content must be valid JSON.");
   }
 
-  if (!isPlainObject(parsedContent)) {
-    throw new AiError(502, "ai_invalid_response", "Local AI JSON must be an object.");
+  if (!isPlainObject(parsedContent) || hasForbiddenPrototypeKey(parsedContent)) {
+    throw new AiError(502, "ai_invalid_response", "Local AI JSON must be a safe object.");
   }
 
   let citations;

@@ -52,6 +52,10 @@ export function validateToken(
   if (typeof rawToken !== "string" || rawToken.trim().length === 0) {
     throw createError ? createError(message) : new Error(message);
   }
+  if (/[\r\n]/.test(rawToken)) {
+    const crlfMessage = "Token must not contain CR or LF characters.";
+    throw createError ? createError(crlfMessage) : new Error(crlfMessage);
+  }
   return rawToken.trim();
 }
 

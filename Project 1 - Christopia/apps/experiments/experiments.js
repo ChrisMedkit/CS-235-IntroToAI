@@ -94,9 +94,18 @@ function formatTimestamp(value) {
  *   refresh?: () => Promise<any> | any,
  *   getBaseUrl?: () => string,
  *   recoveryStorage?: Storage | null,
+ *   onAuthExpired?: (info: { error?: string }) => void,
  * }} options
  */
-export function createExperiments({ root, client, notify, refresh, getBaseUrl, recoveryStorage } = {}) {
+export function createExperiments({
+  root,
+  client,
+  notify,
+  refresh,
+  getBaseUrl,
+  recoveryStorage,
+  onAuthExpired,
+} = {}) {
   if (!root || typeof root.append !== "function") {
     throw new TypeError("createExperiments requires a valid root element.");
   }
@@ -547,6 +556,42 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl, r
     if (destroyed) return;
     const snap = syncState?.snapshot || null;
 
+    if (syncState.status === "auth_expired") {
+      // Preserve any opted-in local recovery draft on session expiry (do NOT call recovery.clearDraft).
+      docGen += 1;
+      historyGen += 1;
+      mode = "draft";
+      isDirty = false;
+      hadPending = false;
+      pendingSaveMeta = null;
+      pendingRecovery = null;
+      editBaseRevision = null;
+      lastEditorRevision = null;
+      lastEditorId = null;
+      lastSharedId = null;
+      lastReportedRevision = null;
+      lastReportedId = null;
+      historyItems = [];
+      titleInput.value = "";
+      editor.clear();
+      editor.setReadOnly(false);
+      reportUi.clear();
+      renderHistoryList();
+      renderStatusAndControls(syncState);
+      safeNotify(
+        syncState.error ||
+          "Session expired. Opted-in local recovery drafts were preserved — sign in again.",
+      );
+      if (typeof onAuthExpired === "function") {
+        try {
+          onAuthExpired({ error: syncState.error });
+        } catch {
+          // Ignore callback errors.
+        }
+      }
+      return;
+    }
+
     if (syncState.status === "revoked") {
       if (lastSharedId && currentUsername) {
         recovery.clearDraft({
@@ -669,7 +714,10 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl, r
     const status = syncState?.status || "idle";
 
     statusTextEl.className = "exp-status-text";
-    if (status === "revoked") {
+    if (status === "auth_expired") {
+      statusTextEl.classList.add("exp-status-text--revoked");
+      statusTextEl.textContent = `Status: auth expired${syncState?.error ? ` — ${syncState.error}` : ""}`;
+    } else if (status === "revoked") {
       statusTextEl.classList.add("exp-status-text--revoked");
       statusTextEl.textContent = `Status: revoked${syncState?.error ? ` — ${syncState.error}` : ""}`;
     } else if (mode === "shared" && snap) {
@@ -1450,6 +1498,13 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl, r
 
   async function open(id) {
     if (destroyed) return null;
+    const activeSync = ensureSync();
+    if (activeSync.getState().pending !== null) {
+      const err = new Error("Cannot switch experiments while local changes are pending.");
+      err.code = "PENDING_CHANGES";
+      safeNotify(err.message);
+      throw err;
+    }
     const mySessionGen = sessionGen;
     const myDocGen = ++docGen;
     const myOpenGen = ++openGen;
@@ -1457,7 +1512,6 @@ export function createExperiments({ root, client, notify, refresh, getBaseUrl, r
     pendingSaveMeta = null;
     pendingRecovery = null;
     hadPending = false;
-    const activeSync = ensureSync();
     try {
       const snap = await activeSync.open(id);
       if (

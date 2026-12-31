@@ -56,7 +56,7 @@ state.playing=!state.playing;syncUi();ensureFrameOrLoop();setStatus(state.playin
 function restartProgram(){if(state.destroyed||!state.powered)return;const ch=currentChannel();if(ch.kind==="video"){if(!state.videoLoaded)return;video.currentTime=0;state.videoCurrentTime=0;syncUi();setStatus(`Rewound ${state.videoFileName} to 00:00.`);return;}
 state.simTime=0;syncUi();ensureFrameOrLoop();setStatus(`Restarted ${ch.label}.`);}
 function toggleMute(){if(state.destroyed||!state.powered)return;state.muted=!state.muted;video.muted=state.muted;syncUi();setStatus(state.muted?"Audio muted.":"Audio unmuted.");}
-function ejectLocalVideo(){if(!state.videoLoaded)return;try{video.pause?.();video.removeAttribute?.("src");video.src="";video.load?.();}catch{}
+function ejectLocalVideo(){if(!state.videoLoaded)return;try{video.pause?.();video.removeAttribute?.("src");video.load?.();}catch{}
 revokeObjectUrl();state.videoLoaded=false;state.videoFileName="";state.videoDuration=0;state.videoCurrentTime=0;if(state.channelId==="local"){state.playing=false;}
 fileInput.value="";fileMeta.textContent="No local tape loaded (device-only, zero uploads).";syncUi();setStatus("Ejected local video tape.");}
 function loadLocalVideoFile(file){if(state.destroyed||!file)return;if(!isVideoFile(file)){const errMsg="Unsupported file. Please choose a local video file.";setStatus(errMsg);emit(errMsg,"error");return;}
@@ -73,7 +73,7 @@ if(currentChannel().kind==="video"){state.playing=false;}}
 syncUi();}
 function resume(){if(state.destroyed||!state.suspended)return;state.suspended=false;syncUi();ensureFrameOrLoop();}
 function destroy(){if(state.destroyed)return;state.destroyed=true;state.suspended=true;stopRaf();clearAllTimers();for(const cleanup of cleanups.splice(0)){try{cleanup();}catch{}}
-try{video.pause?.();video.removeAttribute?.("src");video.src="";video.load?.();}catch{}
+try{video.pause?.();video.removeAttribute?.("src");video.load?.();}catch{}
 revokeObjectUrl();if(typeof root.replaceChildren==="function"){root.replaceChildren();}else{root.innerHTML="";}}
 return{suspend,resume,destroy,setReducedMotion};}
 Object.defineProperties(__exp,{"TV_CHANNELS":{enumerable:true,get:()=>TV_CHANNELS},"mount":{enumerable:true,get:()=>mount}});});

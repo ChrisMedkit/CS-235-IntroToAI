@@ -1,6 +1,12 @@
 // Typed data exchange (A5), shared-state protection (A7), and Drive integration (A8)
 // for non-social desktop app windows. Social tools are strictly excluded.
-import { getTool, isAllowedApp, getSameOriginDoc, waitForWindowDoc } from "../../core/security/frame-access.js";
+import {
+  getTool,
+  isAllowedApp,
+  getSameOriginDoc,
+  waitForFrameLoad,
+  waitForWindowDoc,
+} from "../../core/security/frame-access.js";
 import { el } from "../../shared/components/dom.js";
 import { validateRecord, destinations, convertRecord } from "../../shared/contracts/records.js";
 
@@ -224,6 +230,10 @@ export function installFiles(shell) {
   const replacingWindows = new WeakSet();
   /** @type {Set<MutationObserver>} */
   const observers = new Set();
+  /** @type {Map<Element, {ac: AbortController, docAc: AbortController|null, observer: MutationObserver|null}>} */
+  const windowCleanups = new Map();
+  /** @type {WeakSet<Element>} */
+  const observedParents = new WeakSet();
   /** @type {Map<string, string>} instanceId -> appId for known non-social shell windows */
   const knownInstances = new Map();
 
@@ -231,6 +241,60 @@ export function installFiles(shell) {
   let activeDrag = null;
   let openMenuGroup = null;
   let openDialog = null;
+
+  function listenWithSignal(target, type, handler, options, signal) {
+    if (!target?.addEventListener || signal?.aborted) return;
+    const opts =
+      typeof options === "boolean"
+        ? { capture: options, signal }
+        : options && typeof options === "object"
+          ? { ...options, signal }
+          : { signal };
+    target.addEventListener(type, handler, opts);
+    signal?.addEventListener?.(
+      "abort",
+      () => {
+        target.removeEventListener?.(type, handler, opts);
+      },
+      { once: true },
+    );
+  }
+
+  function unmountWindow(win) {
+    const entry = windowCleanups.get(win);
+    if (!entry) return;
+    windowCleanups.delete(win);
+    mountedWindows.delete(win);
+    entry.docAc?.abort();
+    entry.docAc = null;
+    entry.ac.abort();
+    entry.observer?.disconnect();
+    entry.observer = null;
+    fileMeta.delete(win);
+    editGenerations.delete(win);
+    docGenerations.delete(win);
+    programmaticWriteDepth.delete(win);
+    saveQueues.delete(win);
+    replacingWindows.delete(win);
+    if (activeDrag?.sourceWin === win) activeDrag = null;
+  }
+
+  function pruneDetachedWindows() {
+    const liveApps = new Set(shell.apps?.() ?? []);
+    for (const win of [...windowCleanups.keys()]) {
+      if (win.isConnected === false || !liveApps.has(win)) {
+        unmountWindow(win);
+      }
+    }
+  }
+
+  function observeParentContainer(parent) {
+    if (!parent || typeof MutationObserver !== "function" || observedParents.has(parent)) return;
+    observedParents.add(parent);
+    const parentObserver = new MutationObserver(() => pruneDetachedWindows());
+    parentObserver.observe(parent, { childList: true });
+    observers.add(parentObserver);
+  }
 
   const getEditGen = (win) => editGenerations.get(win) ?? 0;
   const bumpEditGen = (win) => {
@@ -858,24 +922,28 @@ export function installFiles(shell) {
       if (frame) {
         const src = frame.getAttribute("src");
         const loadedRealUrl = /^https?:$|^file:$/i.test(frame.contentWindow?.location?.protocol ?? "");
-        if (frame.hasAttribute("srcdoc")) {
-          const reloadPromise = new Promise((resolve) => {
-            frame.addEventListener("load", resolve, { once: true });
-          });
+        const hasSrcdoc = frame.hasAttribute("srcdoc");
+        if (hasSrcdoc || (src && loadedRealUrl)) {
+          const reloadPromise = waitForFrameLoad(frame, { win });
+          reloadPromise.catch(() => {});
           win.ready = reloadPromise;
-          frame.srcdoc = frame.srcdoc;
-          await reloadPromise;
-        } else if (src && loadedRealUrl) {
-          const reloadPromise = new Promise((resolve) => {
-            frame.addEventListener("load", resolve, { once: true });
-          });
-          win.ready = reloadPromise;
-          try {
-            frame.contentWindow.location.reload();
-          } catch {
-            frame.src = src;
+          if (hasSrcdoc) {
+            frame.srcdoc = frame.srcdoc;
+          } else {
+            try {
+              frame.contentWindow.location.reload();
+            } catch {
+              frame.src = src;
+            }
           }
-          await reloadPromise;
+          try {
+            await reloadPromise;
+          } catch (err) {
+            if (win.isConnected) {
+              notify(err?.message || "Could not start a new document.");
+            }
+            return false;
+          }
         }
       }
 
@@ -1361,6 +1429,8 @@ export function installFiles(shell) {
   /* ---------------- Window Menubar & Frame Lifecycle ---------------- */
 
   function bindFrameDocument(win, frame) {
+    const winEntry = windowCleanups.get(win);
+    if (!winEntry || winEntry.ac.signal.aborted) return;
     let doc;
     try {
       doc = getSameOriginDoc(win);
@@ -1369,6 +1439,11 @@ export function installFiles(shell) {
     }
     if (!doc || boundDocs.has(doc)) return;
     boundDocs.add(doc);
+
+    winEntry.docAc?.abort();
+    const docAc = new AbortController();
+    winEntry.docAc = docAc;
+    const docSignal = docAc.signal;
 
     const onDocEdit = (e) => {
       if (!win?.isConnected || !isAllowedApp(win.dataset?.appId)) return;
@@ -1379,23 +1454,35 @@ export function installFiles(shell) {
       markDirty(win);
     };
 
-    doc.addEventListener("input", onDocEdit, { capture: true, passive: true });
-    doc.addEventListener("change", onDocEdit, { capture: true, passive: true });
-    doc.addEventListener("pointerdown", () => closeMenus(), true);
-    doc.addEventListener("focusin", () => closeMenus(), true);
-    doc.addEventListener("dragover", (e) => {
-      if (!activeDrag || activeDrag.sourceWin === win) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-    });
-    doc.addEventListener("drop", (e) => {
-      const insideInput = Boolean(e.target?.closest?.("textarea, input, [contenteditable]"));
-      if (!hasTransferSignal(e, { allowAnyText: !insideInput })) return;
-      void handleDropOnWindow(win, e);
-    });
+    listenWithSignal(doc, "input", onDocEdit, { capture: true, passive: true }, docSignal);
+    listenWithSignal(doc, "change", onDocEdit, { capture: true, passive: true }, docSignal);
+    listenWithSignal(doc, "pointerdown", () => closeMenus(), true, docSignal);
+    listenWithSignal(doc, "focusin", () => closeMenus(), true, docSignal);
+    listenWithSignal(
+      doc,
+      "dragover",
+      (e) => {
+        if (!activeDrag || activeDrag.sourceWin === win) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      },
+      undefined,
+      docSignal,
+    );
+    listenWithSignal(
+      doc,
+      "drop",
+      (e) => {
+        const insideInput = Boolean(e.target?.closest?.("textarea, input, [contenteditable]"));
+        if (!hasTransferSignal(e, { allowAnyText: !insideInput })) return;
+        void handleDropOnWindow(win, e);
+      },
+      undefined,
+      docSignal,
+    );
   }
 
-  function buildMenuGroup(label, items) {
+  function buildMenuGroup(label, items, signal) {
     const trigger = el("button", {
       type: "button",
       className: "menubar-trigger",
@@ -1416,10 +1503,16 @@ export function installFiles(shell) {
         role: "menuitem",
         textContent: entry.label,
       });
-      btn.addEventListener("click", () => {
-        closeMenus();
-        void entry.action();
-      });
+      listenWithSignal(
+        btn,
+        "click",
+        () => {
+          closeMenus();
+          void entry.action();
+        },
+        undefined,
+        signal,
+      );
       dropdown.append(btn);
     }
 
@@ -1437,30 +1530,48 @@ export function installFiles(shell) {
       if (focusFirst) dropdown.querySelector('[role="menuitem"]')?.focus();
     };
 
-    trigger.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openMenu(false);
-    });
-    trigger.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        openMenu(true);
-      }
-    });
-    dropdown.addEventListener("keydown", (e) => {
-      const menuItems = [...dropdown.querySelectorAll('[role="menuitem"]')];
-      const idx = menuItems.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        menuItems[(idx + 1) % menuItems.length]?.focus();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        menuItems[(idx - 1 + menuItems.length) % menuItems.length]?.focus();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        closeMenus({ restoreFocus: true });
-      }
-    });
+    listenWithSignal(
+      trigger,
+      "click",
+      (e) => {
+        e.stopPropagation();
+        openMenu(false);
+      },
+      undefined,
+      signal,
+    );
+    listenWithSignal(
+      trigger,
+      "keydown",
+      (e) => {
+        if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openMenu(true);
+        }
+      },
+      undefined,
+      signal,
+    );
+    listenWithSignal(
+      dropdown,
+      "keydown",
+      (e) => {
+        const menuItems = [...dropdown.querySelectorAll('[role="menuitem"]')];
+        const idx = menuItems.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          menuItems[(idx + 1) % menuItems.length]?.focus();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          menuItems[(idx - 1 + menuItems.length) % menuItems.length]?.focus();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closeMenus({ restoreFocus: true });
+        }
+      },
+      undefined,
+      signal,
+    );
 
     return group;
   }
@@ -1473,6 +1584,12 @@ export function installFiles(shell) {
     injectStylesheet();
     mountedWindows.add(win);
     registerInstance(win);
+
+    const winAc = new AbortController();
+    const { signal } = winAc;
+    const winEntry = { ac: winAc, docAc: null, observer: null };
+    windowCleanups.set(win, winEntry);
+    observeParentContainer(win.parentNode);
 
     const tool = getTool(win.dataset.appId);
     const fileItems = [
@@ -1492,8 +1609,8 @@ export function installFiles(shell) {
       { label: "Open With…", action: () => openWithFromWindow(win) },
     ];
 
-    const fileGroup = buildMenuGroup("File", fileItems);
-    const editGroup = buildMenuGroup("Edit", editItems);
+    const fileGroup = buildMenuGroup("File", fileItems, signal);
+    const editGroup = buildMenuGroup("Edit", editItems, signal);
     const docStatus = el("span", { className: "menubar-doc", textContent: "Untitled" });
     const dragChip = el("button", {
       type: "button",
@@ -1514,57 +1631,75 @@ export function installFiles(shell) {
     );
     menubar.setAttribute("aria-label", `${tool.name} menu`);
 
-    menubar.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      const triggers = [...menubar.querySelectorAll(".menubar-trigger")];
-      const current = openMenuGroup?.trigger ?? document.activeElement;
-      const idx = triggers.indexOf(current);
-      if (idx === -1) return;
-      e.preventDefault();
-      const next = triggers[(idx + (e.key === "ArrowRight" ? 1 : -1) + triggers.length) % triggers.length];
-      if (openMenuGroup) {
-        closeMenus();
-        next.click();
-        next.parentElement.querySelector('[role="menuitem"]')?.focus();
-      } else {
-        next.focus();
-      }
-    });
-
-    dragChip.addEventListener("dragstart", (e) => {
-      closeMenus();
-      try {
-        const record = readWindowRecordSync(win);
-        const envelope = {
-          type: "christopia:transfer",
-          version: 1,
-          origin: window.location.origin,
-          instanceId: win.id,
-          appId: win.dataset.appId,
-          record: cloneValue(record),
-        };
-        const raw = JSON.stringify(envelope);
-        assertSizeLimit(raw, "Drag payload");
-        activeDrag = { sourceWin: win, envelope };
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = "copy";
-          e.dataTransfer.setData(TRANSFER_MIME, raw);
-          e.dataTransfer.setData("application/json", raw);
-          e.dataTransfer.setData("text/plain", raw);
-        }
-        toggleDropOverlays(true, win);
-      } catch (err) {
+    listenWithSignal(
+      menubar,
+      "keydown",
+      (e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const triggers = [...menubar.querySelectorAll(".menubar-trigger")];
+        const current = openMenuGroup?.trigger ?? document.activeElement;
+        const idx = triggers.indexOf(current);
+        if (idx === -1) return;
         e.preventDefault();
+        const next = triggers[(idx + (e.key === "ArrowRight" ? 1 : -1) + triggers.length) % triggers.length];
+        if (openMenuGroup) {
+          closeMenus();
+          next.click();
+          next.parentElement.querySelector('[role="menuitem"]')?.focus();
+        } else {
+          next.focus();
+        }
+      },
+      undefined,
+      signal,
+    );
+
+    listenWithSignal(
+      dragChip,
+      "dragstart",
+      (e) => {
+        closeMenus();
+        try {
+          const record = readWindowRecordSync(win);
+          const envelope = {
+            type: "christopia:transfer",
+            version: 1,
+            origin: window.location.origin,
+            instanceId: win.id,
+            appId: win.dataset.appId,
+            record: cloneValue(record),
+          };
+          const raw = JSON.stringify(envelope);
+          assertSizeLimit(raw, "Drag payload");
+          activeDrag = { sourceWin: win, envelope };
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "copy";
+            e.dataTransfer.setData(TRANSFER_MIME, raw);
+            e.dataTransfer.setData("application/json", raw);
+            e.dataTransfer.setData("text/plain", raw);
+          }
+          toggleDropOverlays(true, win);
+        } catch (err) {
+          e.preventDefault();
+          activeDrag = null;
+          toggleDropOverlays(false);
+          notify(err?.message || "Cannot drag invalid document.");
+        }
+      },
+      undefined,
+      signal,
+    );
+
+    listenWithSignal(
+      dragChip,
+      "dragend",
+      () => {
         activeDrag = null;
         toggleDropOverlays(false);
-        notify(err?.message || "Cannot drag invalid document.");
-      }
-    });
-
-    dragChip.addEventListener("dragend", () => {
-      activeDrag = null;
-      toggleDropOverlays(false);
-    });
+      },
+      undefined,
+      signal,
+    );
 
     const overlay = el("div", {
       className: "files-drop-overlay",
@@ -1572,32 +1707,62 @@ export function installFiles(shell) {
       textContent: `Drop to open in ${tool.name}`,
     });
 
-    overlay.addEventListener("dragenter", (e) => {
-      if (activeDrag?.sourceWin === win) return;
-      e.preventDefault();
-      win.classList.add("files-drop-hover");
-    });
-    overlay.addEventListener("dragover", (e) => {
-      if (activeDrag?.sourceWin === win) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-      win.classList.add("files-drop-hover");
-    });
-    overlay.addEventListener("dragleave", (e) => {
-      if (!overlay.contains(e.relatedTarget)) win.classList.remove("files-drop-hover");
-    });
-    overlay.addEventListener("drop", (e) => void handleDropOnWindow(win, e));
+    listenWithSignal(
+      overlay,
+      "dragenter",
+      (e) => {
+        if (activeDrag?.sourceWin === win) return;
+        e.preventDefault();
+        win.classList.add("files-drop-hover");
+      },
+      undefined,
+      signal,
+    );
+    listenWithSignal(
+      overlay,
+      "dragover",
+      (e) => {
+        if (activeDrag?.sourceWin === win) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+        win.classList.add("files-drop-hover");
+      },
+      undefined,
+      signal,
+    );
+    listenWithSignal(
+      overlay,
+      "dragleave",
+      (e) => {
+        if (!overlay.contains(e.relatedTarget)) win.classList.remove("files-drop-hover");
+      },
+      undefined,
+      signal,
+    );
+    listenWithSignal(overlay, "drop", (e) => void handleDropOnWindow(win, e), undefined, signal);
 
-    win.addEventListener("dragover", (e) => {
-      if (activeDrag?.sourceWin === win) return;
-      if (!hasTransferSignal(e, { allowAnyText: true })) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-    });
-    win.addEventListener("drop", (e) => {
-      if (!hasTransferSignal(e, { allowAnyText: true })) return;
-      void handleDropOnWindow(win, e);
-    });
+    listenWithSignal(
+      win,
+      "dragover",
+      (e) => {
+        if (activeDrag?.sourceWin === win) return;
+        if (!hasTransferSignal(e, { allowAnyText: true })) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      },
+      undefined,
+      signal,
+    );
+    listenWithSignal(
+      win,
+      "drop",
+      (e) => {
+        if (!hasTransferSignal(e, { allowAnyText: true })) return;
+        void handleDropOnWindow(win, e);
+      },
+      undefined,
+      signal,
+    );
 
     win.classList.add("has-menubar");
     win.insertBefore(menubar, frame);
@@ -1605,15 +1770,21 @@ export function installFiles(shell) {
     updateMenubarStatus(win);
 
     if (typeof MutationObserver === "function") {
-      const observer = new MutationObserver(() => updateMenubarStatus(win));
+      const observer = new MutationObserver(() => {
+        if (win.isConnected === false) {
+          unmountWindow(win);
+          return;
+        }
+        updateMenubarStatus(win);
+      });
       observer.observe(win, {
         attributes: true,
         attributeFilter: ["data-dirty", "data-file-id", "data-revision"],
       });
-      observers.add(observer);
+      winEntry.observer = observer;
     }
 
-    frame.addEventListener("load", () => bindFrameDocument(win, frame));
+    listenWithSignal(frame, "load", () => bindFrameDocument(win, frame), undefined, signal);
     if (frame.contentDocument?.readyState === "complete") {
       bindFrameDocument(win, frame);
     }
@@ -1629,6 +1800,7 @@ export function installFiles(shell) {
     if (openTool) preloadDocsForCategory(openTool.category);
     mountWindow(win);
   };
+  const onAstraChange = () => pruneDetachedWindows();
   const onDocPointerDown = (e) => {
     if (openMenuGroup && !openMenuGroup.group.contains(e.target)) {
       closeMenus();
@@ -1649,6 +1821,7 @@ export function installFiles(shell) {
   const onWindowBlur = () => closeMenus();
 
   document.addEventListener("astra:open", onAstraOpen);
+  document.addEventListener("astra:change", onAstraChange);
   document.addEventListener("pointerdown", onDocPointerDown, true);
   document.addEventListener("keydown", onDocKeyDown, true);
   window.addEventListener("blur", onWindowBlur);
@@ -1659,9 +1832,11 @@ export function installFiles(shell) {
 
   cleanupInstall = () => {
     document.removeEventListener("astra:open", onAstraOpen);
+    document.removeEventListener("astra:change", onAstraChange);
     document.removeEventListener("pointerdown", onDocPointerDown, true);
     document.removeEventListener("keydown", onDocKeyDown, true);
     window.removeEventListener("blur", onWindowBlur);
+    for (const win of [...windowCleanups.keys()]) unmountWindow(win);
     for (const observer of observers) observer.disconnect();
     observers.clear();
     dismissDialog(null);

@@ -403,9 +403,14 @@ test("conflict preserves pending and requires explicit resolve('local' | 'remote
   sync.destroy();
 });
 
-test("401, 403, and 404 clear snapshot and pending immediately and stop polling", async (t) => {
+test("401 sets auth_expired while 403 and 404 set revoked; all clear snapshot/pending and stop polling", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const statusCode of [401, 403, 404]) {
+  const cases = [
+    { statusCode: 401, expectedStatus: "auth_expired" },
+    { statusCode: 403, expectedStatus: "revoked" },
+    { statusCode: 404, expectedStatus: "revoked" },
+  ];
+  for (const { statusCode, expectedStatus } of cases) {
     let failWith = null;
     let pollCalls = 0;
 
@@ -432,10 +437,10 @@ test("401, 403, and 404 clear snapshot and pending immediately and stop polling"
     failWith = statusCode;
     await assert.rejects(() => sync.refresh(), new RegExp(`Denied ${statusCode}`));
 
-    const revokedState = sync.getState();
-    assert.equal(revokedState.snapshot, null);
-    assert.equal(revokedState.pending, null);
-    assert.equal(revokedState.status, "revoked");
+    const nextState = sync.getState();
+    assert.equal(nextState.snapshot, null);
+    assert.equal(nextState.pending, null);
+    assert.equal(nextState.status, expectedStatus);
 
     // Polling must have stopped.
     const callsBefore = pollCalls;

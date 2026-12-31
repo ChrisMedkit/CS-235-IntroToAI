@@ -1,3 +1,5 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.mjs";
 import { createAppServer } from "./http.mjs";
 import { Store } from "./store.mjs";
@@ -52,7 +54,7 @@ export async function startServer(overrides = {}) {
   };
 }
 
-const isMain = import.meta.url === `file://${process.argv[1]}`;
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
   startServer()

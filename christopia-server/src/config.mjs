@@ -1,7 +1,9 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+export const MIN_TOKEN_LENGTH = 16;
 
 const SERVER_ROOT = path.resolve(import.meta.dirname, "..");
 export const REPO_ROOT = path.resolve(SERVER_ROOT, "..");
@@ -59,8 +61,30 @@ export function parseExactOrigin(raw) {
   return parsed.origin;
 }
 
+function resolveRealishPathSync(targetPath) {
+  let current = path.resolve(targetPath);
+  const trailing = [];
+
+  while (true) {
+    try {
+      const real = fs.realpathSync(current);
+      return trailing.length === 0 ? real : path.join(real, ...trailing.reverse());
+    } catch (err) {
+      if (!err || err.code !== "ENOENT") {
+        throw err;
+      }
+      const parent = path.dirname(current);
+      if (parent === current) {
+        return path.resolve(targetPath);
+      }
+      trailing.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
 /**
- * Resolve and validate the private data directory (must be outside the repository).
+ * Resolve and validate the private data directory (must be outside the repository, even via symlinks).
  * @param {string | undefined} rawDir
  * @returns {string}
  */
@@ -70,7 +94,9 @@ export function resolveDataDir(rawDir) {
       ? rawDir.trim()
       : path.join(os.homedir(), ".christopia-server", "data");
   const resolved = path.resolve(candidate);
-  if (isPathInside(resolved, REPO_ROOT)) {
+  const realResolved = resolveRealishPathSync(resolved);
+  const realRepoRoot = resolveRealishPathSync(REPO_ROOT);
+  if (isPathInside(resolved, REPO_ROOT) || isPathInside(realResolved, realRepoRoot)) {
     throw new Error(
       `Invalid data directory "${resolved}": private data must reside outside the repository ("${REPO_ROOT}").`
     );
@@ -108,6 +134,11 @@ export function loadConfig(env = process.env, overrides = {}) {
   if (!token) {
     throw new Error(
       "Missing bearer token: set CHRISTOPIA_TOKEN in the environment before starting christopia-server."
+    );
+  }
+  if (token.length < MIN_TOKEN_LENGTH || /[\s\u0000-\u001f\u007f]/.test(token)) {
+    throw new Error(
+      `Invalid bearer token: CHRISTOPIA_TOKEN must be at least ${MIN_TOKEN_LENGTH} non-whitespace characters.`
     );
   }
 
