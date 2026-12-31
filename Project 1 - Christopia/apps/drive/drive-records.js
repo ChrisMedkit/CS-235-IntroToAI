@@ -97,7 +97,8 @@ export function normalizeHistoryEntry(entry, index, fallbackItem) {
       : snapshot?.parentId !== undefined
         ? snapshot.parentId
         : undefined;
+  const trashed = Boolean(entry?.trashed ?? snapshot?.trashed ?? false);
   const updatedAt =
     entry?.updatedAt ?? entry?.savedAt ?? entry?.timestamp ?? entry?.createdAt ?? entry?.at ?? null;
-  return { revision, name, record, parentId, updatedAt };
+  return { revision, name, record, parentId, trashed, updatedAt };
 }

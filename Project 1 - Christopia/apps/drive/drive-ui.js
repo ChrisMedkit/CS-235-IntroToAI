@@ -2,10 +2,23 @@ import { renderRecordFields } from "./record-fields.js";
 import { TOOL_MAP, safeDestinations, isRecordValid, formatRecordPreview, normalizeHistoryEntry } from "./drive-records.js";
 export { safeDestinations, isRecordValid, formatRecordPreview };
 import { defaultFormValues, formValuesFromRecord, buildRecordFromValues } from "./drive-forms.js";
-// Local Drive dialog UI for Christopia (Roadmap A8).
+// Local Drive dialog UI for Christopia (Roadmap A8, AF).
 // Injects apps/drive/drive.css dynamically and integrates with ../../core/storage/drive-store.js and ../../shared/contracts/records.js.
-import { list, get, create, createBundle, update, history } from "../../core/storage/drive-store.js";
+import {
+  list,
+  get,
+  create,
+  createBundle,
+  update,
+  history,
+  restoreRevision,
+  restoreRevisionAsCopy,
+  inspectHealth,
+  purgeTrashed,
+  purgeCorruptRows,
+} from "../../core/storage/drive-store.js";
 import { filterAndSearchItems } from "./drive-search.js";
+import { diffRevisions } from "./drive-diff.js";
 import { el, download } from "../../shared/components/dom.js";
 import {
   MAX_IMPORT_BYTES,
@@ -17,12 +30,17 @@ import {
   normalizeTypedRecord,
   parseImportedPayload,
   planBundleImport,
+  createVerifiedBundle,
+  verifyBundleIntegrity,
+  previewBundleImport,
 } from "../../core/security/drive-import.js";
 
 export { normalizeTypedRecord, parseImportedPayload, planBundleImport };
 
 const PINNED_STORAGE_KEY = "christopia:drive:pinned-folders:v1";
+const BACKUP_META_STORAGE_KEY = "christopia:drive:backup-meta:v1";
 const MAX_PINNED_FOLDERS = 20;
+const BACKUP_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 let previewModulePromise = null;
 let loadedCreateDrivePreview = null;
@@ -66,6 +84,70 @@ function writePinnedFolderIds(ids) {
     );
   } catch {
     /* ignore storage write failures */
+  }
+}
+
+function readBackupMeta() {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(BACKUP_META_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!isPlainObject(parsed)) return null;
+    const exportedAt =
+      typeof parsed.exportedAt === "string" && Number.isFinite(Date.parse(parsed.exportedAt))
+        ? parsed.exportedAt
+        : null;
+    if (!exportedAt) return null;
+    const scope = parsed.scope === "folder" ? "folder" : "drive";
+    const scopeName =
+      typeof parsed.scopeName === "string" && parsed.scopeName.trim()
+        ? parsed.scopeName.trim().slice(0, MAX_NAME_LENGTH)
+        : "My Drive";
+    const itemCount =
+      typeof parsed.itemCount === "number" &&
+      Number.isInteger(parsed.itemCount) &&
+      parsed.itemCount >= 0
+        ? parsed.itemCount
+        : 0;
+    const digestPrefix =
+      typeof parsed.digestPrefix === "string" && /^[0-9a-f]{1,64}$/i.test(parsed.digestPrefix)
+        ? parsed.digestPrefix.slice(0, 12).toLowerCase()
+        : "";
+    return { exportedAt, scope, scopeName, itemCount, digestPrefix };
+  } catch {
+    return null;
+  }
+}
+
+function writeBackupMeta(meta) {
+  try {
+    if (typeof localStorage === "undefined" || !isPlainObject(meta)) return;
+    const safe = {
+      exportedAt: String(meta.exportedAt || new Date().toISOString()),
+      scope: meta.scope === "folder" ? "folder" : "drive",
+      scopeName: String(meta.scopeName || "My Drive").slice(0, MAX_NAME_LENGTH),
+      itemCount: Number.isInteger(meta.itemCount) && meta.itemCount >= 0 ? meta.itemCount : 0,
+      digestPrefix: String(meta.digestPrefix || "")
+        .replace(/[^0-9a-f]/gi, "")
+        .slice(0, 12)
+        .toLowerCase(),
+    };
+    localStorage.setItem(BACKUP_META_STORAGE_KEY, JSON.stringify(safe));
+  } catch {
+    /* ignore storage write failures */
+  }
+}
+
+function formatDiffScalar(val) {
+  if (val === undefined) return "—";
+  if (val === null) return "none";
+  if (typeof val === "string") return val === "" ? "(empty)" : val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  try {
+    return JSON.stringify(val);
+  } catch {
+    return String(val);
   }
 }
 
@@ -163,17 +245,24 @@ export function installDrive(shell, openFile) {
     sortBy: "name", // "name" | "modified" | "type"
     sortDir: "asc", // "asc" | "desc"
     pinnedIds: readPinnedFolderIds(),
-    mode: "inspect", // "inspect" | "new-folder" | "new-doc" | "import"
+    mode: "inspect", // "inspect" | "new-folder" | "new-doc" | "import" | "recovery"
     subMode: "overview", // "overview" | "edit" | "save-as" | "rename" | "move" | "history" | "confirm-trash" | "restore-rename"
     draftName: "",
     draftFolderId: null,
     draftRecord: defaultFormValues("note"),
     importText: "",
     importName: "",
-    importAutoRename: false,
+    importConflictPolicy: "fail", // "fail" | "rename" | "skip"
     historyEntries: null,
     historyLoading: false,
     selectedRevisionIndex: 0,
+    historyViewTab: "diff-prev", // "diff-current" | "diff-prev" | "snapshot"
+    historyRestoreConflict: null,
+    healthReport: null,
+    healthLoading: false,
+    healthError: "",
+    recoveryConfirmPurgeTrash: false,
+    recoveryConfirmPurgeCorrupt: false,
     statusText: "Ready",
     errorText: "",
     busy: false,
@@ -183,6 +272,8 @@ export function installDrive(shell, openFile) {
   let previousFocus = null;
   let listOpId = 0;
   let historyOpId = 0;
+  let previewGen = 0;
+  let healthGen = 0;
   let domRefs = null;
 
   function notifyError(err, fallback) {
@@ -421,6 +512,7 @@ export function installDrive(shell, openFile) {
       importBtn,
       exportBtn,
       recycleBtn,
+      recoveryBtn,
       searchInput,
       clearSearchBtn,
       scopeSelect,
@@ -443,6 +535,8 @@ export function installDrive(shell, openFile) {
     newDocBtn.setAttribute("aria-expanded", String(state.mode === "new-doc"));
     importBtn.setAttribute("aria-expanded", String(state.mode === "import"));
     recycleBtn.setAttribute("aria-pressed", String(state.recycleBin));
+    recoveryBtn.disabled = state.busy;
+    recoveryBtn.setAttribute("aria-pressed", String(state.mode === "recovery"));
 
     const trashedCount = state.items.filter((item) => item.trashed).length;
     recycleBtn.textContent = trashedCount ? `Recycle Bin (${trashedCount})` : "Recycle Bin";
@@ -744,7 +838,7 @@ export function installDrive(shell, openFile) {
     }
   }
 
-  function handleExportFolder(rootId, labelName) {
+  async function handleExportFolder(rootId, labelName) {
     try {
       clearError();
       const active = state.items.filter((item) => !item.trashed);
@@ -767,21 +861,72 @@ export function installDrive(shell, openFile) {
         const parentId = item.parentId === rootId ? null : item.parentId ?? null;
         return { id: item.id, parentId, name: item.name, record };
       });
-      const bundle = {
-        kind: "christopia-drive-bundle",
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        items: exportedItems,
-      };
-      const text = JSON.stringify(bundle, null, 2);
-      if (byteLength(text) > MAX_EXPORT_BYTES) {
+      const scope = rootId === null ? "drive" : "folder";
+      const scopeName = rootId === null ? "My Drive" : labelName || "Folder";
+      const exportedAt = new Date().toISOString();
+      const created = await createVerifiedBundle(exportedItems, {
+        scope,
+        scopeName,
+        exportedAt,
+      });
+      const text =
+        typeof created?.json === "string"
+          ? created.json
+          : JSON.stringify(created?.bundle ?? created, null, 2);
+      const totalBytes = typeof created?.bytes === "number" ? created.bytes : byteLength(text);
+      if (totalBytes > MAX_EXPORT_BYTES) {
         throw new Error("Export exceeds the 512 KB size limit.");
       }
+      const digest = String(created?.digest ?? created?.bundle?.integrity?.digest ?? "");
       download(`${safeFilename(labelName)}-drive-bundle.json`, text, "application/json");
-      setStatus(`Exported ${exportedItems.length} item${exportedItems.length === 1 ? "" : "s"}`);
+      writeBackupMeta({
+        exportedAt: created?.bundle?.exportedAt ?? exportedAt,
+        scope,
+        scopeName,
+        itemCount: exportedItems.length,
+        digestPrefix: digest.slice(0, 12),
+      });
+      setStatus(`Exported ${exportedItems.length} item(s) (SHA-256 verified)`);
+      if (dialog?.open && state.mode === "recovery") {
+        renderInspector();
+      }
     } catch (err) {
       notifyError(err, "Unable to export Drive bundle.");
     }
+  }
+
+  async function loadHealthSummary() {
+    const token = ++healthGen;
+    state.healthLoading = true;
+    state.healthError = "";
+    if (dialog?.open && state.mode === "recovery") renderInspector();
+    try {
+      const report = await inspectHealth();
+      if (token !== healthGen || !dialog?.open || state.mode !== "recovery") return;
+      state.healthReport = report;
+    } catch (err) {
+      if (token !== healthGen || !dialog?.open || state.mode !== "recovery") return;
+      state.healthError = safeErrorText(err, "Could not inspect Drive storage health.");
+      notifyError(err, "Could not inspect Drive storage health.");
+    } finally {
+      if (token === healthGen) {
+        state.healthLoading = false;
+        if (dialog?.open && state.mode === "recovery") renderInspector();
+      }
+    }
+  }
+
+  function buildFolderLabelMap(byId = itemMap()) {
+    const labels = new Map();
+    for (const node of state.items) {
+      if (node.record === null) {
+        labels.set(
+          node.id,
+          node.trashed ? `${node.name} (Recycle Bin)` : itemPathLabel({ parentId: node.id }, byId),
+        );
+      }
+    }
+    return labels;
   }
 
   async function loadItemHistory(item) {
@@ -789,14 +934,32 @@ export function installDrive(shell, openFile) {
     state.historyLoading = true;
     state.historyEntries = null;
     state.selectedRevisionIndex = 0;
+    state.historyRestoreConflict = null;
+    state.historyViewTab = "diff-prev";
     renderInspector();
     try {
       const entries = await history(item.id);
       if (token !== historyOpId) return;
       const listEntries = Array.isArray(entries) ? entries : [];
-      const normalized = listEntries.map((entry, idx) => normalizeHistoryEntry(entry, idx, item));
+      const normalized = listEntries.map((entry, idx) => {
+        const norm = normalizeHistoryEntry(entry, idx, item);
+        if (
+          norm &&
+          norm.trashed === undefined &&
+          (entry?.trashed !== undefined || entry?.snapshot?.trashed !== undefined)
+        ) {
+          norm.trashed = Boolean(entry?.trashed ?? entry?.snapshot?.trashed);
+        }
+        return norm;
+      });
       normalized.sort((a, b) => Number(b.revision) - Number(a.revision));
       state.historyEntries = normalized;
+      if (normalized.length <= 1) {
+        state.historyViewTab = "snapshot";
+      } else {
+        const topIsCurrent = Number(normalized[0]?.revision) === Number(item.revision);
+        state.historyViewTab = topIsCurrent ? "diff-prev" : "diff-current";
+      }
     } catch (err) {
       if (token !== historyOpId) return;
       state.historyEntries = [];
@@ -994,7 +1157,6 @@ export function installDrive(shell, openFile) {
       value: state.importName,
       placeholder: "Document name (used for single typed records)",
     });
-    nameInput.addEventListener("input", () => (state.importName = nameInput.value));
 
     const jsonInput = el("textarea", {
       id: "drive-import-json",
@@ -1003,7 +1165,265 @@ export function installDrive(shell, openFile) {
       value: state.importText,
       placeholder: '{"version": 1, "type": "note", "data": {"text": "..."}}',
     });
-    jsonInput.addEventListener("input", () => (state.importText = jsonInput.value));
+
+    const policySelect = el(
+      "select",
+      { id: "drive-import-policy" },
+      el("option", {
+        value: "fail",
+        textContent: "Fail on duplicate",
+        selected: state.importConflictPolicy === "fail",
+      }),
+      el("option", {
+        value: "rename",
+        textContent: "Auto-rename collisions",
+        selected: state.importConflictPolicy === "rename",
+      }),
+      el("option", {
+        value: "skip",
+        textContent: "Skip collisions",
+        selected: state.importConflictPolicy === "skip",
+      }),
+    );
+
+    const previewBox = el("div", {
+      className: "drive-import-preview",
+      ariaLive: "polite",
+    });
+
+    async function updateImportPreview() {
+      const gen = ++previewGen;
+      const rawText = jsonInput.value;
+      const fallbackName = nameInput.value;
+      const policy = policySelect.value;
+      const targetFolderId = state.currentFolderId;
+
+      if (!rawText.trim()) {
+        previewBox.replaceChildren(
+          el("p", {
+            className: "drive-hint",
+            textContent:
+              "Choose a .json file or paste typed JSON to verify checksum and preview import actions.",
+          }),
+        );
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = parseImportedPayload(rawText, fallbackName);
+      } catch (err) {
+        previewBox.replaceChildren(
+          el(
+            "div",
+            { className: "drive-import-preview-head" },
+            el("span", {
+              className: "drive-status-pill drive-status-pill--err",
+              textContent: "Invalid payload",
+            }),
+          ),
+          el("p", {
+            className: "drive-hint",
+            textContent: safeErrorText(err, "Invalid JSON payload."),
+          }),
+        );
+        return;
+      }
+
+      if (parsed.kind === "single") {
+        const hasConflict = hasSiblingConflict(parsed.name, targetFolderId);
+        let newCount = 1;
+        let renamedCount = 0;
+        let skippedCount = 0;
+        let conflictCount = 0;
+        let actionLabel = `${parsed.name} (new)`;
+        if (hasConflict) {
+          if (policy === "rename") {
+            newCount = 0;
+            renamedCount = 1;
+            actionLabel = `${parsed.name} -> ${suggestUniqueName(parsed.name, targetFolderId)}`;
+          } else if (policy === "skip") {
+            newCount = 0;
+            skippedCount = 1;
+            actionLabel = `${parsed.name} (skipped)`;
+          } else {
+            newCount = 0;
+            conflictCount = 1;
+            actionLabel = `${parsed.name} (conflict)`;
+          }
+        }
+        const countParts = [
+          `New: ${newCount}`,
+          `Renamed: ${renamedCount}`,
+          `Skipped: ${skippedCount}`,
+        ];
+        if (policy === "fail" || conflictCount > 0) {
+          countParts.push(`Conflicts: ${conflictCount}`);
+        }
+        previewBox.replaceChildren(
+          el(
+            "div",
+            { className: "drive-import-preview-head" },
+            el("span", {
+              className: "drive-status-pill drive-status-pill--ok",
+              textContent: "Single typed record",
+            }),
+          ),
+          el("p", { className: "drive-import-counts", textContent: countParts.join(" · ") }),
+          el(
+            "details",
+            { className: "drive-preview-details" },
+            el("summary", { textContent: "Preview actions (1)" }),
+            el("ul", { className: "drive-import-preview-list" }, el("li", { textContent: actionLabel })),
+          ),
+        );
+        return;
+      }
+
+      previewBox.replaceChildren(
+        el("p", { className: "drive-hint", textContent: "Verifying bundle integrity..." }),
+      );
+
+      let integrity;
+      try {
+        integrity = await verifyBundleIntegrity(parsed);
+      } catch (err) {
+        if (gen !== previewGen || !dialog?.open || state.mode !== "import" || !previewBox.isConnected) {
+          return;
+        }
+        previewBox.replaceChildren(
+          el(
+            "div",
+            { className: "drive-import-preview-head" },
+            el("span", {
+              className: "drive-status-pill drive-status-pill--err",
+              textContent: "Checksum mismatch - blocked",
+            }),
+          ),
+          el("p", {
+            className: "drive-hint",
+            textContent: safeErrorText(err, "Could not verify bundle integrity."),
+          }),
+        );
+        return;
+      }
+
+      if (gen !== previewGen || !dialog?.open || state.mode !== "import" || !previewBox.isConnected) {
+        return;
+      }
+
+      let dryRun;
+      try {
+        dryRun = previewBundleImport(parsed, state.items, {
+          targetFolderId,
+          conflictPolicy: policy,
+        });
+      } catch (err) {
+        previewBox.replaceChildren(
+          el(
+            "div",
+            { className: "drive-import-preview-head" },
+            el("span", {
+              className: "drive-status-pill drive-status-pill--err",
+              textContent: "Dry-run failed",
+            }),
+          ),
+          el("p", {
+            className: "drive-hint",
+            textContent: safeErrorText(err, "Could not preview bundle import."),
+          }),
+        );
+        return;
+      }
+
+      let badgeText = "Legacy v1 (no checksum)";
+      let badgeClass = "drive-status-pill drive-status-pill--warn";
+      if (integrity?.status === "verified") {
+        badgeText = "SHA-256 verified";
+        badgeClass = "drive-status-pill drive-status-pill--ok";
+      } else if (integrity?.status === "mismatch") {
+        badgeText = "Checksum mismatch - blocked";
+        badgeClass = "drive-status-pill drive-status-pill--err";
+      }
+
+      const countParts = [
+        `New: ${dryRun.newCount ?? 0}`,
+        `Renamed: ${dryRun.renamedCount ?? 0}`,
+        `Skipped: ${dryRun.skippedCount ?? 0}`,
+      ];
+      if (policy === "fail" || (dryRun.conflictCount ?? 0) > 0) {
+        countParts.push(`Conflicts: ${dryRun.conflictCount ?? 0}`);
+      }
+
+      const rawEntries = Array.isArray(dryRun.entries) ? dryRun.entries : [];
+      const maxShown = 50;
+      const entryNodes = rawEntries.slice(0, maxShown).map((entry) => {
+        const orig = entry.originalName ?? entry.sourceName ?? entry.name ?? "Item";
+        const finalName =
+          entry.finalName ?? entry.targetName ?? entry.resolvedName ?? entry.name ?? orig;
+        const action =
+          entry.action ??
+          entry.status ??
+          (entry.skipped ? "skip" : entry.conflict ? "conflict" : "create");
+        let label;
+        if (action === "rename" || action === "renamed" || (orig && finalName && orig !== finalName)) {
+          label = `${orig} -> ${finalName}`;
+        } else if (action === "skip" || action === "skipped" || entry.skipped) {
+          label = `${orig} (skipped)`;
+        } else if (action === "conflict" || entry.conflict) {
+          label = `${orig} (conflict)`;
+        } else {
+          label = `${finalName} (new)`;
+        }
+        return el("li", { textContent: label });
+      });
+      if (rawEntries.length > maxShown) {
+        entryNodes.push(el("li", { textContent: `+ ${rawEntries.length - maxShown} more item(s)` }));
+      }
+
+      const children = [
+        el(
+          "div",
+          { className: "drive-import-preview-head" },
+          el("span", { className: badgeClass, textContent: badgeText }),
+        ),
+        el("p", { className: "drive-import-counts", textContent: countParts.join(" · ") }),
+      ];
+      if (integrity?.status === "mismatch") {
+        children.push(
+          el("p", {
+            className: "drive-hint",
+            textContent: "Checksum verification failed. Committing this bundle is blocked.",
+          }),
+        );
+      }
+      if (entryNodes.length > 0) {
+        children.push(
+          el(
+            "details",
+            { className: "drive-preview-details" },
+            el("summary", { textContent: `Preview actions (${rawEntries.length})` }),
+            el("ul", { className: "drive-import-preview-list" }, ...entryNodes),
+          ),
+        );
+      }
+      previewBox.replaceChildren(...children);
+    }
+
+    nameInput.addEventListener("input", () => {
+      state.importName = nameInput.value;
+      updateImportPreview();
+    });
+
+    jsonInput.addEventListener("input", () => {
+      state.importText = jsonInput.value;
+      updateImportPreview();
+    });
+
+    policySelect.addEventListener("change", () => {
+      state.importConflictPolicy = policySelect.value || "fail";
+      updateImportPreview();
+    });
 
     fileInput.addEventListener("change", async () => {
       clearError();
@@ -1028,18 +1448,10 @@ export function installDrive(shell, openFile) {
           state.importName = base;
           nameInput.value = base;
         }
+        updateImportPreview();
       } catch (err) {
         notifyError(err, "Could not read selected file.");
       }
-    });
-
-    const autoRenameBox = el("input", {
-      id: "drive-import-autorename",
-      type: "checkbox",
-      checked: state.importAutoRename,
-    });
-    autoRenameBox.addEventListener("change", () => {
-      state.importAutoRename = autoRenameBox.checked;
     });
 
     const cancel = el("button", { type: "button", textContent: "Cancel" });
@@ -1053,7 +1465,8 @@ export function installDrive(shell, openFile) {
       el("div", { className: "drive-section-head" }, el("h3", { textContent: "Import Typed JSON" })),
       el("p", {
         className: "drive-hint",
-        textContent: "Bounded to 512 KB and 200 items. Supports matrix, function, note, or Drive bundles.",
+        textContent:
+          "Bounded to 512 KB and 200 items. Supports matrix, function, note, or verified Drive bundles.",
       }),
       el(
         "div",
@@ -1075,10 +1488,11 @@ export function installDrive(shell, openFile) {
       ),
       el(
         "div",
-        { className: "field-row" },
-        autoRenameBox,
-        el("label", { htmlFor: "drive-import-autorename", textContent: "Rename automatically if name exists" }),
+        { className: "drive-field" },
+        el("label", { htmlFor: "drive-import-policy", textContent: "Duplicate handling" }),
+        policySelect,
       ),
+      previewBox,
       el(
         "div",
         { className: "drive-form-actions" },
@@ -1092,70 +1506,326 @@ export function installDrive(shell, openFile) {
       ),
     );
 
+    let importSubmitting = false;
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      let payload;
+      if (state.busy || importSubmitting) return;
+      importSubmitting = true;
+      clearError();
       try {
-        payload = parseImportedPayload(jsonInput.value, nameInput.value);
-      } catch (err) {
-        notifyError(err);
-        return;
-      }
+        const policy = policySelect.value || "fail";
+        state.importConflictPolicy = policy;
 
-      if (payload.kind === "single") {
-        let finalName = payload.name;
-        if (hasSiblingConflict(finalName, state.currentFolderId)) {
-          if (state.importAutoRename) {
-            finalName = suggestUniqueName(finalName, state.currentFolderId);
-          } else {
-            notifyError(`An active item named "${finalName}" already exists here.`);
-            return;
-          }
+        let payload;
+        try {
+          payload = parseImportedPayload(jsonInput.value, nameInput.value);
+        } catch (err) {
+          notifyError(err);
+          return;
         }
+
+        if (payload.kind === "single") {
+          let finalName = payload.name;
+          if (hasSiblingConflict(finalName, state.currentFolderId)) {
+            if (policy === "rename") {
+              finalName = suggestUniqueName(finalName, state.currentFolderId);
+            } else if (policy === "skip") {
+              setStatus("All 1 item(s) already exist; nothing imported.");
+              return;
+            } else {
+              notifyError(`An active item named "${finalName}" already exists here.`);
+              return;
+            }
+          }
+          await runMutation(async () => {
+            const item = await create({
+              name: finalName,
+              parentId: state.currentFolderId,
+              record: payload.record,
+            });
+            state.importText = "";
+            state.importName = "";
+            await refreshItems({ keepSelection: false, quiet: true });
+            state.selectedId = item?.id ?? null;
+            state.mode = "inspect";
+            state.subMode = "overview";
+            return item;
+          }, `Imported "${finalName}"`);
+          return;
+        }
+
+        // Bundle import: verify v2 SHA-256 checksum and compute dry-run plan before writing.
+        let integrity;
+        try {
+          integrity = await verifyBundleIntegrity(payload);
+        } catch (err) {
+          notifyError(err, "Bundle integrity check failed.");
+          return;
+        }
+        if (integrity?.status === "mismatch") {
+          notifyError("Bundle integrity check failed: SHA-256 checksum mismatch. Import blocked.");
+          return;
+        }
+
+        let dryRun;
+        try {
+          dryRun = previewBundleImport(payload, state.items, {
+            targetFolderId: state.currentFolderId,
+            conflictPolicy: policy,
+          });
+        } catch (err) {
+          notifyError(err);
+          return;
+        }
+
+        if (policy === "fail" && ((dryRun.conflictCount ?? 0) > 0 || dryRun.canImport === false)) {
+          const firstConflict = dryRun.conflicts?.[0];
+          const conflictName =
+            typeof firstConflict === "string"
+              ? firstConflict
+              : firstConflict?.name ?? firstConflict?.originalName ?? "an item";
+          notifyError(
+            `An active item named "${conflictName}" already exists in the destination folder.`,
+          );
+          return;
+        }
+
+        const plan = Array.isArray(dryRun.plan) ? dryRun.plan : [];
+        if (policy === "skip" && plan.length === 0) {
+          const total = dryRun.totalCount ?? payload.items?.length ?? 0;
+          setStatus(`All ${total} item(s) already exist; nothing imported.`);
+          return;
+        }
+        if (!plan.length) {
+          notifyError("Bundle contains no valid items to import.");
+          return;
+        }
+
+        const skippedCount = dryRun.skippedCount ?? 0;
+        const successStatus =
+          skippedCount > 0
+            ? `Imported ${plan.length} item(s) (${skippedCount} skipped)`
+            : `Imported ${plan.length} item(s)`;
+
         await runMutation(async () => {
-          const item = await create({
-            name: finalName,
-            parentId: state.currentFolderId,
-            record: payload.record,
+          const createdItems = await createBundle(plan, {
+            targetFolderId: state.currentFolderId,
           });
           state.importText = "";
           state.importName = "";
           await refreshItems({ keepSelection: false, quiet: true });
-          state.selectedId = item?.id ?? null;
+          state.selectedId = createdItems.at(-1)?.id ?? null;
           state.mode = "inspect";
           state.subMode = "overview";
-          return item;
-        }, `Imported "${finalName}"`);
-        return;
+          return createdItems.length;
+        }, successStatus);
+      } finally {
+        importSubmitting = false;
       }
-
-      // Bundle import: validate tree/conflicts completely before writing any items.
-      let plan;
-      try {
-        plan = planBundleImport(payload, state.items, {
-          targetFolderId: state.currentFolderId,
-          autoRename: state.importAutoRename,
-        });
-      } catch (err) {
-        notifyError(err);
-        return;
-      }
-
-      await runMutation(async () => {
-        const createdItems = await createBundle(plan, {
-          targetFolderId: state.currentFolderId,
-        });
-        state.importText = "";
-        state.importName = "";
-        await refreshItems({ keepSelection: false, quiet: true });
-        state.selectedId = createdItems.at(-1)?.id ?? null;
-        state.mode = "inspect";
-        state.subMode = "overview";
-        return createdItems.length;
-      }, `Imported ${plan.length} item(s)`);
     });
 
     domRefs.inspector.replaceChildren(form);
+    updateImportPreview();
+  }
+
+  function renderSnapshotPreviewNodes(previewItem, fallbackText) {
+    const previewNodes = [];
+    let hasRichPreview = false;
+    if (typeof loadedCreateDrivePreview === "function") {
+      try {
+        const richPreview = loadedCreateDrivePreview(previewItem, state.items);
+        if (richPreview && typeof richPreview === "object" && "nodeType" in richPreview) {
+          if (richPreview.classList && !richPreview.classList.contains("drive-rich-preview")) {
+            richPreview.classList.add("drive-rich-preview");
+          }
+          previewNodes.push(richPreview);
+          hasRichPreview = true;
+        }
+      } catch {
+        /* ignore rich preview failures so safe preview still renders */
+      }
+    }
+
+    const fallbackBox = el("div", {
+      className: "drive-preview-box",
+      textContent: fallbackText,
+    });
+
+    if (hasRichPreview) {
+      previewNodes.push(
+        el(
+          "details",
+          { className: "drive-preview-details" },
+          el("summary", { textContent: "Text summary" }),
+          fallbackBox,
+        ),
+      );
+    } else {
+      previewNodes.push(fallbackBox);
+    }
+    return previewNodes;
+  }
+
+  function renderDiffBox(diff, captionText) {
+    const box = el("div", { className: "drive-diff-box" });
+    if (captionText) {
+      const caption = diff?.summary ? `${captionText} — ${diff.summary}` : captionText;
+      box.append(el("div", { className: "drive-diff-caption", textContent: caption }));
+    }
+
+    const META_FIELD_LABELS = {
+      name: "Name",
+      location: "Location",
+      trashed: "Trashed",
+      type: "Type",
+    };
+
+    let renderedAny = false;
+    const metaChanges = Array.isArray(diff?.metaChanges) ? diff.metaChanges : [];
+    if (metaChanges.length > 0) {
+      renderedAny = true;
+      const metaBox = el("div", { className: "drive-diff-meta" });
+      for (const ch of metaChanges) {
+        const rawField = ch?.label ?? ch?.field ?? ch?.key ?? "Metadata";
+        const label = META_FIELD_LABELS[rawField] ?? rawField;
+        const rowText =
+          typeof ch === "string"
+            ? ch
+            : `${label}: ${formatDiffScalar(ch.before ?? ch.from)} -> ${formatDiffScalar(
+                ch.after ?? ch.to,
+              )}`;
+        metaBox.append(el("div", { className: "drive-diff-meta-row", textContent: rowText }));
+      }
+      box.append(metaBox);
+    }
+
+    const contentDiff = diff?.contentDiff;
+    const fields = Array.isArray(contentDiff?.changes)
+      ? contentDiff.changes
+      : Array.isArray(contentDiff?.fields)
+        ? contentDiff.fields
+        : [];
+    if (fields.length > 0) {
+      renderedAny = true;
+      const fieldBox = el("div", { className: "drive-diff-meta" });
+      for (const field of fields) {
+        const rowText = `${field.label ?? field.field ?? field.key ?? "Field"}: ${formatDiffScalar(
+          field.before ?? field.from,
+        )} -> ${formatDiffScalar(field.after ?? field.to)}`;
+        fieldBox.append(el("div", { className: "drive-diff-meta-row", textContent: rowText }));
+      }
+      box.append(fieldBox);
+    }
+
+    const lines = Array.isArray(contentDiff?.hunks)
+      ? contentDiff.hunks
+      : Array.isArray(contentDiff?.lines?.hunks)
+        ? contentDiff.lines.hunks
+        : Array.isArray(contentDiff?.lines)
+          ? contentDiff.lines
+          : [];
+    if (lines.length > 0) {
+      renderedAny = true;
+      const linesWrap = el("div", { className: "drive-diff-lines" });
+      for (const entry of lines) {
+        const rawType = entry?.type ?? entry?.kind ?? entry?.op ?? "same";
+        let mod = "same";
+        let prefix = " ";
+        if (rawType === "add" || rawType === "added" || rawType === "+") {
+          mod = "add";
+          prefix = "+";
+        } else if (
+          rawType === "del" ||
+          rawType === "delete" ||
+          rawType === "removed" ||
+          rawType === "remove" ||
+          rawType === "-"
+        ) {
+          mod = "del";
+          prefix = "-";
+        }
+        const text = entry?.text ?? entry?.line ?? entry?.value ?? "";
+        linesWrap.append(
+          el("div", {
+            className: `drive-diff-line drive-diff-line--${mod}`,
+            textContent: `${prefix} ${text}`,
+          }),
+        );
+      }
+      box.append(linesWrap);
+    }
+
+    if (contentDiff?.truncated || contentDiff?.lines?.truncated) {
+      box.append(
+        el("p", {
+          className: "drive-hint",
+          style: "margin:4px 0 0;",
+          textContent: "Diff output truncated for preview.",
+        }),
+      );
+    }
+
+    if (!renderedAny) {
+      box.append(
+        el("p", {
+          className: "drive-hint",
+          style: "margin:4px 0 0;",
+          textContent: diff?.summary || "No differences between these revisions.",
+        }),
+      );
+    }
+
+    return box;
+  }
+
+  async function handleRestoreRevision(item, entry, idx, { restoreName = true } = {}) {
+    if (state.busy) return null;
+    clearError();
+    state.busy = true;
+    renderToolbar();
+    try {
+      const updated = await restoreRevision(item.id, item.revision, entry.revision, {
+        restoreName,
+      });
+      state.historyRestoreConflict = null;
+      setStatus(`Restored revision ${entry.revision}`);
+      await refreshItems({ keepSelection: true, quiet: true });
+      await loadItemHistory(updated ?? item);
+      return updated;
+    } catch (err) {
+      if (err?.code === "DUPLICATE_NAME" || /already exists/i.test(err?.message || "")) {
+        state.selectedRevisionIndex = idx;
+        state.historyRestoreConflict = {
+          itemId: item.id,
+          expectedRevision: item.revision,
+          targetRevision: entry.revision,
+          conflictingName: entry.name,
+          entry,
+        };
+        notifyError(err);
+      } else {
+        notifyError(err, "Could not restore revision.");
+        await refreshItems({ keepSelection: true, quiet: true });
+      }
+      return null;
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function handleRestoreRevisionAsCopy(item, entry) {
+    return runMutation(async () => {
+      const copy = await restoreRevisionAsCopy(item.id, entry.revision);
+      state.historyRestoreConflict = null;
+      await refreshItems({ keepSelection: true, quiet: true });
+      setStatus(
+        copy?.name
+          ? `Restored revision ${entry.revision} as "${copy.name}"`
+          : `Restored revision ${entry.revision} as copy`,
+      );
+      return copy;
+    });
   }
 
   function renderSubPanel(item) {
@@ -1549,6 +2219,7 @@ export function installDrive(shell, openFile) {
       const closeHistory = el("button", { type: "button", textContent: "Back to preview" });
       closeHistory.addEventListener("click", () => {
         clearError();
+        state.historyRestoreConflict = null;
         state.subMode = "overview";
         renderInspector();
       });
@@ -1566,20 +2237,41 @@ export function installDrive(shell, openFile) {
         return [header, el("p", { className: "drive-hint", textContent: "No revision history recorded." })];
       }
 
+      const folderLabels = buildFolderLabelMap(byId);
       const nodes = [];
       const listNode = el(
         "ul",
         { className: "drive-history-list" },
         ...entries.map((entry, idx) => {
           const isCurrent = Number(entry.revision) === Number(item.revision);
+          const prevEntry = entries[idx + 1] ?? null;
+          let rowDiff = null;
+          try {
+            rowDiff = diffRevisions(prevEntry, entry, { folderLabels });
+          } catch {
+            rowDiff = null;
+          }
+          const badgeTexts =
+            Array.isArray(rowDiff?.badges) && rowDiff.badges.length
+              ? rowDiff.badges
+              : rowDiff?.summary
+                ? [rowDiff.summary]
+                : [];
+
           const viewBtn = el("button", {
             type: "button",
             textContent: "Inspect",
-            ariaPressed: String(idx === state.selectedRevisionIndex),
           });
           viewBtn.setAttribute("aria-pressed", String(idx === state.selectedRevisionIndex));
           viewBtn.addEventListener("click", () => {
+            clearError();
             state.selectedRevisionIndex = idx;
+            state.historyRestoreConflict = null;
+            state.historyViewTab = isCurrent
+              ? entries.length > idx + 1
+                ? "diff-prev"
+                : "snapshot"
+              : "diff-current";
             renderInspector();
           });
 
@@ -1589,37 +2281,23 @@ export function installDrive(shell, openFile) {
             textContent: isCurrent ? "Current" : "Restore rev",
             disabled: state.busy || isCurrent || item.trashed,
           });
-          restoreBtn.addEventListener("click", async () => {
-            const patch = {};
-            if (entry.name && entry.name !== item.name) {
-              if (hasSiblingConflict(entry.name, item.parentId ?? null, item.id)) {
-                notifyError(`Cannot restore name "${entry.name}": another item already uses it.`);
-                return;
-              }
-              patch.name = entry.name;
-            }
-            if (entry.record !== undefined) {
-              try {
-                patch.record =
-                  entry.record === null ? null : normalizeTypedRecord(entry.record);
-              } catch (err) {
-                notifyError(err, "Cannot restore an invalid revision.");
-                return;
-              }
-            }
-            if (!Object.keys(patch).length) {
-              notifyError("This revision has no restorable changes.");
-              return;
-            }
-            await runMutation(async () => {
-              const updated = await update(item.id, item.revision, patch);
-              await refreshItems({ keepSelection: true, quiet: true });
-              await loadItemHistory(updated ?? item);
-              return updated;
-            }, `Restored revision ${entry.revision}`);
+          restoreBtn.addEventListener("click", () => {
+            handleRestoreRevision(item, entry, idx, { restoreName: true });
           });
 
           const actions = [viewBtn, restoreBtn];
+          if (item.record !== null) {
+            const copyBtn = el("button", {
+              type: "button",
+              textContent: "Restore as copy",
+              disabled: state.busy,
+            });
+            copyBtn.addEventListener("click", () => {
+              handleRestoreRevisionAsCopy(item, entry);
+            });
+            actions.push(copyBtn);
+          }
+
           if (entry.record && isRecordValid(entry.record)) {
             const exportRevBtn = el("button", { type: "button", textContent: "Export" });
             exportRevBtn.addEventListener("click", () =>
@@ -1628,50 +2306,180 @@ export function installDrive(shell, openFile) {
             actions.push(exportRevBtn);
           }
 
-          return el(
-            "li",
-            { className: "drive-history-item" },
+          const rowParts = [
             el(
               "div",
               { className: "drive-history-head" },
               el("strong", { textContent: `Rev ${entry.revision}: ${entry.name}` }),
               el("span", { className: "drive-hint", textContent: formatTimestamp(entry.updatedAt) }),
             ),
-            el("div", { className: "drive-history-actions" }, ...actions),
-          );
+          ];
+          if (badgeTexts.length > 0) {
+            rowParts.push(
+              el(
+                "div",
+                { className: "drive-rev-badges" },
+                ...badgeTexts.map((badge) =>
+                  el("span", { className: "drive-rev-badge", textContent: String(badge) }),
+                ),
+              ),
+            );
+          }
+          rowParts.push(el("div", { className: "drive-history-actions" }, ...actions));
+
+          return el("li", { className: "drive-history-item" }, ...rowParts);
         }),
       );
       nodes.push(header, listNode);
-      const activeEntry = entries[state.selectedRevisionIndex] ?? entries[0];
-      if (activeEntry?.record !== undefined) {
-        nodes.push(
-          el("div", {
-            className: "drive-preview-box",
-            textContent: formatRecordPreview(activeEntry.record),
-          }),
-        );
+
+      if (state.historyRestoreConflict && state.historyRestoreConflict.itemId === item.id) {
+        const conflict = state.historyRestoreConflict;
+        const targetEntry =
+          entries.find((e) => Number(e.revision) === Number(conflict.targetRevision)) ??
+          conflict.entry;
+        if (targetEntry) {
+          const keepNameBtn = el("button", {
+            type: "button",
+            className: "drive-btn-primary",
+            textContent: "Restore content only (keep current name)",
+            disabled: state.busy,
+          });
+          keepNameBtn.addEventListener("click", () => {
+            handleRestoreRevision(item, targetEntry, state.selectedRevisionIndex, {
+              restoreName: false,
+            });
+          });
+          const conflictActions = [keepNameBtn];
+          if (item.record !== null) {
+            const copyConflictBtn = el("button", {
+              type: "button",
+              textContent: "Restore as copy",
+              disabled: state.busy,
+            });
+            copyConflictBtn.addEventListener("click", () => {
+              handleRestoreRevisionAsCopy(item, targetEntry);
+            });
+            conflictActions.push(copyConflictBtn);
+          }
+          const dismissConflictBtn = el("button", {
+            type: "button",
+            textContent: "Cancel",
+            disabled: state.busy,
+          });
+          dismissConflictBtn.addEventListener("click", () => {
+            clearError();
+            state.historyRestoreConflict = null;
+            renderInspector();
+          });
+          conflictActions.push(dismissConflictBtn);
+
+          nodes.push(
+            el(
+              "div",
+              { className: "drive-confirm-box drive-history-conflict-box" },
+              el("p", {
+                style: "margin:0;",
+                textContent: `Cannot restore name "${conflict.conflictingName}": an active item already uses that name.`,
+              }),
+              el("div", { className: "drive-form-actions" }, ...conflictActions),
+            ),
+          );
+        }
       }
+
+      const activeIdx = Math.min(Math.max(0, state.selectedRevisionIndex), entries.length - 1);
+      const activeEntry = entries[activeIdx];
+      const currentEntry =
+        entries.find((e) => Number(e.revision) === Number(item.revision)) ?? {
+          revision: item.revision,
+          name: item.name,
+          parentId: item.parentId,
+          record: item.record,
+          trashed: item.trashed,
+          updatedAt: item.updatedAt,
+        };
+      const prevEntry = entries[activeIdx + 1] ?? null;
+
+      const tabs = [
+        { id: "diff-current", label: "Diff vs Current" },
+        { id: "diff-prev", label: "Diff vs Previous" },
+        { id: "snapshot", label: "Snapshot Preview" },
+      ];
+      nodes.push(
+        el(
+          "div",
+          { className: "drive-rev-tabs", role: "tablist", ariaLabel: "Revision inspection view" },
+          ...tabs.map((tab) => {
+            const selected = state.historyViewTab === tab.id;
+            const btn = el("button", {
+              type: "button",
+              role: "tab",
+              className: "drive-rev-tab",
+              textContent: tab.label,
+            });
+            btn.setAttribute("aria-selected", String(selected));
+            btn.setAttribute("aria-pressed", String(selected));
+            btn.addEventListener("click", () => {
+              state.historyViewTab = tab.id;
+              renderInspector();
+            });
+            return btn;
+          }),
+        ),
+      );
+
+      if (state.historyViewTab === "snapshot") {
+        if (activeEntry?.record !== undefined) {
+          const snapshotItem = {
+            ...item,
+            name: activeEntry.name,
+            record: activeEntry.record,
+            trashed: false,
+          };
+          nodes.push(
+            ...renderSnapshotPreviewNodes(
+              snapshotItem,
+              formatRecordPreview(activeEntry.record),
+            ),
+          );
+        } else {
+          nodes.push(
+            el("p", {
+              className: "drive-hint",
+              textContent: "No record snapshot available for this revision.",
+            }),
+          );
+        }
+      } else if (state.historyViewTab === "diff-current") {
+        let diff = null;
+        try {
+          diff = diffRevisions(activeEntry, currentEntry, { folderLabels });
+        } catch (err) {
+          diff = { hasChanges: false, summary: safeErrorText(err, "Unable to diff revisions.") };
+        }
+        nodes.push(
+          renderDiffBox(
+            diff,
+            `Rev ${activeEntry.revision} -> Current (Rev ${currentEntry.revision})`,
+          ),
+        );
+      } else {
+        let diff = null;
+        try {
+          diff = diffRevisions(prevEntry, activeEntry, { folderLabels });
+        } catch (err) {
+          diff = { hasChanges: false, summary: safeErrorText(err, "Unable to diff revisions.") };
+        }
+        const caption = prevEntry
+          ? `Rev ${prevEntry.revision} -> Rev ${activeEntry.revision}`
+          : `Initial Rev ${activeEntry.revision}`;
+        nodes.push(renderDiffBox(diff, caption));
+      }
+
       return nodes;
     }
 
     // Default overview sub-panel
-    const previewNodes = [];
-    let hasRichPreview = false;
-    if (typeof loadedCreateDrivePreview === "function") {
-      try {
-        const richPreview = loadedCreateDrivePreview(item, state.items);
-        if (richPreview && typeof richPreview === "object" && "nodeType" in richPreview) {
-          if (richPreview.classList && !richPreview.classList.contains("drive-rich-preview")) {
-            richPreview.classList.add("drive-rich-preview");
-          }
-          previewNodes.push(richPreview);
-          hasRichPreview = true;
-        }
-      } catch {
-        /* ignore rich preview failures so safe preview still renders */
-      }
-    }
-
     const fallbackText =
       item.record === null
         ? (() => {
@@ -1682,30 +2490,424 @@ export function installDrive(shell, openFile) {
           })()
         : formatRecordPreview(item.record);
 
-    const fallbackBox = el("div", {
-      className: "drive-preview-box",
-      textContent: fallbackText,
+    return renderSnapshotPreviewNodes(item, fallbackText);
+  }
+
+  function renderRecoveryInspector() {
+    const backBtn = el("button", { type: "button", textContent: "Back to Drive" });
+    backBtn.addEventListener("click", () => {
+      clearError();
+      state.mode = "inspect";
+      state.subMode = "overview";
+      render();
     });
 
-    if (hasRichPreview) {
-      previewNodes.push(
+    const refreshHealthBtn = el("button", {
+      type: "button",
+      textContent: "Refresh health",
+      disabled: state.busy || state.healthLoading,
+    });
+    refreshHealthBtn.addEventListener("click", () => {
+      clearError();
+      loadHealthSummary();
+    });
+
+    const nodes = [
+      el(
+        "div",
+        { className: "drive-section-head" },
+        el("h3", { textContent: "Storage Health & Recovery" }),
+        el("div", { className: "drive-form-actions" }, refreshHealthBtn, backBtn),
+      ),
+    ];
+
+    const health = state.healthReport;
+    const corruptCount = health
+      ? (health.corruptItemCount || 0) +
+        (health.corruptRevisionCount || 0) +
+        (health.orphanedRevisionCount || 0)
+      : 0;
+
+    // Section 1: Storage Health
+    const healthSection = el("section", {
+      className: "drive-recovery-section",
+      ariaLabel: "Storage Health",
+    });
+    const healthStatusPill = state.healthLoading && !health
+      ? el("span", { className: "drive-status-pill", textContent: "Inspecting..." })
+      : state.healthError && !health
+        ? el("span", { className: "drive-status-pill drive-status-pill--err", textContent: "Unavailable" })
+        : corruptCount === 0
+          ? el("span", { className: "drive-status-pill drive-status-pill--ok", textContent: "Healthy (0)" })
+          : el("span", {
+              className: "drive-status-pill drive-status-pill--warn",
+              textContent: `${corruptCount} corrupt/orphaned`,
+            });
+
+    healthSection.append(
+      el(
+        "div",
+        { className: "drive-section-head" },
+        el("h4", { style: "margin:0;font-size:12px;", textContent: "Storage Health" }),
+        healthStatusPill,
+      ),
+    );
+
+    if (health) {
+      const approxKiB = (Math.max(0, Number(health.approxBytes) || 0) / 1024).toFixed(1);
+      const corruptSummaryText =
+        corruptCount === 0
+          ? "Healthy (0)"
+          : `${corruptCount} (${health.corruptItemCount || 0} items, ${
+              health.corruptRevisionCount || 0
+            } revisions, ${health.orphanedRevisionCount || 0} orphaned)`;
+      healthSection.append(
         el(
-          "details",
-          { className: "drive-preview-details" },
-          el("summary", { textContent: "Text summary" }),
-          fallbackBox,
+          "dl",
+          { className: "drive-meta-grid" },
+          el("dt", { textContent: "Active items" }),
+          el("dd", {
+            textContent: `${health.activeCount ?? 0} (${health.folderCount ?? 0} folders, ${
+              health.fileCount ?? 0
+            } files)`,
+          }),
+          el("dt", { textContent: "Recycle Bin" }),
+          el("dd", {
+            textContent: `${health.trashedCount ?? 0} item${
+              health.trashedCount === 1 ? "" : "s"
+            }`,
+          }),
+          el("dt", { textContent: "Revision snapshots" }),
+          el("dd", { textContent: String(health.revisionCount ?? 0) }),
+          el("dt", { textContent: "Approx. size" }),
+          el("dd", { textContent: `${approxKiB} KiB` }),
+          el("dt", { textContent: "Quarantined / corrupt rows" }),
+          el("dd", { textContent: corruptSummaryText }),
+        ),
+      );
+
+      if (corruptCount > 0) {
+        if (!state.recoveryConfirmPurgeCorrupt) {
+          const cleanBtn = el("button", {
+            type: "button",
+            className: "drive-btn-danger",
+            textContent: "Clean corrupt rows",
+            disabled: state.busy,
+          });
+          cleanBtn.addEventListener("click", () => {
+            clearError();
+            state.recoveryConfirmPurgeCorrupt = true;
+            renderInspector();
+            focusInspectorInput();
+          });
+          healthSection.append(
+            el(
+              "div",
+              { className: "drive-confirm-box" },
+              el("p", {
+                style: "margin:0;",
+                textContent: `Detected ${corruptCount} corrupt or orphaned storage row(s). Cleaning removes unreadable rows without touching valid items.`,
+              }),
+              el("div", { className: "drive-form-actions" }, cleanBtn),
+            ),
+          );
+        } else {
+          const confirmCleanBtn = el("button", {
+            type: "button",
+            className: "drive-btn-danger drive-btn-primary",
+            textContent: "Confirm cleanup",
+            disabled: state.busy,
+          });
+          confirmCleanBtn.addEventListener("click", async () => {
+            await runMutation(async () => {
+              const res = await purgeCorruptRows();
+              state.recoveryConfirmPurgeCorrupt = false;
+              await refreshItems({ keepSelection: false, quiet: true });
+              await loadHealthSummary();
+              const removed =
+                (res?.removedCorruptItems || 0) +
+                (res?.removedCorruptRevisions || 0) +
+                (res?.removedOrphanedRevisions || 0);
+              setStatus(`Cleaned ${removed} corrupt/orphaned row(s)`);
+              return res;
+            });
+          });
+          const cancelCleanBtn = el("button", {
+            type: "button",
+            textContent: "Cancel",
+            disabled: state.busy,
+          });
+          cancelCleanBtn.addEventListener("click", () => {
+            state.recoveryConfirmPurgeCorrupt = false;
+            renderInspector();
+          });
+          healthSection.append(
+            el(
+              "div",
+              { className: "drive-confirm-box" },
+              el("p", {
+                style: "margin:0;",
+                textContent: `Remove ${corruptCount} corrupt or orphaned row(s) from storage? Valid items and histories are preserved.`,
+              }),
+              el("div", { className: "drive-form-actions" }, confirmCleanBtn, cancelCleanBtn),
+            ),
+          );
+        }
+      }
+    } else if (state.healthError) {
+      healthSection.append(el("p", { className: "drive-hint", textContent: state.healthError }));
+    } else {
+      healthSection.append(
+        el("p", { className: "drive-hint", textContent: "Inspecting Drive storage health..." }),
+      );
+    }
+    nodes.push(healthSection);
+
+    // Section 2: Portable Backup Status
+    const backupMeta = readBackupMeta();
+    const backupSection = el("section", {
+      className: "drive-recovery-section",
+      ariaLabel: "Portable Backup Status",
+    });
+
+    let backupStatusText = "No verified backup yet";
+    let backupPillClass = "drive-status-pill drive-status-pill--warn";
+    if (backupMeta) {
+      const exportedMs = Date.parse(backupMeta.exportedAt);
+      const latestUpdatedMs = Number(health?.latestUpdatedAt) || 0;
+      const hasChanges = Number.isFinite(exportedMs) && latestUpdatedMs > exportedMs;
+      const isStale = Number.isFinite(exportedMs) && Date.now() - exportedMs > BACKUP_STALE_MS;
+      if (hasChanges) {
+        backupStatusText = "Changes since last backup";
+        backupPillClass = "drive-status-pill drive-status-pill--warn";
+      } else if (isStale) {
+        backupStatusText = "Backup older than 7 days";
+        backupPillClass = "drive-status-pill drive-status-pill--warn";
+      } else {
+        backupStatusText = `Backup up to date · sha256:${backupMeta.digestPrefix || "—"}`;
+        backupPillClass = "drive-status-pill drive-status-pill--ok";
+      }
+    }
+
+    backupSection.append(
+      el(
+        "div",
+        { className: "drive-section-head" },
+        el("h4", { style: "margin:0;font-size:12px;", textContent: "Portable Backup Status" }),
+        el("span", { className: backupPillClass, textContent: backupStatusText }),
+      ),
+    );
+
+    if (backupMeta) {
+      backupSection.append(
+        el(
+          "dl",
+          { className: "drive-meta-grid" },
+          el("dt", { textContent: "Last backup" }),
+          el("dd", { textContent: formatTimestamp(backupMeta.exportedAt) }),
+          el("dt", { textContent: "Scope" }),
+          el("dd", {
+            textContent: `${backupMeta.scopeName} (${backupMeta.itemCount} item${
+              backupMeta.itemCount === 1 ? "" : "s"
+            })`,
+          }),
+          el("dt", { textContent: "Digest" }),
+          el("dd", {
+            textContent: backupMeta.digestPrefix ? `sha256:${backupMeta.digestPrefix}` : "—",
+          }),
         ),
       );
     } else {
-      previewNodes.push(fallbackBox);
+      backupSection.append(
+        el("p", {
+          className: "drive-hint",
+          textContent: "Export a SHA-256 verified v2 JSON bundle to create a portable backup.",
+        }),
+      );
     }
-    return previewNodes;
+
+    const exportBackupBtn = el("button", {
+      type: "button",
+      className: "drive-btn-primary",
+      textContent: "Export verified backup",
+      disabled: state.busy,
+    });
+    exportBackupBtn.addEventListener("click", () => {
+      handleExportFolder(null, "christopia-drive");
+    });
+    backupSection.append(el("div", { className: "drive-form-actions" }, exportBackupBtn));
+    nodes.push(backupSection);
+
+    // Section 3: Recycle Bin Recovery
+    const trashedCount = health?.trashedCount ?? state.items.filter((i) => i.trashed).length;
+    const binSection = el("section", {
+      className: "drive-recovery-section",
+      ariaLabel: "Recycle Bin Recovery",
+    });
+
+    const openBinBtn = el("button", {
+      type: "button",
+      textContent: "Open Recycle Bin",
+      disabled: state.busy,
+    });
+    openBinBtn.addEventListener("click", () => {
+      clearError();
+      state.recycleBin = true;
+      state.mode = "inspect";
+      state.subMode = "overview";
+      state.selectedId = null;
+      render();
+    });
+
+    const restoreAllBtn = el("button", {
+      type: "button",
+      textContent: "Restore all",
+      disabled: state.busy || trashedCount === 0,
+    });
+    restoreAllBtn.addEventListener("click", async () => {
+      const trashed = state.items.filter((item) => item.trashed);
+      if (!trashed.length) return;
+      const trashedIds = new Set(trashed.map((item) => item.id));
+      const topLevel = trashed
+        .filter((item) => item.parentId == null || !trashedIds.has(item.parentId))
+        .sort((a, b) => (a.record === null ? 0 : 1) - (b.record === null ? 0 : 1));
+
+      await runMutation(async () => {
+        const activeSet = activeFolderIds(state.items);
+        let restoredCount = 0;
+        const conflicts = [];
+        const otherErrors = [];
+
+        for (const entry of topLevel) {
+          const targetParent =
+            entry.parentId && activeSet.has(entry.parentId) ? entry.parentId : null;
+          const patch =
+            targetParent !== (entry.parentId ?? null)
+              ? { trashed: false, parentId: targetParent }
+              : { trashed: false };
+          try {
+            const updated = await update(entry.id, entry.revision, patch);
+            restoredCount += 1;
+            if (updated?.record === null && updated?.id) {
+              activeSet.add(updated.id);
+            }
+          } catch (err) {
+            if (err?.code === "DUPLICATE_NAME" || /already exists/i.test(err?.message || "")) {
+              conflicts.push(entry.name);
+            } else if (err?.code !== "NOT_FOUND") {
+              otherErrors.push(safeErrorText(err));
+            }
+          }
+        }
+
+        await refreshItems({ keepSelection: false, quiet: true });
+        await loadHealthSummary();
+
+        if (conflicts.length || otherErrors.length) {
+          const parts = [];
+          if (conflicts.length) {
+            parts.push(
+              `${conflicts.length} skipped due to name conflict (${conflicts.join(", ")})`,
+            );
+          }
+          if (otherErrors.length) parts.push(otherErrors[0]);
+          notifyError(`Restored ${restoredCount} item(s); ${parts.join("; ")}.`);
+          setStatus(`Restored ${restoredCount} item(s); ${conflicts.length} conflict(s)`);
+        } else {
+          setStatus(`Restored ${restoredCount} item(s) from Recycle Bin`);
+        }
+        return restoredCount;
+      });
+    });
+
+    const emptyBinBtn = el("button", {
+      type: "button",
+      className: "drive-btn-danger",
+      textContent: "Empty Recycle Bin...",
+      disabled: state.busy || trashedCount === 0,
+    });
+    emptyBinBtn.addEventListener("click", () => {
+      clearError();
+      state.recoveryConfirmPurgeTrash = true;
+      renderInspector();
+      focusInspectorInput();
+    });
+
+    binSection.append(
+      el(
+        "div",
+        { className: "drive-section-head" },
+        el("h4", { style: "margin:0;font-size:12px;", textContent: "Recycle Bin Recovery" }),
+        el("span", {
+          className: "drive-badge",
+          textContent: `${trashedCount} item${trashedCount === 1 ? "" : "s"}`,
+        }),
+      ),
+      el("p", {
+        className: "drive-hint",
+        textContent:
+          trashedCount === 0
+            ? "Recycle Bin is empty."
+            : `${trashedCount} trashed item${
+                trashedCount === 1 ? "" : "s"
+              } available to restore or permanently delete.`,
+      }),
+      el("div", { className: "drive-form-actions" }, openBinBtn, restoreAllBtn, emptyBinBtn),
+    );
+
+    if (state.recoveryConfirmPurgeTrash && trashedCount > 0) {
+      const confirmPurgeBtn = el("button", {
+        type: "button",
+        className: "drive-btn-danger drive-btn-primary",
+        textContent: "Empty Recycle Bin",
+        disabled: state.busy,
+      });
+      confirmPurgeBtn.addEventListener("click", async () => {
+        await runMutation(async () => {
+          const res = await purgeTrashed();
+          state.recoveryConfirmPurgeTrash = false;
+          await refreshItems({ keepSelection: false, quiet: true });
+          await loadHealthSummary();
+          setStatus(
+            `Permanently deleted ${res?.purgedItemCount ?? trashedCount} item(s) and ${
+              res?.purgedRevisionCount ?? 0
+            } revision(s)`,
+          );
+          return res;
+        });
+      });
+      const cancelPurgeBtn = el("button", {
+        type: "button",
+        textContent: "Cancel",
+        disabled: state.busy,
+      });
+      cancelPurgeBtn.addEventListener("click", () => {
+        state.recoveryConfirmPurgeTrash = false;
+        renderInspector();
+      });
+
+      binSection.append(
+        el(
+          "div",
+          { className: "drive-confirm-box" },
+          el("p", {
+            style: "margin:0;",
+            textContent: `Permanently delete ${trashedCount} trashed item(s) and their revisions? This cannot be undone.`,
+          }),
+          el("div", { className: "drive-form-actions" }, confirmPurgeBtn, cancelPurgeBtn),
+        ),
+      );
+    }
+
+    nodes.push(binSection);
+    domRefs.inspector.replaceChildren(...nodes);
   }
 
   function renderInspector() {
     if (state.mode === "new-folder") return renderNewFolderForm();
     if (state.mode === "new-doc") return renderNewDocumentForm();
     if (state.mode === "import") return renderImportForm();
+    if (state.mode === "recovery") return renderRecoveryInspector();
 
     const item = selectedItem();
     if (!item) {
@@ -1999,6 +3201,9 @@ export function installDrive(shell, openFile) {
 
   function closeDialog({ restoreFocus = true } = {}) {
     if (!dialog) return;
+    historyOpId += 1;
+    previewGen += 1;
+    healthGen += 1;
     if (typeof dialog.close === "function" && dialog.open) {
       dialog.close();
     } else {
@@ -2090,6 +3295,26 @@ export function installDrive(shell, openFile) {
       state.subMode = "overview";
       state.selectedId = null;
       render();
+    });
+
+    const recoveryBtn = el("button", { type: "button", textContent: "Recovery" });
+    recoveryBtn.dataset.driveAction = "recovery";
+    recoveryBtn.addEventListener("click", () => {
+      clearError();
+      if (state.mode === "recovery") {
+        state.mode = "inspect";
+        state.subMode = "overview";
+        render();
+        return;
+      }
+      state.recycleBin = false;
+      state.mode = "recovery";
+      state.subMode = "overview";
+      state.recoveryConfirmPurgeTrash = false;
+      state.recoveryConfirmPurgeCorrupt = false;
+      render();
+      loadHealthSummary();
+      focusInspectorInput();
     });
 
     const searchInput = el("input", {
@@ -2255,6 +3480,7 @@ export function installDrive(shell, openFile) {
             importBtn,
             exportBtn,
             recycleBtn,
+            recoveryBtn,
           ),
           el(
             "div",
@@ -2341,6 +3567,7 @@ export function installDrive(shell, openFile) {
       importBtn,
       exportBtn,
       recycleBtn,
+      recoveryBtn,
       searchInput,
       clearSearchBtn,
       scopeSelect,
@@ -2375,7 +3602,10 @@ export function installDrive(shell, openFile) {
     if (options && !(typeof Event !== "undefined" && options instanceof Event) && typeof options === "object") {
       if ("folderId" in options) state.currentFolderId = options.folderId ?? null;
       if ("recycleBin" in options) state.recycleBin = Boolean(options.recycleBin);
-      if ("mode" in options && ["inspect", "new-folder", "new-doc", "import"].includes(options.mode)) {
+      if (
+        "mode" in options &&
+        ["inspect", "new-folder", "new-doc", "import", "recovery"].includes(options.mode)
+      ) {
         state.mode = options.mode;
       } else {
         state.mode = "inspect";
@@ -2386,6 +3616,8 @@ export function installDrive(shell, openFile) {
       state.mode = "inspect";
       state.subMode = "overview";
     }
+    state.recoveryConfirmPurgeTrash = false;
+    state.recoveryConfirmPurgeCorrupt = false;
 
     clearError();
     if (typeof dlg.showModal === "function") {
@@ -2398,11 +3630,20 @@ export function installDrive(shell, openFile) {
     render();
     domRefs.searchInput.focus();
     loadDrivePreview().then((fn) => {
-      if (fn && dialog?.open && state.mode === "inspect" && state.subMode === "overview") {
+      if (
+        fn &&
+        dialog?.open &&
+        state.mode === "inspect" &&
+        (state.subMode === "overview" ||
+          (state.subMode === "history" && state.historyViewTab === "snapshot"))
+      ) {
         renderInspector();
       }
     });
     await refreshItems({ keepSelection: true });
+    if (state.mode === "recovery" && dialog?.open) {
+      await loadHealthSummary();
+    }
     return dlg;
   }
 

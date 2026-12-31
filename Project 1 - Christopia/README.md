@@ -1,5 +1,7 @@
 # Christopia
 
+[AF Drive version history diff, verified portable backups, and storage recovery](docs/af-drive.md)
+
 [AE security hardening, integrity checks, and adversarial recovery](docs/ae-security.md)
 
 [AC and AD developer experience, production bundling and performance checks](docs/ac-ad.md)
