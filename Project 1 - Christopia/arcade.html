@@ -18,6 +18,7 @@
     <script type="module" src="bundles/pages/arcade.js"></script>
   </head>
   <body data-root="">
+    <a class="skip-link" href="#arcade-app">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="home.html">Christopia</a>
@@ -49,7 +50,7 @@
       </ol>
     </nav>
 
-    <main class="arcade-main" id="arcade-app" data-skin="blue">
+    <main class="arcade-main" id="arcade-app" tabindex="-1" data-skin="blue">
       <section class="window arcade-shell-window" aria-labelledby="arcade-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="arcade-heading">
@@ -156,7 +157,7 @@
           <section id="arcade-stage-view" class="arcade-stage-view" aria-label="Active arcade cabinet" hidden>
             <div class="arcade-stage-toolbar">
               <div class="arcade-stage-title-wrap">
-                <button type="button" id="arcade-back-btn"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="#222" d="M6.5 1.5L2.5 5l4 3.5V6H9V4H6.5z"/></svg> Back</button>
+                <button type="button" id="arcade-back-btn"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.5 1.5L2.5 5l4 3.5V6H9V4H6.5z"/></svg> Back</button>
                 <div class="arcade-stage-marquee">
                   <strong id="arcade-active-title">Cabinet</strong>
                   <span id="arcade-active-subtitle" class="arcade-stage-subtitle"></span>

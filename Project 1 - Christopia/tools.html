@@ -17,6 +17,7 @@
     <script type="module" src="bundles/pages/tools.js"></script>
   </head>
   <body data-root="">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="home.html">Christopia</a>
@@ -42,7 +43,7 @@
       </p>
     </div>
 
-    <main class="desktop-main">
+    <main id="main-content" class="desktop-main" tabindex="-1">
       <h1 class="visually-hidden">Tools</h1>
       <div class="universe-bar" id="universe-bar" hidden>
         <div

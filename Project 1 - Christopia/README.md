@@ -1,5 +1,7 @@
 # Christopia
 
+[AG Accessibility, keyboard navigation, and visual customization](docs/ag-accessibility.md)
+
 [AF Drive version history diff, verified portable backups, and storage recovery](docs/af-drive.md)
 
 [AE security hardening, integrity checks, and adversarial recovery](docs/ae-security.md)

@@ -17,6 +17,7 @@
     <script type="module" src="../bundles/pages/social-forum.js"></script>
   </head>
   <body data-root="../">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="../home.html">Christopia</a>
@@ -49,10 +50,11 @@
         <li><a href="events.html">Events</a></li>
         <li><a href="journal.html">Journal</a></li>
         <li><a href="friends.html">Friends</a></li>
+        <li><a href="online.html">Online</a></li>
       </ul>
     </nav>
 
-    <main class="tool-layout">
+    <main id="main-content" class="tool-layout" tabindex="-1">
       <section class="window" id="forum-board" aria-labelledby="forum-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="forum-heading">
@@ -125,19 +127,19 @@
         </div>
       </section>
 
-      <section class="window" id="thread-view" aria-labelledby="thread-title">
+      <section class="window" id="thread-view" aria-label="Thread viewer">
         <div class="title-bar">
           <span class="title-bar-text" aria-hidden="true">Thread</span>
         </div>
         <div class="window-body">
           <p id="thread-empty" class="empty-state">Pick a thread to read it.</p>
-          <article id="thread-article" hidden>
+          <article id="thread-article" aria-labelledby="thread-title" hidden>
             <h2 id="thread-title"></h2>
             <p id="thread-meta" class="meta"></p>
             <div class="vote">
-              <button type="button" id="vote-up" aria-label="Upvote"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="#222" d="M5 2L9 8H1z"/></svg></button>
+              <button type="button" id="vote-up" aria-label="Upvote"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 2L9 8H1z"/></svg></button>
               <span id="thread-score">0</span>
-              <button type="button" id="vote-down" aria-label="Downvote"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="#222" d="M5 8L1 2H9z"/></svg></button>
+              <button type="button" id="vote-down" aria-label="Downvote"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 8L1 2H9z"/></svg></button>
             </div>
             <div id="thread-body" class="post-body"></div>
 

@@ -3,6 +3,9 @@ html.embedded body {
   background: transparent;
   padding: 0;
 }
+html.embedded .skip-link {
+  display: none;
+}
 html.embedded body.math-bg::before,
 html.embedded :is(.site-header, .ticker, .address-bar, .sub-nav, .site-footer),
 html.embedded .tool-layout > .window:first-child > .title-bar,
@@ -37,8 +40,20 @@ html.embedded .window > .title-bar {
 html.embedded .window > .title-bar + .window-body {
   padding-top: 4px;
 }
-html.embedded :is(button, .button, a, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--accent-strong, #0b5f8f);
+html.embedded :is(
+  button,
+  .button,
+  a,
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea,
+  summary,
+  label > input[type="checkbox"],
+  label > input[type="radio"]
+):focus-visible,
+html.embedded input[type="checkbox"]:focus-visible + label,
+html.embedded input[type="radio"]:focus-visible + label {
+  outline: 2px solid var(--focus-ring, var(--accent-strong, #0b5f8f));
   outline-offset: 2px;
 }
 html.embedded #journal-app > .window-body {
@@ -286,7 +301,7 @@ html.embedded #rsvp-name {
   max-width: 100%;
 }
 html.embedded #friends .window-body > p:first-child,
-html.embedded :is(#copy-status, #gb-status) {
+html.embedded :is(#copy-status, #gb-status, #event-status) {
   margin: 4px 0 0;
 }
 html.embedded .lock-card {

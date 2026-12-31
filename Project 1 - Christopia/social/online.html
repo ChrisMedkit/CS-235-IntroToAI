@@ -17,6 +17,7 @@
     <script type="module" src="../bundles/pages/social-online.js"></script>
   </head>
   <body data-root="../">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="../home.html">Christopia</a>
@@ -53,7 +54,7 @@
       </ul>
     </nav>
 
-    <main class="tool-layout online-layout">
+    <main id="main-content" class="tool-layout online-layout" tabindex="-1">
       <section class="window online-window" id="online-app" aria-labelledby="online-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="online-heading">
@@ -192,6 +193,7 @@
             role="tabpanel"
             aria-labelledby="tab-friends"
           >
+            <h2 class="visually-hidden">Friends</h2>
             <p id="online-friends-guest" class="notice">
               Sign in or register in the <strong>Account</strong> tab to invite friends, manage
               blocks, and view presence.
@@ -296,6 +298,7 @@
             aria-labelledby="tab-messages"
             hidden
           >
+            <h2 class="visually-hidden">Messages</h2>
             <div id="online-messages-root"></div>
           </section>
 
@@ -306,6 +309,7 @@
             aria-labelledby="tab-sharing"
             hidden
           >
+            <h2 class="visually-hidden">Sharing</h2>
             <div id="online-sharing-root"></div>
           </section>
 
@@ -316,6 +320,7 @@
             aria-labelledby="tab-experiments"
             hidden
           >
+            <h2 class="visually-hidden">Experiments</h2>
             <div id="online-experiments-root"></div>
           </section>
 
@@ -326,6 +331,7 @@
             aria-labelledby="tab-account"
             hidden
           >
+            <h2 class="visually-hidden">Account</h2>
             <div id="online-auth-views" class="online-grid-3">
               <fieldset class="online-fieldset">
                 <legend>Sign in</legend>

@@ -40,7 +40,8 @@ export function searchCommands(commands, query) {
   });
 }
 
-export function showPalette(shell, controls) {
+export function showPalette(shell, controls, options = {}) {
+  const returnFocus = options?.returnFocus ?? document.activeElement ?? null;
   const dialog = el("dialog", {className:"window command-palette", ariaLabel:"Command palette"});
   const close = el("button", {type:"button", textContent:"Close"});
   const search = el("input", {type:"search", placeholder:"Find a tool, window or action", maxLength:80,
@@ -55,6 +56,7 @@ export function showPalette(shell, controls) {
     el("div", {className:"window-body"}, search, list, status));
   const commands = commandsFor(shell, controls, document);
   let matches, current;
+  let executed = false;
   function select(index) {
     list.children[current]?.setAttribute("aria-selected", "false");
     if (!matches.length) return search.removeAttribute("aria-activedescendant");
@@ -62,10 +64,11 @@ export function showPalette(shell, controls) {
     const option = list.children[current];
     option.setAttribute("aria-selected", "true");
     search.setAttribute("aria-activedescendant", option.id);
-    option.scrollIntoView({block:"nearest"});
+    option.scrollIntoView?.({block:"nearest"});
   }
   function execute(index) {
     if (!dialog.open || !matches[index]) return;
+    executed = true;
     dialog.close();
     matches[index].run();
   }
@@ -77,7 +80,7 @@ export function showPalette(shell, controls) {
       row.onclick = () => execute(i);
       return row;
     }));
-    status.textContent = matches.length ? matches.length + " results · ↑ ↓ to select · Enter to run" : "No matches. Try a shorter search.";
+    status.textContent = matches.length ? matches.length + " results · ↑ ↓ Home End to select · Enter to run" : "No matches. Try a shorter search.";
     select(0);
   }
   search.oninput = render;
@@ -85,6 +88,8 @@ export function showPalette(shell, controls) {
     if (event.isComposing) return;
     if (event.key === "ArrowDown") select(current + 1);
     else if (event.key === "ArrowUp") select(current - 1);
+    else if (event.key === "Home") select(0);
+    else if (event.key === "End") select(matches.length - 1);
     else if (event.key === "Enter") execute(current);
     else if (event.key === "Escape") dialog.close();
     else return;
@@ -92,7 +97,12 @@ export function showPalette(shell, controls) {
     event.stopPropagation();
   };
   close.onclick = () => dialog.close();
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => {
+    dialog.remove();
+    if (!executed && returnFocus && returnFocus.isConnected !== false) {
+      returnFocus.focus?.();
+    }
+  };
   document.body.append(dialog);
   dialog.showModal();
   render();

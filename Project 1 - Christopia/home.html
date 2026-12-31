@@ -20,6 +20,7 @@
     <script type="module" src="bundles/pages/shell.js"></script>
   </head>
   <body data-root="">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="home.html">Christopia</a>
@@ -45,7 +46,7 @@
       </p>
     </div>
 
-    <main class="home-main">
+    <main id="main-content" class="home-main" tabindex="-1">
       <div class="home-title">
         <div class="title-wrap">
           <h1 class="chrome-title chrome-title-small">Christopia</h1>
@@ -345,7 +346,7 @@
           </section>
         </div>
       </div>
-      <div id="desktop" class="service-windows-host" aria-label="Service windows"></div>
+      <div id="desktop" class="service-windows-host" role="region" aria-label="Service windows"></div>
     </main>
 
     <footer class="site-footer">

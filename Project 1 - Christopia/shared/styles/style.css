@@ -46,6 +46,8 @@
   --muted: #444444;
   --accent: #0b6fa4;
   --accent-strong: #0b5f8f;
+  --focus-ring: var(--accent-strong);
+  --focus-halo: #ffffff;
   --accent-text: #ffffff;
   --error: #a00000;
   --border: #808080;
@@ -146,6 +148,53 @@ img {
   clip-path: inset(50%);
 }
 
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 10000;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  background: var(--gloss);
+  color: var(--text);
+  box-shadow: var(--bevel-out), var(--shadow);
+  font: 700 12px var(--font-ui);
+  text-decoration: none;
+}
+.skip-link:visited {
+  color: var(--text);
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  overflow: visible;
+  clip-path: none;
+  padding: 7px 14px;
+  background: var(--select);
+  color: var(--accent-text);
+  outline: 3px solid var(--splash);
+  outline-offset: 2px;
+  box-shadow:
+    var(--bevel-out),
+    0 0 0 2px #000000,
+    var(--shadow);
+}
+main:focus:not(:focus-visible) {
+  outline: none;
+}
+main:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
 .error {
   color: var(--error);
 }
@@ -212,6 +261,23 @@ button,
 .data-table th {
   background: var(--gloss);
 }
+button,
+input[type="reset"],
+input[type="submit"] {
+  color: var(--text);
+  text-shadow: none;
+}
+button:not(:disabled):active,
+input[type="reset"]:not(:disabled):active,
+input[type="submit"]:not(:disabled):active {
+  text-shadow: none;
+}
+button:disabled,
+input[type="reset"]:disabled,
+input[type="submit"]:disabled {
+  color: var(--muted);
+  text-shadow: none;
+}
 .site-header,
 .sub-nav,
 .address-bar,
@@ -259,16 +325,35 @@ h1.title-bar-text {
 .button:active {
   box-shadow: var(--bevel-in);
 }
+label > input[type="checkbox"],
+label > input[type="radio"] {
+  position: static;
+  opacity: 1;
+  -webkit-appearance: auto;
+  appearance: auto;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0 6px 0 0;
+  vertical-align: middle;
+  accent-color: var(--title-a, var(--accent-strong, #000080));
+}
 a:focus-visible,
 summary:focus-visible,
 button:focus-visible,
 .button:focus-visible,
 input:not([type="checkbox"], [type="radio"]):focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent-strong);
+textarea:focus-visible,
+label > input[type="checkbox"]:focus-visible,
+label > input[type="radio"]:focus-visible,
+input[type="checkbox"]:focus-visible + label,
+input[type="radio"]:focus-visible + label {
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+input[type="checkbox"]:focus:not(:focus-visible) + label,
+input[type="radio"]:focus:not(:focus-visible) + label,
 button:focus:not(:focus-visible) {
   outline: none;
 }
@@ -1347,7 +1432,10 @@ body {
   background: var(--select);
   color: #ffffff;
   text-shadow: none;
-  outline: none;
+}
+.start-item:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
 }
 /* Sound is a checkable menu item: the tick shows aria-pressed (empty alt text for screen readers). */
 .start-item[aria-pressed="true"]::before {
@@ -1586,6 +1674,13 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .splash,
+  .ticker-track,
+  .chrome-title,
+  .autorun img,
+  .led-amber {
+    animation: none;
+  }
   .tool-card {
     transition: none;
   }
@@ -1593,4 +1688,138 @@ kbd {
     animation: none;
     display: none;
   }
+}
+
+/* ---------- Accessibility & Visual Customization Hooks ---------- */
+html[data-astra-text-size="large"] {
+  --astra-scale: 1.15;
+  font-size: 115%;
+}
+html[data-astra-text-size="x-large"] {
+  --astra-scale: 1.3;
+  font-size: 130%;
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) body {
+  padding-bottom: calc(34px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(body, .window-body) {
+  font-size: calc(15px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) textarea {
+  font-size: calc(13px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) h1.title-bar-text {
+  font-size: calc(22px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(
+  .window,
+  .title-bar,
+  .title-bar-text:not(h1),
+  button,
+  .button,
+  input,
+  label,
+  legend,
+  select,
+  table,
+  ul.tree-view,
+  #site-nav li a,
+  .sub-nav a,
+  .launch-pad a,
+  .address-bar,
+  .tray,
+  .task-button,
+  .stats dt,
+  .data-table th,
+  .icon-grid a,
+  .app-actions,
+  .autorun-label,
+  .splash-note,
+  .rack-unit .unit-status,
+  .rack-unit .unit-note,
+  .rack-footer,
+  .start-menu .tree-view
+) {
+  font-size: calc(11px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) label {
+  line-height: 1.35;
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select
+) {
+  height: auto;
+  min-height: calc(22px * var(--astra-scale));
+  line-height: 1.4;
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(
+  button:not(.cell, .title-bar-controls button, .app-control-btn, .remove-expr),
+  .button,
+  input[type="submit"],
+  input[type="reset"]
+) {
+  min-height: calc(23px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(
+  .taskbar,
+  .task-button,
+  .tray,
+  .address,
+  .field-row,
+  .regex-input input,
+  .app-task-button,
+  .show-desktop-btn,
+  table > thead > tr > *,
+  table > tbody > tr > *
+) {
+  height: auto;
+  min-height: calc(22px * var(--astra-scale));
+}
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .taskbar {
+  min-height: calc(32px * var(--astra-scale));
+}
+
+html[data-astra-focus="strong"] :is(
+  a,
+  summary,
+  button,
+  .button,
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea,
+  label > input[type="checkbox"],
+  label > input[type="radio"],
+  [role="option"],
+  [role="tab"],
+  [role="button"],
+  [tabindex]
+):focus-visible,
+html[data-astra-focus="strong"] input[type="checkbox"]:focus-visible + label,
+html[data-astra-focus="strong"] input[type="radio"]:focus-visible + label,
+html[data-astra-focus="strong"] .start-item:focus-visible {
+  outline: 3px solid var(--focus-ring) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px var(--focus-halo), 0 0 0 5px rgb(11 95 143 / 0.35) !important;
+}
+html[data-astra-focus="strong"] :is(main, .sub-nav a, .cell, .start-item):focus-visible {
+  outline-offset: -3px !important;
+}
+
+html[data-astra-motion="reduce"],
+html[data-astra-motion="reduce"] *,
+html[data-astra-motion="reduce"] *::before,
+html[data-astra-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-astra-motion="reduce"] :is(.splash, .ticker-track, .chrome-title, .autorun img, .led-amber, .tool-card) {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-astra-motion="reduce"] .sparkle {
+  animation: none !important;
+  display: none !important;
 }

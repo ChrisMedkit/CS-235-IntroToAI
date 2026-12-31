@@ -17,6 +17,7 @@
     <script type="module" src="bundles/pages/assistant.js"></script>
   </head>
   <body data-root="">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="home.html">Christopia</a>
@@ -49,7 +50,7 @@
       </ol>
     </nav>
 
-    <main class="tool-layout assistant-layout">
+    <main id="main-content" class="tool-layout assistant-layout" tabindex="-1">
       <section class="window assistant-sidebar" id="assistant-controls" aria-labelledby="assistant-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="assistant-heading">

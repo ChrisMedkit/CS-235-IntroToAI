@@ -18,6 +18,7 @@
     <script type="module" src="bundles/pages/media.js"></script>
   </head>
   <body data-root="">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="home.html">Christopia</a>
@@ -49,7 +50,7 @@
       </ol>
     </nav>
 
-    <main class="tool-layout media-layout">
+    <main id="main-content" class="tool-layout media-layout" tabindex="-1">
       <section class="window media-window" id="media-shell" aria-labelledby="media-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="media-heading">

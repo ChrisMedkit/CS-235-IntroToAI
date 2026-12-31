@@ -17,6 +17,7 @@
     <script type="module" src="../bundles/pages/shell.js"></script>
   </head>
   <body data-root="../">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="../home.html">Christopia</a>
@@ -49,13 +50,14 @@
         <li><a href="events.html">Events</a></li>
         <li><a href="journal.html">Journal</a></li>
         <li><a href="friends.html">Friends</a></li>
+        <li><a href="online.html">Online</a></li>
       </ul>
     </nav>
 
-    <main>
-      <section class="window" id="section-intro">
+    <main id="main-content" tabindex="-1">
+      <section class="window" id="section-intro" aria-labelledby="section-intro-heading">
         <div class="title-bar">
-          <h1 class="title-bar-text">Social</h1>
+          <h1 class="title-bar-text" id="section-intro-heading">Social</h1>
         </div>
         <div class="window-body">
           <p>

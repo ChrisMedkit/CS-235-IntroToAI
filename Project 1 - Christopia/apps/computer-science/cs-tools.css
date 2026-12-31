@@ -129,6 +129,7 @@
   touch-action: none; /* drag to draw on touch screens */
 }
 .cell {
+  position: relative;
   aspect-ratio: 1;
   min-width: 0;
   padding: 0;
@@ -150,6 +151,11 @@
 /* background-color (not the shorthand) so the weight dot survives visited/path colors. */
 .cell.wall {
   background-color: #34495e;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.18) 0 2px,
+    transparent 2px 5px
+  );
 }
 .cell.weight {
   background-color: #f5b041;
@@ -157,15 +163,158 @@
 }
 .cell.visited {
   background-color: #9fdcf7;
+  box-shadow: inset 0 0 0 1px rgb(11 95 143 / 0.35);
+}
+.cell.visited:not(.start, .end)::before {
+  content: "";
+  position: absolute;
+  inset: 24%;
+  border: 1px solid rgb(11 95 143 / 0.55);
+  border-radius: 50%;
+  pointer-events: none;
 }
 .cell.path {
   background-color: #ffe94a;
+  box-shadow: inset 0 0 0 2px #7a5c00;
+}
+.cell.path:not(.start, .end)::after {
+  content: "";
+  position: absolute;
+  inset: 26%;
+  border: 2px solid #5c4300;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 .cell.start {
   background-color: #2ecc71;
+  box-shadow: inset 0 0 0 2px #0f5132;
+}
+.cell.start::after {
+  content: "S";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #052e16;
+  font: 700 10px/1 var(--font-ui);
+  pointer-events: none;
 }
 .cell.end {
   background-color: #e74c3c;
+  box-shadow: inset 0 0 0 2px #7f1d1d;
+}
+.cell.end::after {
+  content: "E";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font: 700 10px/1 var(--font-ui);
+  pointer-events: none;
+}
+
+/* Color-vision pattern assist & high-contrast mode */
+html[data-astra-color-assist="patterns"] .cell.wall {
+  background-image:
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.28) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.16) 0 2px, transparent 2px 5px);
+}
+html[data-astra-color-assist="patterns"] .cell.weight {
+  background-image: radial-gradient(circle, #3d2400 32%, transparent 36%);
+  box-shadow: inset 0 0 0 2px #5c3a00;
+}
+html[data-astra-color-assist="patterns"] .cell.visited:not(.start, .end)::before {
+  inset: 22%;
+  border: 2px solid #083d5c;
+}
+html[data-astra-color-assist="patterns"] .cell.path:not(.start, .end) {
+  box-shadow: inset 0 0 0 2px #1b1b1b;
+}
+html[data-astra-color-assist="patterns"] .cell.path:not(.start, .end)::after {
+  inset: 24%;
+  border-color: #1b1b1b;
+  background: rgb(27 27 27 / 0.22);
+}
+html[data-astra-color-assist="patterns"] .cell.weight.path:not(.start, .end)::after {
+  background: transparent;
+}
+html[data-astra-color-assist="patterns"] .cell.start {
+  box-shadow: inset 0 0 0 2px #052e16;
+}
+html[data-astra-color-assist="patterns"] .cell.end {
+  box-shadow: inset 0 0 0 2px #4a0404;
+}
+html[data-astra-color-assist="patterns"] .bar.comparing {
+  background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.22) 0 2px, transparent 2px 5px);
+}
+html[data-astra-color-assist="patterns"] .bar.swapping {
+  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.35) 0 2px, transparent 2px 5px);
+}
+html[data-astra-color-assist="patterns"] .bar.sorted {
+  background-image: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.18) 0 2px, transparent 2px 6px);
+}
+
+html[data-astra-contrast="high"] .cell {
+  background-color: #000000;
+}
+html[data-astra-contrast="high"] .cell:focus-visible {
+  outline: 3px solid #ffff00;
+  outline-offset: -3px;
+}
+html[data-astra-contrast="high"] .cell.wall {
+  background-color: #1f1f1f;
+  background-image: repeating-linear-gradient(-45deg, #ffffff 0 2px, #000000 2px 5px);
+  box-shadow: inset 0 0 0 1px #ffffff;
+}
+html[data-astra-contrast="high"] .cell.weight {
+  background-color: #000000;
+  background-image: radial-gradient(circle, #ffff00 32%, transparent 36%);
+  box-shadow: inset 0 0 0 2px #ffff00;
+}
+html[data-astra-contrast="high"] .cell.visited:not(.start, .end) {
+  background-color: #003b73;
+  box-shadow: inset 0 0 0 2px #00ffff;
+}
+html[data-astra-contrast="high"] .cell.visited:not(.start, .end)::before {
+  border: 2px solid #00ffff;
+}
+html[data-astra-contrast="high"] .cell.path:not(.start, .end) {
+  background-color: #ffff00;
+  box-shadow: inset 0 0 0 2px #000000;
+}
+html[data-astra-contrast="high"] .cell.path:not(.start, .end)::after {
+  border-color: #000000;
+  background: #000000;
+}
+html[data-astra-contrast="high"] .cell.weight.path:not(.start, .end)::after {
+  background: transparent;
+}
+html[data-astra-contrast="high"] .cell.start {
+  background-color: #00e676;
+  box-shadow: inset 0 0 0 2px #ffffff;
+}
+html[data-astra-contrast="high"] .cell.start::after {
+  color: #000000;
+}
+html[data-astra-contrast="high"] .cell.end {
+  background-color: #ff3b30;
+  box-shadow: inset 0 0 0 2px #ffffff;
+}
+html[data-astra-contrast="high"] .cell.end::after {
+  color: #ffffff;
+}
+html[data-astra-contrast="high"] .bar.comparing {
+  background-color: #ffff00;
+  background-image: repeating-linear-gradient(45deg, #000000 0 2px, transparent 2px 5px);
+}
+html[data-astra-contrast="high"] .bar.swapping {
+  background-color: #ff5555;
+  background-image: repeating-linear-gradient(-45deg, #ffffff 0 2px, transparent 2px 5px);
+}
+html[data-astra-contrast="high"] .bar.sorted {
+  background-color: #00ff99;
+  background-image: repeating-linear-gradient(0deg, #000000 0 2px, transparent 2px 6px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .cell.visited,

@@ -5,8 +5,28 @@ export { matchShortcut };
 // reduced motion, optional startup/shutdown sequences, notifications, shortcuts,
 // bundled catalog toggles, and Task Manager.
 import { TOOLS } from "../../shared/contracts/tools.js";
-import { PREFS_KEY, THEMES, WALLPAPERS, defaultPreferences, sanitizePreferences, loadPreferences, savePreferences } from "./preferences.js";
-export { PREFS_KEY, THEMES, WALLPAPERS, defaultPreferences, sanitizePreferences, loadPreferences, savePreferences };
+import {
+  PREFS_KEY,
+  THEMES,
+  WALLPAPERS,
+  TEXT_SIZES,
+  defaultPreferences,
+  sanitizePreferences,
+  applyPreferencesAttributes,
+  loadPreferences,
+  savePreferences,
+} from "./preferences.js";
+export {
+  PREFS_KEY,
+  THEMES,
+  WALLPAPERS,
+  TEXT_SIZES,
+  defaultPreferences,
+  sanitizePreferences,
+  applyPreferencesAttributes,
+  loadPreferences,
+  savePreferences,
+};
 import { HOME_SERVICES } from "../../shared/contracts/service-catalog.js";
 import { el } from "../../shared/components/dom.js";
 
@@ -66,13 +86,63 @@ function prefersFinePointer(win = globalThis.window) {
   }
 }
 
+const FOCUSABLE_TAGS = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"]);
+
+function isFocusableNode(node) {
+  if (!node || typeof node !== "object" || node.hidden || node.disabled) return false;
+  if (typeof node.getAttribute === "function") {
+    if (node.getAttribute("disabled") !== null) return false;
+    if (node.getAttribute("aria-hidden") === "true") return false;
+    if (node.getAttribute("tabindex") === "-1") return false;
+  }
+  if (node.tabIndex === -1) return false;
+  const tag = node.tagName?.toUpperCase?.() ?? "";
+  if (tag === "INPUT" && node.type === "hidden") return false;
+  if (tag === "A") return Boolean(node.href || node.getAttribute?.("href"));
+  if (FOCUSABLE_TAGS.has(tag)) return true;
+  if (typeof node.tabIndex === "number" && node.tabIndex >= 0) return true;
+  const ti = node.getAttribute?.("tabindex");
+  return ti !== null && ti !== undefined && Number(ti) >= 0;
+}
+
+function getFocusableElements(container, winGlobal = null) {
+  if (!container) return [];
+  const out = [];
+  const walk = (parent) => {
+    for (const child of parent.children ?? []) {
+      if (!child || child.hidden || child.inert) continue;
+      if (child.getAttribute?.("aria-hidden") === "true") continue;
+      if (child.style?.display === "none" || child.style?.visibility === "hidden") continue;
+      if (typeof winGlobal?.getComputedStyle === "function" && child.nodeType === 1) {
+        const cs = winGlobal.getComputedStyle(child);
+        if (cs.display === "none" || cs.visibility === "hidden") continue;
+      }
+      if (isFocusableNode(child)) out.push(child);
+      if (child.tagName?.toUpperCase?.() === "DETAILS" && !child.open) {
+        const summary =
+          child.firstElementChild?.tagName?.toUpperCase?.() === "SUMMARY"
+            ? child.firstElementChild
+            : null;
+        if (summary && !summary.hidden && isFocusableNode(summary) && !out.includes(summary)) {
+          out.push(summary);
+        }
+        continue;
+      }
+      walk(child);
+    }
+  };
+  walk(container);
+  return out;
+}
+
+function isConnectedNode(node, doc) {
+  if (!node) return false;
+  if (typeof node.isConnected === "boolean") return node.isConnected;
+  return Boolean(node.parentNode || node === doc?.body || node === doc?.documentElement);
+}
+
 function applyPreferencesToDoc(doc, prefs, systemReduced) {
-  const rootEl = doc?.documentElement;
-  if (!rootEl?.dataset) return;
-  rootEl.dataset.astraTheme = prefs.theme;
-  rootEl.dataset.astraWallpaper = prefs.wallpaper;
-  rootEl.dataset.astraContrast = prefs.highContrast ? "high" : "normal";
-  rootEl.dataset.astraMotion = prefs.reducedMotion || systemReduced ? "reduce" : "normal";
+  applyPreferencesAttributes(doc, prefs, systemReduced);
 }
 
 function formatClockTime(timestamp) {
@@ -275,7 +345,7 @@ export function installControls(shell, options = {}) {
     startBtn.setAttribute("aria-expanded", String(willOpen));
     startMenu.hidden = !willOpen;
     if (willOpen) {
-      startMenu.querySelector("a, summary, button")?.focus?.();
+      getFocusableElements(startMenu, winGlobal)[0]?.focus?.();
     } else {
       startBtn.focus?.();
     }
@@ -501,6 +571,7 @@ export function installControls(shell, options = {}) {
       status,
     );
     section.setAttribute("role", "dialog");
+    section.setAttribute("aria-modal", "true");
     section.setAttribute("aria-labelledby", headingId);
 
     const dialog = {
@@ -522,8 +593,7 @@ export function installControls(shell, options = {}) {
         onOpen?.(dialog);
         focusDialog(dialog);
         centerDialog(dialog, allDialogs.filter((d) => !d.el.hidden).length - 1);
-        const focusTarget =
-          body.querySelector("input, select, button, a[href], textarea") || closeBtn;
+        const focusTarget = getFocusableElements(body, winGlobal)[0] || closeBtn;
         focusTarget?.focus?.({ preventScroll: true });
       },
       close() {
@@ -535,7 +605,7 @@ export function installControls(shell, options = {}) {
           activeDialog = allDialogs.find((d) => !d.el.hidden) ?? null;
           if (activeDialog) focusDialog(activeDialog);
         }
-        const returnTo = dialog.opener?.isConnected
+        const returnTo = isConnectedNode(dialog.opener, doc)
           ? dialog.opener
           : doc.querySelector?.(".start-button");
         dialog.opener = null;
@@ -546,6 +616,28 @@ export function installControls(shell, options = {}) {
     closeBtn.addEventListener("click", () => dialog.close());
     section.addEventListener("pointerdown", () => focusDialog(dialog));
     section.addEventListener("focusin", () => focusDialog(dialog));
+    section.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab" || section.hidden) return;
+      const focusable = getFocusableElements(section, winGlobal);
+      if (!focusable.length) {
+        e.preventDefault();
+        section.focus?.({ preventScroll: true });
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = doc.activeElement;
+      const inside = Boolean(active && section.contains?.(active));
+      if (e.shiftKey) {
+        if (!inside || active === first || active === section) {
+          e.preventDefault();
+          last.focus?.({ preventScroll: true });
+        }
+      } else if (!inside || active === last) {
+        e.preventDefault();
+        first.focus?.({ preventScroll: true });
+      }
+    });
 
     titleBar.addEventListener("pointerdown", (e) => {
       if (e.target.closest?.(".app-actions") || !prefersFinePointer(winGlobal) || e.button !== 0) {
@@ -612,8 +704,11 @@ export function installControls(shell, options = {}) {
     if (!prefInputs) return;
     prefInputs.theme.value = prefs.theme;
     prefInputs.wallpaper.value = prefs.wallpaper;
+    prefInputs.textSize.value = prefs.textSize;
     prefInputs.highContrast.checked = prefs.highContrast;
     prefInputs.reducedMotion.checked = prefs.reducedMotion;
+    prefInputs.enhancedFocus.checked = prefs.enhancedFocus;
+    prefInputs.colorVisionAssist.checked = prefs.colorVisionAssist;
     prefInputs.startupSequence.checked = prefs.startupSequence;
     prefInputs.shutdownSequence.checked = prefs.shutdownSequence;
     prefInputs.notificationsEnabled.checked = prefs.notificationsEnabled;
@@ -649,6 +744,13 @@ export function installControls(shell, options = {}) {
         "select",
         { id: "astra-pref-wallpaper" },
         ...Object.entries(WALLPAPERS).map(([value, label]) =>
+          el("option", { value, textContent: label }),
+        ),
+      );
+      const textSizeSelect = el(
+        "select",
+        { id: "astra-pref-text-size" },
+        ...Object.entries(TEXT_SIZES).map(([value, label]) =>
           el("option", { value, textContent: label }),
         ),
       );
@@ -725,6 +827,8 @@ export function installControls(shell, options = {}) {
 
       const contrastCheck = el("input", { id: "astra-pref-contrast", type: "checkbox" });
       const motionCheck = el("input", { id: "astra-pref-motion", type: "checkbox" });
+      const enhancedFocusCheck = el("input", { id: "astra-pref-enhanced-focus", type: "checkbox" });
+      const colorAssistCheck = el("input", { id: "astra-pref-color-assist", type: "checkbox" });
       const motionHint = el("p", { className: "astra-hint" });
       const swatchLabel = el("span", { className: "astra-swatch-label" });
       const swatch = el(
@@ -759,10 +863,13 @@ export function installControls(shell, options = {}) {
       prefInputs = {
         theme: themeSelect,
         wallpaper: wallpaperSelect,
+        textSize: textSizeSelect,
         themeChoices,
         wallpaperChoices,
         highContrast: contrastCheck,
         reducedMotion: motionCheck,
+        enhancedFocus: enhancedFocusCheck,
+        colorVisionAssist: colorAssistCheck,
         startupSequence: startupCheck,
         shutdownSequence: shutdownCheck,
         notificationsEnabled: notifyCheck,
@@ -780,6 +887,11 @@ export function installControls(shell, options = {}) {
         syncPreferencesUI();
         persistPrefsChange(`Wallpaper set to ${WALLPAPERS[prefs.wallpaper]}.`);
       });
+      textSizeSelect.addEventListener("change", () => {
+        prefs = { ...prefs, textSize: textSizeSelect.value };
+        syncPreferencesUI();
+        persistPrefsChange(`Text size set to ${TEXT_SIZES[prefs.textSize] ?? prefs.textSize}.`);
+      });
       contrastCheck.addEventListener("change", () => {
         prefs = { ...prefs, highContrast: contrastCheck.checked };
         syncPreferencesUI();
@@ -792,6 +904,24 @@ export function installControls(shell, options = {}) {
         syncPreferencesUI();
         persistPrefsChange(
           prefs.reducedMotion ? "Reduced motion enabled." : "Reduced motion follows system.",
+        );
+      });
+      enhancedFocusCheck.addEventListener("change", () => {
+        prefs = { ...prefs, enhancedFocus: enhancedFocusCheck.checked };
+        syncPreferencesUI();
+        persistPrefsChange(
+          prefs.enhancedFocus
+            ? "Enhanced focus outlines enabled."
+            : "Standard focus outlines restored.",
+        );
+      });
+      colorAssistCheck.addEventListener("change", () => {
+        prefs = { ...prefs, colorVisionAssist: colorAssistCheck.checked };
+        syncPreferencesUI();
+        persistPrefsChange(
+          prefs.colorVisionAssist
+            ? "Color-vision patterns enabled."
+            : "Color-vision patterns disabled.",
         );
       });
       resetAppearanceBtn.addEventListener("click", () => {
@@ -853,6 +983,12 @@ export function installControls(shell, options = {}) {
               el("label", { htmlFor: "astra-pref-wallpaper", textContent: "Wallpaper" }),
               wallpaperSelect,
             ),
+            el(
+              "div",
+              { className: "astra-field" },
+              el("label", { htmlFor: "astra-pref-text-size", textContent: "Text size" }),
+              textSizeSelect,
+            ),
           ),
           el("div", { className: "astra-chooser-label", textContent: "Theme Swatches" }),
           themeSwatchGrid,
@@ -870,6 +1006,24 @@ export function installControls(shell, options = {}) {
             { className: "field-row" },
             motionCheck,
             el("label", { htmlFor: "astra-pref-motion", textContent: "Reduced motion" }),
+          ),
+          el(
+            "div",
+            { className: "field-row" },
+            enhancedFocusCheck,
+            el("label", {
+              htmlFor: "astra-pref-enhanced-focus",
+              textContent: "Enhanced focus outlines",
+            }),
+          ),
+          el(
+            "div",
+            { className: "field-row" },
+            colorAssistCheck,
+            el("label", {
+              htmlFor: "astra-pref-color-assist",
+              textContent: "Color-vision patterns (adds patterns & markers to charts and grids)",
+            }),
           ),
           motionHint,
           el("div", { className: "astra-actions astra-appearance-actions" }, resetAppearanceBtn),
@@ -915,6 +1069,7 @@ export function installControls(shell, options = {}) {
         textContent: `Stored under ${PREFS_KEY}`,
       });
       prefStatusField.setAttribute("role", "status");
+      prefStatusField.setAttribute("aria-live", "polite");
       status.append(prefStatusField);
     },
   });
@@ -1466,7 +1621,7 @@ export function installControls(shell, options = {}) {
 
   function trapFocusInSequence(backdrop, e) {
     if (e.key !== "Tab") return;
-    const focusable = [...backdrop.querySelectorAll("button:not([disabled]), a[href], input")];
+    const focusable = getFocusableElements(backdrop, winGlobal);
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -1807,9 +1962,17 @@ export function installControls(shell, options = {}) {
       case "notifications":
         dialogs.notifications.open(doc.activeElement);
         break;
-      case "commands":
-        if (!activeDialog && !activeSequence) doc.getElementById("workspace-commands")?.click();
+      case "commands": {
+        if (!activeDialog && !activeSequence) {
+          const btn = doc.getElementById("workspace-commands");
+          if (btn) {
+            const opener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : btn;
+            btn.__astraReturnFocus = opener;
+            btn.click();
+          }
+        }
         break;
+      }
       case "shortcuts":
         dialogs.shortcuts.open(doc.activeElement);
         break;
