@@ -132,6 +132,11 @@
   gap: 6px;
 }
 
+.tutor-card-head strong { margin-right: auto; }
+.tutor-difficulty-pill { flex: none; padding: 1px 6px; font: 10px var(--font-ui); border: 1px solid #083d5c; background: #e6f4fc; color: #083d5c; text-transform: uppercase; }
+.tutor-difficulty-pill[data-tier="1"] { background: #dff7e6; border-color: #136f36; color: #0b4420; }
+.tutor-difficulty-pill[data-tier="3"] { background: #fff4df; border-color: #8f5700; color: #5c3600; }
+
 .tutor-problem-prompt {
   margin: 0;
   font-size: 0.94rem;
@@ -206,6 +211,14 @@
   border-color: #a66a00;
   color: #5c3a00;
 }
+
+.tutor-feedback[data-result="revealed"] { background: #e9f5fc; border-color: #0b6fa4; color: #062f47; }
+.tutor-tool-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px dashed #9cc2d9; min-width: 0; }
+.tutor-tool-links[hidden], .tutor-difficulty-pill[hidden] { display: none; }
+.tutor-tool-link, .chat-tool-chip { display: inline-flex; align-items: center; padding: 2px 8px; font: 11px var(--font-ui); background: #e6f4fc; border: 1px solid #083d5c; color: #083d5c; text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
+.tutor-tool-link:hover, .chat-tool-chip:hover { background: #d0ebfa; }
+.tutor-copy-btn { font: 11px var(--font-ui); padding: 2px 8px; }
+.chat-tool-chip { margin-top: 6px; }
 
 /* Optional Mascot */
 .mascot-stage {
@@ -530,6 +543,12 @@ html.embedded #assistant-controls .window-body {
   .assistant-layout input:not([type="checkbox"]),
   .assistant-layout select {
     min-height: 38px;
+  }
+
+  .tutor-tool-link,
+  .tutor-copy-btn,
+  .chat-tool-chip {
+    min-height: 36px;
   }
 
   .source-item {

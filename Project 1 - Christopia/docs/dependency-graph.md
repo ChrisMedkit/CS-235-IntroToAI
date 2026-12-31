@@ -10,13 +10,13 @@
 flowchart LR
   layer_html["HTML Entry Points (24 pages)"]
   layer_bundles["bundles/* (65 files)"]
-  layer_apps["apps/* (120 modules)"]
+  layer_apps["apps/* (124 modules)"]
   layer_core["core/* (13 modules)"]
   layer_shared["shared/* (12 modules)"]
   layer_server["christopia-server/src (12 modules)"]
   layer_apps -->|"29 static"| layer_core
   layer_apps -.->|"3 dynamic"| layer_core
-  layer_apps -->|"68 static"| layer_shared
+  layer_apps -->|"70 static"| layer_shared
   layer_apps -.->|"1 dynamic"| layer_shared
   layer_bundles -->|"21 entries"| layer_apps
   layer_bundles -->|"40 entries"| layer_core
@@ -32,7 +32,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   subgraph sg_cross_app["Cross-App Connected Domains"]
-    app_assistant["apps/assistant (8)"]
+    app_assistant["apps/assistant (12)"]
     app_computer_science["apps/computer-science (9)"]
     app_desktop["apps/desktop (11)"]
     app_drive["apps/drive (7)"]
@@ -114,10 +114,10 @@ flowchart LR
 | Check / Metric | Count | Status |
 | --- | ---: | --- |
 | HTML entry points | 24 | Info |
-| Site JS modules (`apps/` + `core/` + `shared/`) | 145 | Info |
+| Site JS modules (`apps/` + `core/` + `shared/`) | 149 | Info |
 | Server modules (`christopia-server/src/`) | 12 | Info |
 | HTML script edges (first-party) | 24 | Info |
-| Static JS/MJS edges (site / server) | 281 (258 / 23) | Info |
+| Static JS/MJS edges (site / server) | 290 (267 / 23) | Info |
 | Dynamic JS/MJS edges (site / server) | 59 (58 / 1) | Info |
 | Web Worker edges | 2 | Info |
 | Module-relative CSS/vendor URL edges | 17 | Info |
@@ -136,7 +136,7 @@ flowchart LR
 | Domain | Layer | Modules | Out Static | Out Dynamic | Out Worker | Out URL | Inbound Edges |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `apps/arcade` | apps | 12 | 13 | 4 | 0 | 0 | 12 |
-| `apps/assistant` | apps | 8 | 17 | 5 | 0 | 2 | 12 |
+| `apps/assistant` | apps | 12 | 26 | 5 | 0 | 2 | 19 |
 | `apps/computer-science` | apps | 9 | 16 | 5 | 1 | 0 | 28 |
 | `apps/desktop` | apps | 11 | 24 | 8 | 0 | 1 | 14 |
 | `apps/drive` | apps | 7 | 21 | 1 | 0 | 0 | 8 |
@@ -154,8 +154,8 @@ flowchart LR
 | `core/shell` | core | 5 | 6 | 3 | 0 | 0 | 43 |
 | `core/storage` | core | 2 | 2 | 0 | 0 | 0 | 12 |
 | `shared/components` | shared | 3 | 0 | 0 | 0 | 0 | 20 |
-| `shared/contracts` | shared | 6 | 5 | 0 | 0 | 0 | 37 |
-| `shared/utilities` | shared | 3 | 0 | 0 | 0 | 0 | 35 |
+| `shared/contracts` | shared | 6 | 5 | 0 | 0 | 0 | 38 |
+| `shared/utilities` | shared | 3 | 0 | 0 | 0 | 0 | 36 |
 
 ### Cross-App Static Edges
 
@@ -196,8 +196,8 @@ flowchart LR
 | `apps/assistant` | `core/networking` | 1 | 0 | 0 | 0 | 1 |
 | `apps/assistant` | `core/storage` | 1 | 1 | 0 | 0 | 2 |
 | `apps/assistant` | `shared/components` | 1 | 0 | 0 | 0 | 1 |
-| `apps/assistant` | `shared/contracts` | 1 | 1 | 0 | 0 | 2 |
-| `apps/assistant` | `shared/utilities` | 3 | 0 | 0 | 0 | 3 |
+| `apps/assistant` | `shared/contracts` | 2 | 1 | 0 | 0 | 3 |
+| `apps/assistant` | `shared/utilities` | 4 | 0 | 0 | 0 | 4 |
 | `apps/computer-science` | `shared/components` | 1 | 0 | 0 | 0 | 1 |
 | `apps/computer-science` | `shared/contracts` | 1 | 0 | 0 | 0 | 1 |
 | `apps/computer-science` | `shared/utilities` | 1 | 0 | 0 | 0 | 1 |
@@ -260,11 +260,11 @@ flowchart LR
 
 | Module | Total In | Static In | Dynamic In | Worker In | HTML Script In |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `shared/utilities/guards.js` | 26 | 26 | 0 | 0 | 0 |
+| `shared/utilities/guards.js` | 27 | 27 | 0 | 0 | 0 |
 | `core/shell/script.js` | 21 | 21 | 0 | 0 | 0 |
 | `core/shell/embedded.js` | 19 | 19 | 0 | 0 | 0 |
 | `shared/components/dom.js` | 17 | 17 | 0 | 0 | 0 |
-| `shared/contracts/tools.js` | 16 | 16 | 0 | 0 | 0 |
+| `shared/contracts/tools.js` | 17 | 17 | 0 | 0 | 0 |
 | `apps/labs/cs/helpers.js` | 11 | 11 | 0 | 0 | 0 |
 | `apps/labs/math/helpers.js` | 11 | 11 | 0 | 0 | 0 |
 | `shared/contracts/records.js` | 11 | 10 | 1 | 0 | 0 |
@@ -283,16 +283,16 @@ flowchart LR
 | `apps/desktop/desktop.js` | 12 | 9 | 3 | 0 |
 | `apps/drive/drive-ui.js` | 9 | 8 | 1 | 0 |
 | `apps/experiments/experiment-editor.js` | 7 | 7 | 0 | 0 |
+| `apps/assistant/study-plan.js` | 7 | 6 | 1 | 0 |
 | `apps/desktop/files.js` | 7 | 3 | 4 | 0 |
 | `apps/desktop/controls.js` | 6 | 6 | 0 | 0 |
 | `apps/experiments/experiments.js` | 6 | 6 | 0 | 0 |
 | `apps/social/journal.js` | 6 | 6 | 0 | 0 |
 | `apps/social/online-sharing.js` | 6 | 6 | 0 | 0 |
-| `apps/assistant/assistant-ui.js` | 6 | 4 | 2 | 0 |
 
 ### Production Bundles (`bundles/`)
 
-Detected 65 bundle file(s) (51 JS, 14 CSS, 4636100 bytes / 4527.44 KiB total).
+Detected 65 bundle file(s) (51 JS, 14 CSS, 4685416 bytes / 4575.60 KiB total).
 
 | Bundle File | Type | Bytes | KiB |
 | --- | --- | ---: | ---: |
@@ -321,13 +321,13 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4636100 bytes / 4527.44 KiB total).
 | `bundles/chunks/records.js` | `.js` | 23801 | 23.24 |
 | `bundles/chunks/services.js` | `.js` | 48797 | 47.65 |
 | `bundles/chunks/stickers.js` | `.js` | 1020 | 1.00 |
-| `bundles/chunks/study-coach.js` | `.js` | 41969 | 40.99 |
-| `bundles/chunks/study-plan.js` | `.js` | 48426 | 47.29 |
+| `bundles/chunks/study-coach.js` | `.js` | 42391 | 41.40 |
+| `bundles/chunks/study-plan.js` | `.js` | 91544 | 89.40 |
 | `bundles/chunks/universe-expedition.js` | `.js` | 27168 | 26.53 |
 | `bundles/chunks/universe-scene.js` | `.js` | 58018 | 56.66 |
 | `bundles/chunks/universe.js` | `.js` | 32324 | 31.57 |
 | `bundles/pages/arcade.js` | `.js` | 81827 | 79.91 |
-| `bundles/pages/assistant.js` | `.js` | 104666 | 102.21 |
+| `bundles/pages/assistant.js` | `.js` | 109317 | 106.75 |
 | `bundles/pages/cs-big-o.js` | `.js` | 75593 | 73.82 |
 | `bundles/pages/cs-data-structures.js` | `.js` | 65517 | 63.98 |
 | `bundles/pages/cs-graphs.js` | `.js` | 61052 | 59.62 |
@@ -348,7 +348,7 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4636100 bytes / 4527.44 KiB total).
 | `bundles/pages/social-online.js` | `.js` | 85905 | 83.89 |
 | `bundles/pages/tools.js` | `.js` | 280511 | 273.94 |
 | `bundles/styles/arcade.css` | `.css` | 77838 | 76.01 |
-| `bundles/styles/assistant.css` | `.css` | 73569 | 71.84 |
+| `bundles/styles/assistant.css` | `.css` | 74694 | 72.94 |
 | `bundles/styles/base.css` | `.css` | 59975 | 58.57 |
 | `bundles/styles/cs-tools.css` | `.css` | 74135 | 72.40 |
 | `bundles/styles/embedded.css` | `.css` | 66431 | 64.87 |

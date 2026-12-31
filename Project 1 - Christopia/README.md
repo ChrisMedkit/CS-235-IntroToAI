@@ -1,5 +1,7 @@
 # Christopia
 
+[AI Personalized study engine, SM-2 spaced repetition, and contextual tool handoffs](docs/ai-study-engine.md)
+
 [AH Desktop power features, window arrangement, and taskbar customization](docs/ah-desktop-power.md)
 
 [AG Accessibility, keyboard navigation, and visual customization](docs/ag-accessibility.md)

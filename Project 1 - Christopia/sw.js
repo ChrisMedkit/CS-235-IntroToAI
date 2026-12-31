@@ -5,14 +5,14 @@
 const CACHE_PREFIX = "christopia-offline-";
 
 // BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-c3abb8c7dd30";
+const CACHE_VERSION = "christopia-offline-05c94adb051d";
 const PRECACHE_HASHES = {
   "apps/arcade/arcade-adventure.css": "73f23e18cce33944104c626e2c392796f3a3bfd183ae6f9b10ba5c901eafa874",
   "apps/arcade/arcade-draw.css": "4206b3a73d387e88ec03181197a8c68215770604ba2060dc6ef47ab9b47f7e27",
   "apps/arcade/arcade-puzzle.css": "491c7d8d3e130a54a5dc5c5de53be47939e279aa43e297e0fb58a3fa24ad5f08",
   "apps/arcade/arcade-simulation.css": "3c07967ec2ca4ef5b1a0bdc800834a247494d1a2b663be9a9b9341d3274d015c",
   "apps/assistant/assistant-actions.css": "6130e77b2c60e8f8484d0a71e795090c84c4ef3c6c4edcaf3b84e59706191616",
-  "apps/assistant/study-plan.css": "322479522b4734972b732a316b6ef98f83970ff81474a74a0ea378690d40bc67",
+  "apps/assistant/study-plan.css": "fd1e6eb812af0a939449b49366b671e05db0f619224f78138a6bdb2e5643fe08",
   "apps/computer-science/cs-lib.js": "1b5defcda04cd792da6ba7a3cbea147738ace8e121a06b889fb0390897c07859",
   "apps/computer-science/regex-worker.js": "ab1674931b38135643268bac55fde5a41f85973ad23344abc0fcfdee5da5a1e0",
   "apps/desktop/controls.css": "1c422cae26cf3f88f8c6504b8d780ce921ae1a50b1a21d0e4e7bb5bb0aa46f11",
@@ -99,7 +99,7 @@ const PRECACHE_HASHES = {
   "assets/images/stickers/floppy.svg": "4a7c4abd87c5af56cf3fabc4c2f1585450ca12b4c7084e6cad5b4ed0b3b7f75d",
   "assets/images/stickers/sparkle.svg": "a9c1eea68697fc059d100c9367179eaaa810fd6c6da74d4e1316f3ce1a645deb",
   "assets/images/structures.svg": "17f59d732d40b837e301e7d90d2919919a901e17373b50e062d8d1bc7c14760a",
-  "assistant.html": "48bf6ffff4214acadda32165ac56812c5803fad5fb684697367ec0b2f4c68e9d",
+  "assistant.html": "5e939ce3d3ce97a1a27cccc14ac2f46c742eb6726feed11ef948e17e780a1f57",
   "bundles/chunks/arcade-adventure-view.js": "03fbe728e62f0518c244aa8afef98da4b1e225641ad9b29dc64533f6f84ad8ba",
   "bundles/chunks/arcade-draw-view.js": "2faa3b371fd64524ab9ce86873985bcf6a9bd2135d7ab9b14e563e02f6c1062e",
   "bundles/chunks/arcade-puzzle-view.js": "b8706ec2a9098dc3a07b75a0ce1bd799f06139b4f2b8dfb20b3315e1d01ae5c3",
@@ -125,13 +125,13 @@ const PRECACHE_HASHES = {
   "bundles/chunks/records.js": "2f6ec14a7422231624a6e6de157fa9597ba3dbf0dacf1720a9da7f15dd19da5f",
   "bundles/chunks/services.js": "ca288a9b8d033b073c5bba013e08463dde18330aeb84cb9434f09ae4624fb00f",
   "bundles/chunks/stickers.js": "e98d9d0122702a1aa24115c070a421199dd9bb38b9839b393a15a76eb3a775d2",
-  "bundles/chunks/study-coach.js": "4557db9962f4a076d0619ee10a5ea3c01234ac64d36a823d16a70caabd2ec02d",
-  "bundles/chunks/study-plan.js": "d6d18e79cb1ab0882142f6d544b7198afe3d2e32bd94e39629c63623b8d94573",
+  "bundles/chunks/study-coach.js": "760c11573d13b2328e3fd4cdf6f63956c9e2d77d1a899f8730a6a1b81ef4a6ff",
+  "bundles/chunks/study-plan.js": "1fb634e532323ef214907ea73061b0789a072d684d3a1d14c44d9b989b54469c",
   "bundles/chunks/universe-expedition.js": "8423c53a603c38be62fde4a0fec0a9561e6aa8fdc4c58a0b0ac1940937b372a9",
   "bundles/chunks/universe-scene.js": "4f4e3e1eb3fb87383cb573a48172869d1832a1d1880e12ec7458607b789893a7",
   "bundles/chunks/universe.js": "62dfe9929d82c2520b0f77732f2943dc0e311b559105ec4222fadd9a56c6d193",
   "bundles/pages/arcade.js": "9689f755df550b39d911013cbf192d44977e91e57bb2a123d4ce7f172c6d7b59",
-  "bundles/pages/assistant.js": "277669a9e982338685b9e239a7311bad2655dfc413fc26cb5817c41edd990282",
+  "bundles/pages/assistant.js": "bd32f631bb236f7f5161fe03dc71a01b96e254df7651be6d8439fe3ffc8a1409",
   "bundles/pages/cs-big-o.js": "6d4a50e2e60d352a4d07f1052da1198e4d353995c1ef195db72f8ae2e0414586",
   "bundles/pages/cs-data-structures.js": "17696ce7ca6c843e8afad03ac2b35852beb91745f48b7199842d6765c5a62ce1",
   "bundles/pages/cs-graphs.js": "77cb2fa8cb49d73eef853b07a0d5c66cbc6a4f523e500242e5b7c0d0c3a54b0f",
@@ -152,7 +152,7 @@ const PRECACHE_HASHES = {
   "bundles/pages/social-online.js": "8fea6f8af8e06528a69332a7f09784bab3a3f8eaa14bc96c680d4c0bcc3dbb4f",
   "bundles/pages/tools.js": "9264b7abf64f3d755934ea932cd2e5c71e6f3797eabd328abbb75a1a081662a0",
   "bundles/styles/arcade.css": "f4952629a6cd1ec22d1fd77b9f449d5d778fab3bcb5f94adf8cabe8015d2bcfd",
-  "bundles/styles/assistant.css": "3f6d0d796a3d8450eb011e1af4e90f53c55cd6d62eb28a694458b459a44726ea",
+  "bundles/styles/assistant.css": "14f5364e06132f386a099ad59762001cf6ce188535d58e19a675888a6006fc23",
   "bundles/styles/base.css": "42127948b0a80f9e5e296ba6aff95865ffbec25b8094ff30b2e5cb69fe77815a",
   "bundles/styles/cs-tools.css": "c46c09db53213046b17b36dbefa53208e9eca2f5ed7406f7d2d3a7861754f921",
   "bundles/styles/embedded.css": "e2628f7b968e35b0764a99fca53c5b9557b0ad247aa587c9bb73a3f156b09ad7",

@@ -88,6 +88,7 @@ export function initAssistantUI() {
   const tutorProgressEl = document.getElementById("tutor-progress");
   const tutorCounterEl = document.getElementById("tutor-problem-counter");
   const tutorTitleEl = document.getElementById("tutor-problem-title");
+  const tutorDifficultyEl = document.getElementById("tutor-problem-difficulty");
   const tutorCategoryEl = document.getElementById("tutor-problem-category");
   const tutorPromptEl = document.getElementById("tutor-problem-prompt");
   const tutorHintsList = document.getElementById("tutor-hints-list");
@@ -95,9 +96,11 @@ export function initAssistantUI() {
   const tutorAnswerInput = document.getElementById("tutor-answer-input");
   const tutorCheckBtn = document.getElementById("tutor-check-btn");
   const tutorHintBtn = document.getElementById("tutor-hint-btn");
+  const tutorRevealBtn = document.getElementById("tutor-reveal-btn");
   const tutorNextBtn = document.getElementById("tutor-next-btn");
   const tutorExplainAiBtn = document.getElementById("tutor-explain-ai-btn");
   const tutorFeedbackEl = document.getElementById("tutor-feedback");
+  const tutorToolLinksEl = document.getElementById("tutor-tool-links");
 
   if (!chatForm || !chatLog || !sourcesList) return null;
 
@@ -128,7 +131,23 @@ export function initAssistantUI() {
   let voiceStopReason = "";
   let actionsHandle = null;
   let studyPlanHandle = null;
+  let revealedSolution = null;
   const tutorSession = tutorForm ? createTutorSession({ topic: "all" }) : null;
+
+  function createToolAnchor(className, tool, prefix) {
+    if (!tool || typeof tool.name !== "string" || !tool.name) return null;
+    if (typeof tool.href !== "string" || !/^[a-z0-9][a-z0-9/_.-]*\.html(?:[?#][a-z0-9=&_%+-]*)?$/i.test(tool.href)) {
+      return null;
+    }
+    const a = document.createElement("a");
+    a.className = className;
+    a.href = tool.href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = `${prefix} ${tool.name}`;
+    if (tool.summary) a.title = tool.summary;
+    return a;
+  }
 
   function notify(message) {
     if (!notifyEl) return;
@@ -239,7 +258,7 @@ export function initAssistantUI() {
     }
   }
 
-  function appendChatMessage({ role, badge, text, citations = [], isRefusal = false }) {
+  function appendChatMessage({ role, badge, text, citations = [], isRefusal = false, tool = null }) {
     const article = document.createElement("article");
     article.className = `chat-msg ${role === "user" ? "chat-msg-user" : "chat-msg-assistant"}${
       isRefusal ? " chat-msg-refusal" : ""
@@ -273,6 +292,9 @@ export function initAssistantUI() {
       }
       article.append(citeRow);
     }
+
+    const chip = createToolAnchor("chat-tool-chip", tool, "Try in");
+    if (chip) article.append(chip);
 
     chatLog.append(article);
     chatLog.scrollTop = chatLog.scrollHeight;
@@ -529,6 +551,7 @@ export function initAssistantUI() {
           role: "assistant",
           badge: "Offline Tutor",
           text: answer,
+          tool: studyPlanHandle?.getContextualToolForQuery?.(question) || null,
         });
       }
 
@@ -555,9 +578,38 @@ export function initAssistantUI() {
   }
 
   // ---------- Interactive Tutor (100% local practice, guarded AI explanation) ----------
+  function renderTutorToolLinks(problem) {
+    if (!tutorToolLinksEl) return;
+    tutorToolLinksEl.replaceChildren();
+    const tools = studyPlanHandle?.getContextualTools?.(problem.topic, problem.id);
+    if (!Array.isArray(tools) || tools.length === 0) {
+      tutorToolLinksEl.hidden = true;
+      return;
+    }
+    for (const tool of tools) {
+      const link = createToolAnchor("tutor-tool-link", tool, "Open in");
+      if (!link) continue;
+      tutorToolLinksEl.append(link);
+      const copyPayload = tool.copyText || tool.workedExample || "";
+      if (copyPayload) {
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "tutor-copy-btn";
+        copyBtn.textContent = "Copy example";
+        copyBtn.dataset.copyText = copyPayload;
+        copyBtn.dataset.toolName = tool.name;
+        tutorToolLinksEl.append(copyBtn);
+      }
+    }
+    tutorToolLinksEl.hidden = tutorToolLinksEl.children.length === 0;
+  }
+
   function renderTutorState() {
     if (!tutorSession) return;
     const state = tutorSession.getState();
+    if (!state.solutionRevealed || (revealedSolution && revealedSolution.id !== state.problem.id)) {
+      revealedSolution = null;
+    }
 
     if (tutorProgressEl) {
       tutorProgressEl.textContent = `Solved: ${state.solvedCount} · Streak: ${state.streak}`;
@@ -566,6 +618,18 @@ export function initAssistantUI() {
       tutorCounterEl.textContent = `Problem ${state.problemIndex + 1} of ${state.problemCount}`;
     }
     if (tutorTitleEl) tutorTitleEl.textContent = state.problem.title;
+    if (tutorDifficultyEl) {
+      const diff = studyPlanHandle?.getDifficultyInfo?.(state.problem.id);
+      if (diff?.label) {
+        tutorDifficultyEl.textContent = diff.label;
+        tutorDifficultyEl.dataset.tier = String(diff.tier || "");
+        tutorDifficultyEl.hidden = false;
+      } else {
+        tutorDifficultyEl.textContent = "";
+        delete tutorDifficultyEl.dataset.tier;
+        tutorDifficultyEl.hidden = true;
+      }
+    }
     if (tutorCategoryEl) tutorCategoryEl.textContent = state.problem.category;
     if (tutorPromptEl) tutorPromptEl.textContent = state.problem.prompt;
     if (tutorAnswerInput) {
@@ -593,8 +657,47 @@ export function initAssistantUI() {
         : "No More Hints";
     }
 
+    if (tutorRevealBtn) {
+      const ladder = studyPlanHandle?.getHintLadderInfo?.(
+        state.problem,
+        state.hintsRevealed,
+        state.attempts,
+      );
+      const fallbackCanReveal =
+        state.hintsRevealed >= state.problem.totalHints || (!state.solved && state.attempts >= 2);
+      const canReveal =
+        ladder && ladder.totalHints === state.problem.totalHints
+          ? Boolean(ladder.canRevealSolution)
+          : fallbackCanReveal;
+
+      if (state.solved) {
+        tutorRevealBtn.hidden = true;
+        tutorRevealBtn.disabled = true;
+      } else if (state.solutionRevealed) {
+        tutorRevealBtn.hidden = false;
+        tutorRevealBtn.disabled = true;
+        tutorRevealBtn.textContent = "Solution Revealed";
+      } else if (canReveal) {
+        tutorRevealBtn.hidden = false;
+        tutorRevealBtn.disabled = false;
+        tutorRevealBtn.textContent = "Reveal Solution";
+      } else {
+        tutorRevealBtn.hidden = true;
+        tutorRevealBtn.disabled = true;
+        tutorRevealBtn.textContent = "Reveal Solution";
+      }
+    }
+
     if (tutorFeedbackEl) {
-      if (state.lastFeedback) {
+      if (state.lastResult === "correct" && state.lastFeedback) {
+        tutorFeedbackEl.textContent = state.lastFeedback;
+        tutorFeedbackEl.dataset.result = "correct";
+        tutorFeedbackEl.hidden = false;
+      } else if (revealedSolution) {
+        tutorFeedbackEl.textContent = `Worked Solution: ${revealedSolution.answer} — ${revealedSolution.explanation}`;
+        tutorFeedbackEl.dataset.result = "revealed";
+        tutorFeedbackEl.hidden = false;
+      } else if (state.lastFeedback) {
         tutorFeedbackEl.textContent = state.lastFeedback;
         tutorFeedbackEl.dataset.result = state.lastResult || "";
         tutorFeedbackEl.hidden = false;
@@ -604,6 +707,8 @@ export function initAssistantUI() {
         tutorFeedbackEl.hidden = true;
       }
     }
+
+    renderTutorToolLinks(state.problem);
   }
 
   function populateTutorTopics() {
@@ -1066,17 +1171,58 @@ export function initAssistantUI() {
       listenerOpts,
     );
 
+    tutorRevealBtn?.addEventListener(
+      "click",
+      () => {
+        const before = tutorSession.getState();
+        if (before.solved || before.solutionRevealed) return;
+        const revealed = tutorSession.revealSolution?.();
+        if (!revealed?.ok) return;
+        revealedSolution = revealed;
+        studyPlanHandle?.recordHint?.(before.problem.id);
+        renderTutorState();
+      },
+      listenerOpts,
+    );
+
+    tutorToolLinksEl?.addEventListener(
+      "click",
+      (ev) => {
+        const btn = ev.target?.closest?.(".tutor-copy-btn");
+        if (!btn) return;
+        const text = btn.dataset.copyText || "";
+        const name = btn.dataset.toolName || "tool";
+        if (!text) return;
+        const done = () => {
+          btn.textContent = "Copied!";
+          notify(`Copied worked example for ${name}.`);
+        };
+        if (typeof navigator.clipboard?.writeText === "function") {
+          void navigator.clipboard.writeText(text).then(done, () => notify(`Example: ${text}`));
+        } else {
+          notify(`Example: ${text}`);
+        }
+      },
+      listenerOpts,
+    );
+
     tutorForm?.addEventListener(
       "submit",
       (ev) => {
         ev.preventDefault();
         const before = tutorSession.getState();
         const result = tutorSession.submitAnswer(tutorAnswerInput?.value ?? "");
+        if (result.valid) {
+          revealedSolution = null;
+        }
         if (result.valid && !before.solved) {
           studyPlanHandle?.recordAttempt?.(before.problem.id, {
             valid: result.valid,
             correct: result.correct,
           });
+        }
+        if (result.valid && result.correct) {
+          studyPlanHandle?.promptReviewRating?.(before.problem.id);
         }
         renderTutorState();
         if (!result.valid && tutorFeedbackEl) {
@@ -1178,6 +1324,7 @@ export function initAssistantUI() {
               token: homeToken,
             }),
           });
+          renderTutorState();
         })
         .catch(() => {
           // Keep core Assistant chat & tutor operational if study plan fails to load.

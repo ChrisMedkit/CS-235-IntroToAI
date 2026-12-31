@@ -439,6 +439,7 @@ export function createTutorSession({ topic = "all" } = {}) {
   let streak = 0;
   let lastFeedback = "";
   let lastResult = null; // "correct" | "incorrect" | null
+  let solutionRevealed = false;
 
   function getProblemsForTopicInternal(tid) {
     return tid === "all"
@@ -456,6 +457,7 @@ export function createTutorSession({ topic = "all" } = {}) {
     solved = false;
     lastFeedback = "";
     lastResult = null;
+    solutionRevealed = false;
   }
 
   function getState() {
@@ -478,6 +480,7 @@ export function createTutorSession({ topic = "all" } = {}) {
       hasMoreHints: hintsRevealed < p.hints.length,
       attempts,
       solved,
+      solutionRevealed,
       solvedCount,
       streak,
       lastFeedback,
@@ -582,12 +585,34 @@ export function createTutorSession({ topic = "all" } = {}) {
     return getState();
   }
 
+  function revealSolution() {
+    const p = currentProblem();
+    const canonical = p ? getCanonicalTutorSolution(p.id) : null;
+    if (!p || !canonical) {
+      return { ok: false };
+    }
+    solutionRevealed = true;
+    return {
+      ok: true,
+      id: p.id,
+      topic: p.topic,
+      answer: canonical.answer,
+      explanation: canonical.explanation,
+    };
+  }
+
+  function isSolutionRevealed() {
+    return solutionRevealed;
+  }
+
   return {
     getState,
     setTopic,
     nextHint,
     submitAnswer,
     nextProblem,
+    revealSolution,
+    isSolutionRevealed,
   };
 }
 
