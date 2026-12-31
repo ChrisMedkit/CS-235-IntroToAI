@@ -1,136 +1,26 @@
 // Real Chromium Playwright UI test for social/online.html Shared Calendar & Events
 // against an isolated synthetic ephemeral christopia-server.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
 import { startServer } from "../../christopia-server/src/server.mjs";
+import { loginViaOnlineUi } from "./helpers/online-browser.mjs";
+import {
+  assertNoHorizontalOverflow,
+  createTrackedPage,
+  loadPlaywright,
+} from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
-async function startStaticSiteServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
-}
-
-async function createPage(browser, url, pageErrors, contextOptions = {}) {
-  const context = await browser.newContext(contextOptions);
-  const page = await context.newPage();
-  page.on("pageerror", (err) => pageErrors.push(err.message));
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  return { context, page };
-}
-
-async function connectAndLoginUi(page, serverUrl, creds) {
-  await page.fill("#online-server-url", serverUrl);
-  await page.click("#online-connect-btn");
-  await page.waitForFunction(() => {
-    const status = document.getElementById("online-status")?.textContent || "";
-    return status.toLowerCase().includes("connected") || status.toLowerCase().includes("server");
-  });
-  assert.equal(await page.locator("#online-error").isHidden(), true);
-
-  await page.click("#tab-account");
-  await page.fill("#online-login-username", creds.username);
-  await page.fill("#online-login-password", creds.password);
-  await page.click('#online-login-form button[type="submit"]');
-
-  await page.waitForFunction(
-    (username) => (document.getElementById("online-session-badge")?.textContent || "").includes(`@${username}`),
-    creds.username,
-  );
-}
 
 async function openCalendarTab(page) {
   await page.click("#tab-sharing");
   await page.locator("#os-tab-events").waitFor({ state: "visible" });
   await page.click("#os-tab-events");
   await page.locator(".os-cal-grid").waitFor({ state: "visible" });
-}
-
-async function assertNo390Overflow(page, label) {
-  const metrics = await page.evaluate(() => {
-    const doc = document.documentElement;
-    const cal = document.querySelector(".os-cal");
-    const grid = document.querySelector(".os-cal-grid");
-    return {
-      docScrollWidth: doc.scrollWidth,
-      innerWidth: window.innerWidth,
-      calScrollWidth: cal ? cal.scrollWidth : 0,
-      calClientWidth: cal ? cal.clientWidth : 0,
-      gridScrollWidth: grid ? grid.scrollWidth : 0,
-      gridClientWidth: grid ? grid.clientWidth : 0,
-    };
-  });
-  assert.ok(
-    metrics.docScrollWidth <= metrics.innerWidth,
-    `390px horizontal overflow (${label}): scrollWidth=${metrics.docScrollWidth} > innerWidth=${metrics.innerWidth}`,
-  );
-  assert.ok(
-    metrics.calScrollWidth <= metrics.calClientWidth,
-    `390px .os-cal overflow (${label}): scrollWidth=${metrics.calScrollWidth} > clientWidth=${metrics.calClientWidth}`,
-  );
-  assert.ok(
-    metrics.gridScrollWidth <= metrics.gridClientWidth,
-    `390px .os-cal-grid overflow (${label}): scrollWidth=${metrics.gridScrollWidth} > clientWidth=${metrics.gridClientWidth}`,
-  );
 }
 
 async function main() {
@@ -141,7 +31,7 @@ async function main() {
   const prevInvitesEnv = process.env.CHRISTOPIA_ONLINE_INVITES;
   process.env.CHRISTOPIA_ONLINE_INVITES = "1";
 
-  const staticServer = await startStaticSiteServer();
+  const staticServer = await startStaticServer();
   const onlineServer = await startServer({
     host: "127.0.0.1",
     port: 0,
@@ -167,8 +57,14 @@ async function main() {
     const bobCreds = { username: "bob_cal", password: "synth-pass-bob-123", code: inviteBob.code };
 
     // 1. Pre-provision Alice and Bob as friends via online-client.
-    const aliceApi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
-    const bobApi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
+    const aliceApi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
+    const bobApi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
 
     for (const [ctx, creds] of [
       [aliceApi, aliceCreds],
@@ -205,19 +101,22 @@ async function main() {
     await bobApi.context.close();
 
     // 2. Open Alice's UI and Bob's 390px touch UI on social/online.html.
-    const aliceUi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
-    const bobUi = await createPage(
-      browser,
-      `${staticServer.origin}/social/online.html`,
+    const aliceUi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
       pageErrors,
-      { viewport: MOBILE_VIEWPORT, hasTouch: true },
-    );
+    });
+    const bobUi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+      viewport: MOBILE_VIEWPORT,
+      hasTouch: true,
+    });
 
     const alicePage = aliceUi.page;
     const bobPage = bobUi.page;
 
-    await connectAndLoginUi(alicePage, onlineServer.url, aliceCreds);
-    await connectAndLoginUi(bobPage, onlineServer.url, bobCreds);
+    await loginViaOnlineUi(alicePage, onlineServer.url, aliceCreds, pageErrors);
+    await loginViaOnlineUi(bobPage, onlineServer.url, bobCreds, pageErrors);
 
     await openCalendarTab(alicePage);
     await openCalendarTab(bobPage);
@@ -324,7 +223,9 @@ async function main() {
     await bobEventCard.waitFor({ state: "detached" });
 
     // 9. Verify 390px touch viewport has no horizontal overflow on document or calendar grid.
-    await assertNo390Overflow(bobPage, "390px touch calendar");
+    await assertNoHorizontalOverflow(bobPage, "390px touch calendar", {
+      selectors: [".os-cal", ".os-cal-grid"],
+    });
 
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join("; ")}`);
 

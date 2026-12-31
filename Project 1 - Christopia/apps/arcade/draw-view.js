@@ -1,6 +1,6 @@
 // Christopia Arcade: Pixel Draw ("draw")
 // Offline solo pixel target matching & free drawing, plus opt-in cooperative
-// friend mode via ../online-client.js and POST /online/arcade.
+// friend mode via ../../core/networking/online-client.js and POST /online/arcade.
 // Zero auth storage; snapshot() returns validated solo save only (null in co-op).
 
 import {
@@ -8,6 +8,7 @@ import {
   createOnlineClient,
   validateOnlineBaseUrl,
 } from "../../core/networking/online-client.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 export const GRID_WIDTH = 16;
 export const GRID_HEIGHT = 16;
@@ -143,12 +144,6 @@ export const SOLO_TARGETS = Object.freeze([
     ]),
   }),
 ]);
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 function normalizeSeed(seed) {
   const n = Number(seed);

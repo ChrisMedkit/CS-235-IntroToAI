@@ -1,81 +1,13 @@
 // Real Chromium Playwright UI test for social/online.html against an isolated
 // synthetic ephemeral christopia-server.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
 import { startServer } from "../../christopia-server/src/server.mjs";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
-async function startStaticSiteServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
-}
-
-async function createPage(browser, url, pageErrors) {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  page.on("pageerror", (err) => pageErrors.push(err.message));
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  return { context, page };
-}
+import { createTrackedPage, loadPlaywright } from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 async function main() {
   const { chromium } = loadPlaywright();
@@ -85,7 +17,7 @@ async function main() {
   const prevInvitesEnv = process.env.CHRISTOPIA_ONLINE_INVITES;
   process.env.CHRISTOPIA_ONLINE_INVITES = "1";
 
-  const staticServer = await startStaticSiteServer();
+  const staticServer = await startStaticServer();
   const onlineServer = await startServer({
     host: "127.0.0.1",
     port: 0,
@@ -111,8 +43,14 @@ async function main() {
     const bobCreds = { username: "bob_ui", password: "synth-pass-bob-123", code: inviteBob.code };
 
     // 1. Pre-provision Alice and Bob as friends via API.
-    const aliceApi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
-    const bobApi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
+    const aliceApi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
+    const bobApi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
 
     for (const [ctx, creds] of [
       [aliceApi, aliceCreds],
@@ -148,7 +86,10 @@ async function main() {
     await aliceApi.context.close();
 
     // 2. Open actual social/online.html UI in a clean context for Alice.
-    const aliceUi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
+    const aliceUi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
     const page = aliceUi.page;
 
     // Connect to the synthetic ephemeral server.

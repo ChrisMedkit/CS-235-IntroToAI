@@ -17,16 +17,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const controlsCss = fs.readFileSync(path.join(__dirname, "..", "apps", "desktop", "controls.css"), "utf8");
-
-function createMemoryStorage(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k),
-    clear: () => map.clear(),
-  };
-}
+import { createMemoryStorage } from "./helpers/fake-storage.js";
 
 class MockClassList {
   constructor(el) {

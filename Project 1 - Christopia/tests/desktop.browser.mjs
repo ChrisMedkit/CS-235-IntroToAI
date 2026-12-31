@@ -2,34 +2,13 @@
 // Serve locally on loopback (or let this harness start a temporary loopback server).
 // BASE_URL can include a subdirectory. PLAYWRIGHT_BROWSER or BROWSER selects the engine.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
-import { extname, join, resolve } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { TOOLS } from "../shared/contracts/tools.js";
+import { loadPlaywright, resolveEngine } from "./helpers/playwright.mjs";
+import { assertLoopbackUrl, startStaticServer } from "./helpers/static-server.mjs";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const FIXTURE_PATH = new URL("fixtures/legacy-storage.json", import.meta.url);
-const ENGINES = new Set(["chromium", "firefox", "webkit"]);
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".txt": "text/plain; charset=utf-8",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
 
 export const CATALOG = TOOLS;
 
@@ -37,37 +16,7 @@ export function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function resolveEngine() {
-  const explicit = process.env.PLAYWRIGHT_BROWSER;
-  if (explicit) {
-    if (!ENGINES.has(explicit)) throw new Error(`Unsupported PLAYWRIGHT_BROWSER: ${explicit}`);
-    return explicit;
-  }
-  const envBrowser = process.env.BROWSER;
-  return envBrowser && ENGINES.has(envBrowser) ? envBrowser : "chromium";
-}
-
-export function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Run `npm install --no-save --package-lock=false playwright` or set NODE_PATH.",
-      { cause: err },
-    );
-  }
-}
-
-export function assertLoopbackUrl(rawUrl) {
-  const parsed = new URL(rawUrl);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`Loopback HTTP(S) URL required, got: ${rawUrl}`);
-  }
-  if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
-    throw new Error(`Refusing non-loopback target host "${parsed.hostname}" in ${rawUrl}`);
-  }
-  return new URL(parsed.href.replace(/\/?$/, "/"));
-}
+export { assertLoopbackUrl, loadPlaywright, resolveEngine };
 
 async function isReachable(url) {
   try {
@@ -76,32 +25,6 @@ async function isReachable(url) {
   } catch {
     return false;
   }
-}
-
-function startStaticServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath = existsSync(target) && statSync(target).isDirectory()
-      ? join(target, "index.html")
-      : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-cache" });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(finalPath).pipe(res);
-  });
-  return server;
 }
 
 /** Run `fn(baseUrl)` against BASE_URL, an existing :8124 server, or a temporary loopback server. */
@@ -113,14 +36,11 @@ export async function withLoopbackBase(fn) {
   if (await isReachable(new URL("tools.html", defaultBase).href)) {
     return await fn(defaultBase);
   }
-  const server = startStaticServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
+  const server = await startStaticServer({ cacheControl: "no-cache", swCacheControl: "no-cache" });
   try {
-    return await fn(new URL(`http://127.0.0.1:${port}/`));
+    return await fn(new URL(server.url));
   } finally {
-    await new Promise((resolveClose) => server.close(resolveClose));
+    await server.close();
   }
 }
 
@@ -544,7 +464,7 @@ async function checkStartup(browser, base) {
   page.setDefaultTimeout(15000);
   const url = (path) => new URL(path, base).href;
   // Simulate a missing desktop module, then a slow editor module.
-  await page.route("**/apps/desktop/desktop.js", (route) => route.abort(), { times: 1 });
+  await page.route("**/{apps/desktop/desktop.js,bundles/pages/tools.js}", (route) => route.abort(), { times: 1 });
   await page.goto(url("tools.html"));
   await page.locator('#math a[href="math/matrix.html"]').click();
   await page.waitForURL(url("math/matrix.html"));
@@ -553,7 +473,7 @@ async function checkStartup(browser, base) {
   await page.goto(url("tools.html"));
   let release;
   const gate = new Promise((resolve) => (release = resolve));
-  await page.route("**/apps/mathematics/matrix.js", async (route) => {
+  await page.route("**/{apps/mathematics/matrix.js,bundles/pages/math-matrix.js}", async (route) => {
     await gate;
     await route.continue();
   });

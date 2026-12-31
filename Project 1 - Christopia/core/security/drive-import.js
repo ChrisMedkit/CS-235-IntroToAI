@@ -2,6 +2,9 @@
 // Pure JS (no DOM) so it runs in browsers and Node tests.
 import { validateRecord } from "../../shared/contracts/records.js";
 import { TOOLS } from "../../shared/contracts/tools.js";
+import { FORBIDDEN_KEYS, isPlainObject } from "../../shared/utilities/guards.js";
+
+export { isPlainObject };
 
 export const MAX_IMPORT_BYTES = 512 * 1024;
 export const MAX_BUNDLE_ITEMS = 200;
@@ -19,7 +22,6 @@ export const SOCIAL_APP_IDS = new Set([
   "journal",
 ]);
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 
 const BUNDLE_ENVELOPE_KEYS = new Set(["kind", "version", "exportedAt", "items"]);
@@ -30,12 +32,6 @@ const RECORD_KEYS = new Set(["version", "type", "data"]);
 
 export const byteLength = (text) =>
   typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).length : text.length;
-
-export function isPlainObject(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 function assertSafeKeys(obj, label, allowedKeys = null) {
   if (Object.getOwnPropertySymbols(obj).length > 0) {
@@ -174,7 +170,7 @@ function validateBundleId(rawId, label) {
   return rawId;
 }
 
-/** Validate and normalize a typed record using ./records.js, rejecting social/journal schemas. */
+/** Validate and normalize a typed record using ../../shared/contracts/records.js, rejecting social/journal schemas. */
 export function normalizeTypedRecord(raw) {
   if (!isPlainObject(raw)) throw new Error("Record must be a typed JSON object.");
   assertSafeKeys(raw, "Record", RECORD_KEYS);

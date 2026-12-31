@@ -2,279 +2,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deriveKey, encryptJSON, decryptJSON } from "../apps/social/social-lib.js";
+import { createSocialMockDom } from "./helpers/fake-dom.js";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
+import { waitUntil as waitUntilBase } from "./helpers/playwright.mjs";
 
 const delay = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function waitUntil(predicate, label = "condition", timeoutMs = 2000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await delay(5);
-  }
-  throw new Error(`Timed out waiting for ${label}`);
-}
-
-function decodeHtmlText(html) {
-  return String(html ?? "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"');
-}
-
-function makeMockDom({ readyState = "complete", href = "http://127.0.0.1/social/index.html" } = {}) {
-  const elements = new Map();
-  const docListeners = new Map();
-  const winListeners = new Map();
-  let focusedEl = null;
-
-  const NodeConst = { TEXT_NODE: 3, ELEMENT_NODE: 1 };
-  globalThis.Node = NodeConst;
-
-  const attachEventTarget = (map) => ({
-    addEventListener(type, fn, opts) {
-      if (opts?.signal?.aborted) return;
-      const list = map.get(type) ?? [];
-      list.push(fn);
-      map.set(type, list);
-      opts?.signal?.addEventListener?.("abort", () => {
-        const cur = map.get(type) ?? [];
-        map.set(
-          type,
-          cur.filter((item) => item !== fn),
-        );
-      });
-    },
-    dispatchEvent(ev) {
-      const event = {
-        defaultPrevented: false,
-        preventDefault() {
-          this.defaultPrevented = true;
-        },
-        ...ev,
-      };
-      for (const fn of [...(map.get(event.type) ?? [])]) fn(event);
-      return event;
-    },
-  });
-
-  function makeEl(tagName, props = {}) {
-    const elListeners = new Map();
-    const attrs = new Map();
-    const classes = new Set();
-    let htmlValue = "";
-    let textValue = "";
-    const el = {
-      tagName: tagName.toUpperCase(),
-      nodeType: NodeConst.ELEMENT_NODE,
-      id: "",
-      dataset: {},
-      style: {},
-      hidden: false,
-      disabled: false,
-      open: false,
-      checked: false,
-      value: "",
-      defaultValue: "",
-      children: [],
-      childNodes: [],
-      parentElement: null,
-      previousElementSibling: null,
-      nextElementSibling: null,
-      classList: {
-        add: (...names) => names.forEach((n) => classes.add(n)),
-        remove: (...names) => names.forEach((n) => classes.delete(n)),
-        toggle: (n, force) => {
-          const on = force === undefined ? !classes.has(n) : Boolean(force);
-          if (on) classes.add(n);
-          else classes.delete(n);
-          return on;
-        },
-        contains: (n) => classes.has(n),
-      },
-      get className() {
-        return [...classes].join(" ");
-      },
-      set className(val) {
-        classes.clear();
-        for (const c of String(val ?? "").split(/\s+/).filter(Boolean)) classes.add(c);
-      },
-      get textContent() {
-        if (this.children.length) return this.children.map((c) => c.textContent ?? "").join("");
-        return textValue;
-      },
-      set textContent(v) {
-        textValue = String(v ?? "");
-        this.children = [];
-        this.childNodes = textValue ? [{ nodeType: NodeConst.TEXT_NODE, data: textValue }] : [];
-      },
-      get innerHTML() {
-        return htmlValue;
-      },
-      set innerHTML(v) {
-        htmlValue = String(v ?? "");
-        textValue = decodeHtmlText(htmlValue);
-        this.children = [];
-        this.childNodes = textValue ? [{ nodeType: NodeConst.TEXT_NODE, data: textValue }] : [];
-        if (this.tagName === "TEMPLATE") {
-          this.content = {
-            childNodes: textValue ? [{ nodeType: NodeConst.TEXT_NODE, data: textValue }] : [],
-          };
-        }
-      },
-      setAttribute(name, value) {
-        attrs.set(name, String(value));
-        if (name === "id") this.id = String(value);
-      },
-      getAttribute(name) {
-        return attrs.get(name) ?? null;
-      },
-      append(...nodes) {
-        for (const item of nodes) {
-          if (typeof item === "string") {
-            textValue += item;
-            this.childNodes.push({ nodeType: NodeConst.TEXT_NODE, data: item });
-          } else if (item) {
-            item.parentElement = this;
-            const prev = this.children.at(-1) ?? null;
-            if (prev) prev.nextElementSibling = item;
-            item.previousElementSibling = prev;
-            item.nextElementSibling = null;
-            this.children.push(item);
-            this.childNodes.push(item);
-          }
-        }
-      },
-      replaceChildren(...nodes) {
-        this.children = [];
-        this.childNodes = [];
-        textValue = "";
-        this.append(...nodes);
-      },
-      querySelector(sel) {
-        return this.querySelectorAll(sel)[0] ?? null;
-      },
-      querySelectorAll(sel) {
-        const out = [];
-        const walk = (node) => {
-          for (const child of node.children ?? []) {
-            if (matchesSelector(child, sel)) out.push(child);
-            walk(child);
-          }
-        };
-        walk(this);
-        return out;
-      },
-      closest(sel) {
-        for (let cur = this; cur; cur = cur.parentElement) {
-          if (matchesSelector(cur, sel)) return cur;
-        }
-        return null;
-      },
-      contains(other) {
-        for (let cur = other; cur; cur = cur.parentElement) {
-          if (cur === this) return true;
-        }
-        return false;
-      },
-      focus() {
-        focusedEl = this;
-      },
-      select() {},
-      scrollIntoView() {},
-      reset() {
-        for (const child of this.querySelectorAll("input, textarea, select")) {
-          if ("value" in child) child.value = child.defaultValue ?? "";
-        }
-      },
-      ...attachEventTarget(elListeners),
-      ...props,
-    };
-    if (el.tagName === "TEMPLATE") el.content = { childNodes: [] };
-    return el;
-  }
-
-  function matchesSelector(el, sel) {
-    if (!el || el.nodeType !== NodeConst.ELEMENT_NODE) return false;
-    if (sel.startsWith(".")) return el.classList.contains(sel.slice(1));
-    if (sel === '[type="submit"]') return el.type === "submit";
-    const mData = sel.match(/^button\[data-event-id="([^"]+)"\]\[data-rsvp="([^"]+)"\]$/);
-    if (mData) {
-      return el.tagName === "BUTTON" && el.dataset.eventId === mData[1] && el.dataset.rsvp === mData[2];
-    }
-    const mDataShort = sel.match(/^\[data-event-id="([^"]+)"\]\[data-rsvp="([^"]+)"\]$/);
-    if (mDataShort) {
-      return el.dataset.eventId === mDataShort[1] && el.dataset.rsvp === mDataShort[2];
-    }
-    if (/^[a-z]+$/i.test(sel)) return el.tagName === sel.toUpperCase();
-    return false;
-  }
-
-  const win = {
-    location: { href },
-    ...attachEventTarget(winListeners),
-  };
-  const selection = {
-    rangeCount: 0,
-    isCollapsed: true,
-    removeAllRanges() {},
-    addRange() {},
-  };
-  const doc = {
-    readyState,
-    visibilityState: "visible",
-    defaultView: win,
-    body: makeEl("body"),
-    getElementById: (id) => elements.get(id) ?? null,
-    createElement: (tag) => makeEl(tag),
-    querySelector: (sel) => {
-      for (const el of elements.values()) {
-        if (matchesSelector(el, sel)) return el;
-        const found = el.querySelector(sel);
-        if (found) return found;
-      }
-      return null;
-    },
-    getSelection: () => selection,
-    ...attachEventTarget(docListeners),
-  };
-
-  const register = (id, tag = "div", props = {}) => {
-    const el = makeEl(tag, { id, ...props });
-    elements.set(id, el);
-    return el;
-  };
-
-  const getFocused = () => focusedEl;
-  return { doc, win, register, makeEl, getFocused };
-}
+const waitUntil = (predicate, label = "condition", timeoutMs = 2000) =>
+  waitUntilBase(predicate, { timeoutMs, intervalMs: 5, label });
 
 function setupEnvironment({ readyState = "loading", href = "http://127.0.0.1/social/index.html" } = {}) {
-  const store = new Map();
-  let full = false;
-  let blockedRead = false;
-  let blockedWrite = false;
-  const dom = makeMockDom({ readyState, href });
+  const storage = createMemoryStorage();
+  const dom = createSocialMockDom({ readyState, href });
 
-  globalThis.localStorage = {
-    get length() {
-      if (blockedRead) throw new Error("SecurityError");
-      return store.size;
-    },
-    key: (i) => [...store.keys()][i] ?? null,
-    getItem: (k) => {
-      if (blockedRead) throw new Error("SecurityError");
-      return store.has(k) ? store.get(k) : null;
-    },
-    setItem: (k, v) => {
-      if (blockedRead || blockedWrite) throw new Error("SecurityError");
-      if (full) throw new Error("QuotaExceededError");
-      store.set(k, String(v));
-    },
-  };
+  globalThis.localStorage = storage;
   globalThis.document = dom.doc;
   globalThis.window = dom.win;
   globalThis.location = dom.win.location;
@@ -282,11 +22,17 @@ function setupEnvironment({ readyState = "loading", href = "http://127.0.0.1/soc
   globalThis.confirm = () => true;
 
   return {
-    store,
+    store: storage.map,
     dom,
-    setFull: (v) => (full = v),
-    setBlockedRead: (v) => (blockedRead = v),
-    setBlockedWrite: (v) => (blockedWrite = v),
+    setFull: (v) => {
+      storage.full = v;
+    },
+    setBlockedRead: (v) => {
+      storage.blockedRead = v;
+    },
+    setBlockedWrite: (v) => {
+      storage.blockedWrite = v;
+    },
   };
 }
 

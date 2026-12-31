@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 import { PLANNED_SERVICES } from "../shared/contracts/tools.js";
 import {
   HOME_SERVICES,
@@ -66,9 +67,11 @@ test("HOME_SERVICES defines 6 matching services and leaves PLANNED_SERVICES unto
   );
 });
 
-test("home.html links apps/home/services.css, includes #desktop host, and preserves static fallback links", () => {
+test("home.html loads bundled home styles (including apps/home/services.css), includes #desktop host, and preserves static fallback links", () => {
   const html = readFileSync(new URL("home.html", site), "utf8");
-  assert.ok(html.includes('<link rel="stylesheet" href="apps/home/services.css" />'));
+  const coverage = getBundleCoverage();
+  assert.ok(html.includes('<link rel="stylesheet" href="bundles/styles/home.css" />'));
+  assert.ok(coverage.styles.home.sources.includes("apps/home/services.css"));
   assert.ok(html.includes('id="desktop"'));
   assert.ok(html.includes('href="social/online.html"'));
   assert.ok(html.includes('href="assistant.html"'));

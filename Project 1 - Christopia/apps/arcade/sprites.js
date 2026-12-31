@@ -7,8 +7,6 @@
  * outlines, highlights, and 2-frame idle animation support.
  */
 
-export const TILE_SIZE = 16;
-
 // ============================================================================
 // SKIN PALETTES (player tunic/cloak & accent colors)
 // ============================================================================

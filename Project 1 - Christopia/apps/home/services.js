@@ -5,8 +5,13 @@
 import { el } from "../../shared/components/dom.js";
 import { HOME_SERVICES } from "../../shared/contracts/service-catalog.js";
 import { createServiceWindowManager } from "../../core/shell/service-windows.js";
+import {
+  isPlainObject as isBasePlainObject,
+  isLoopbackHostname,
+  validateToken,
+} from "../../shared/utilities/guards.js";
 
-export { HOME_SERVICES };
+export { HOME_SERVICES, isLoopbackHostname, validateToken };
 
 let cachedSyncDrive = null;
 async function loadSyncDrive() {
@@ -21,26 +26,7 @@ export const MAX_JOB_VALUES = 10_000;
 const MAX_METRICS_SHOWN = 200;
 const MAX_JOBS_SHOWN = 100;
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return false;
-  }
-  return true;
-}
-
-export function isLoopbackHostname(hostname) {
-  if (typeof hostname !== "string") return false;
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "::1" || lower === "[::1]") return true;
-  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (!ipv4) return false;
-  return Number(ipv4[1]) <= 255 && Number(ipv4[2]) <= 255 && Number(ipv4[3]) <= 255;
-}
+const isPlainObject = (value) => isBasePlainObject(value, { rejectForbiddenKeys: true });
 
 /**
  * Validate and normalize a Home Server base URL.
@@ -72,13 +58,6 @@ export function validateServiceBaseUrl(rawUrl) {
   }
   const cleanPath = parsed.pathname.replace(/\/+$/, "");
   return `${parsed.origin}${cleanPath}`;
-}
-
-export function validateToken(rawToken) {
-  if (typeof rawToken !== "string" || rawToken.trim().length === 0) {
-    throw new Error("Bearer token is required.");
-  }
-  return rawToken.trim();
 }
 
 /**

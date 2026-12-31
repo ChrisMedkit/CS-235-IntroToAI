@@ -1,65 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyArcade, computeArcadeScore, GRID_SIZE } from "../src/arcade.mjs";
 import { createOnline, ONLINE_FILENAME } from "../src/online.mjs";
-import { provisionInviteCode } from "../src/online-admin.mjs";
-
-async function makeTempDataDir(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "christopia-arcade-test-"));
-  t.after(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  return dir;
-}
-
-async function setupThreeUsers(dataDir, nowFn) {
-  const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
-  const [aliceCode, bobCode, carolCode] = await Promise.all([
-    provisionInviteCode({ dataDir, role: "user" }),
-    provisionInviteCode({ dataDir, role: "user" }),
-    provisionInviteCode({ dataDir, role: "user" }),
-  ]);
-
-  const dispatch = createOnline({ dataDir, env, now: nowFn });
-
-  const aliceReg = await dispatch({
-    action: "register",
-    body: { username: "alice", password: "alice-password-1", code: aliceCode.code },
-  });
-  const bobReg = await dispatch({
-    action: "register",
-    body: { username: "bob", password: "bob-password-1", code: bobCode.code },
-  });
-  const carolReg = await dispatch({
-    action: "register",
-    body: { username: "carol", password: "carol-password-1", code: carolCode.code },
-  });
-
-  assert.equal(aliceReg.status, 201);
-  assert.equal(bobReg.status, 201);
-  assert.equal(carolReg.status, 201);
-
-  return {
-    dispatch,
-    env,
-    alice: { token: aliceReg.body.token, recoveryCode: aliceReg.body.recoveryCode },
-    bob: { token: bobReg.body.token, recoveryCode: bobReg.body.recoveryCode },
-    carol: { token: carolReg.body.token, recoveryCode: carolReg.body.recoveryCode },
-  };
-}
-
-async function makeFriends(dispatch, inviterToken, inviterName, inviteeToken, inviteeName) {
-  const inv = await dispatch({ action: "invite", token: inviterToken, body: { username: inviteeName } });
-  assert.equal(inv.status, 200);
-  const acc = await dispatch({ action: "accept", token: inviteeToken, body: { username: inviterName } });
-  assert.equal(acc.status, 200);
-}
+import { makeFriends, makeTempDir, setupThreeUsers } from "./helpers/server-test.mjs";
 
 test("arcade cooperative match: auth, state, paint, score, exact win, reset, 409 conflict, and validation", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-arcade-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, alice, bob } = await setupThreeUsers(dataDir, () => nowMs);
 
@@ -203,7 +151,7 @@ test("arcade cooperative match: auth, state, paint, score, exact win, reset, 409
 });
 
 test("arcade idempotency across reconnect, lost ack, and server restart", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-arcade-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, env, alice, bob } = await setupThreeUsers(dataDir, () => nowMs);
   await makeFriends(dispatch, alice.token, "alice", bob.token, "bob");
@@ -295,7 +243,7 @@ test("arcade idempotency across reconnect, lost ack, and server restart", async 
 });
 
 test("arcade excludes third party, prevents old board reappearing after revoke/re-friend and block/unblock, and supports recovery", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-arcade-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, alice, bob, carol } = await setupThreeUsers(dataDir, () => nowMs);
 

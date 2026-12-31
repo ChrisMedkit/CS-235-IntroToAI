@@ -1,24 +1,16 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { createOnline, ONLINE_FILENAME, toPublicProfile } from "../src/online.mjs";
-import { provisionInviteCode, listInviteCodes } from "../src/online-admin.mjs";
+import { listInviteCodes, provisionInviteCode } from "../src/online-admin.mjs";
+import { makeTempDir } from "./helpers/server-test.mjs";
 
 const execFileAsync = promisify(execFile);
 
 const SRC_DIR = path.resolve(import.meta.dirname, "../src");
-
-async function makeTempDataDir(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "christopia-online-test-"));
-  t.after(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  return dir;
-}
 
 test("online rejects repo-internal dataDir and disables invitations by default", async (t) => {
   assert.throws(
@@ -26,7 +18,7 @@ test("online rejects repo-internal dataDir and disables invitations by default",
     /outside the repository/i
   );
 
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-online-test-");
   const { code } = await provisionInviteCode({ dataDir, role: "user" });
 
   // Default env without CHRISTOPIA_ONLINE_INVITES=1
@@ -49,7 +41,7 @@ test("online rejects repo-internal dataDir and disables invitations by default",
 });
 
 test("3-account lifecycle: CLI codes, friends, blocking, reports, moderation, recovery, sessions, and social", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-online-test-");
   let nowMs = 1_700_000_000_000;
   const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
 
@@ -299,7 +291,7 @@ test("3-account lifecycle: CLI codes, friends, blocking, reports, moderation, re
 });
 
 test("session expiry and rate limiting", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-online-test-");
   let nowMs = 1_700_000_000_000;
   const { code } = await provisionInviteCode({ dataDir, role: "user" });
   const dispatch = createOnline({
@@ -331,7 +323,7 @@ test("session expiry and rate limiting", async (t) => {
 });
 
 test("awayMessage validation, persistence, and visibility rules", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-online-test-");
   let nowMs = 1_700_000_000_000;
   const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
 

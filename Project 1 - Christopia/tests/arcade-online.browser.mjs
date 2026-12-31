@@ -1,82 +1,15 @@
 // Real Chromium Playwright integration test for two-player cooperative drawing
 // against an ephemeral loopback christopia-server via createOnlineClient (no game UI dependency).
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
 import { startServer } from "../../christopia-server/src/server.mjs";
+import { createTrackedPage, loadPlaywright } from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const GRID_SIZE = 16 * 16;
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
-async function startStaticSiteServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
-}
-
-async function createAccountPage(browser, staticOrigin, pageErrors) {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  page.on("pageerror", (err) => pageErrors.push(err.message));
-  await page.goto(`${staticOrigin}/social/online.html`, { waitUntil: "domcontentloaded" });
-  return { context, page };
-}
 
 async function arcadeRequest(page, payload) {
   return page.evaluate(async (body) => {
@@ -97,7 +30,7 @@ async function main() {
   const prevInvitesEnv = process.env.CHRISTOPIA_ONLINE_INVITES;
   process.env.CHRISTOPIA_ONLINE_INVITES = "1";
 
-  const staticServer = await startStaticSiteServer();
+  const staticServer = await startStaticServer();
   let onlineServer = await startServer({
     host: "127.0.0.1",
     port: 0,
@@ -117,9 +50,18 @@ async function main() {
     const inviteCarol = await provisionInviteCode({ dataDir: tempDataDir, note: "arcade-synth-carol" });
 
     // Separate Chromium contexts for three synthetic accounts.
-    const alice = await createAccountPage(browser, staticServer.origin, pageErrors);
-    const bob = await createAccountPage(browser, staticServer.origin, pageErrors);
-    const carol = await createAccountPage(browser, staticServer.origin, pageErrors);
+    const alice = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
+    const bob = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
+    const carol = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+    });
 
     const accounts = [
       { label: "alice", page: alice.page, username: "alice_synth", password: "synth-pass-alice-123", code: inviteAlice.code },

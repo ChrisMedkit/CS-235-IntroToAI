@@ -2,12 +2,11 @@
 // synthetic or packaged service worker upgrade with open unsaved matrix draft protection,
 // offline reload, Drive save while offline, and reconnect recovery.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
-import { extname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadPlaywright } from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 // Optional extracted packages exercise a real migration instead of a synthetic version bump.
 const currentRoot = resolve(process.env.CHRISTOPIA_CURRENT_SITE || fileURLToPath(new URL("../", import.meta.url)));
@@ -24,103 +23,39 @@ const upgradedWorker = previousRoot === currentRoot
 const UPGRADED_CACHE_VERSION = upgradedWorker.match(/const CACHE_VERSION = "([^"]+)";/)[1];
 assert.notEqual(UPGRADED_CACHE_VERSION, ORIGINAL_CACHE_VERSION);
 
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
 async function startSubpathServer() {
   let upgraded = false;
-
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-
-    if (pathname === "/sibling.html") {
+  const server = await startStaticServer({
+    onRequest(pathname, _req, res) {
+      if (pathname !== "/sibling.html") return false;
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       res.end("<!doctype html><html><body><h1>Sibling outside scope</h1></body></html>");
-      return;
-    }
-
-    if (pathname === SUBPATH) {
-      res.writeHead(302, { location: `${SUBPATH}/index.html` });
-      res.end();
-      return;
-    }
-
-    if (!pathname.startsWith(`${SUBPATH}/`)) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    const rel = pathname.slice(SUBPATH.length + 1) || "index.html";
-    if (rel === "sw.js") {
-      const body = upgraded ? upgradedWorker : ORIGINAL_SW_TEXT;
-      res.writeHead(200, {
-        "content-type": "text/javascript; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      res.end(body);
-      return;
-    }
-
-    const siteRoot = upgraded ? currentRoot : previousRoot;
-    const target = resolve(siteRoot, rel);
-    if (target !== siteRoot && !target.startsWith(`${siteRoot}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
+      return true;
+    },
+    mountMap: {
+      [SUBPATH]: {
+        root: () => (upgraded ? currentRoot : previousRoot),
+        handle(rel, _req, res) {
+          if (rel !== "sw.js") return false;
+          const body = upgraded ? upgradedWorker : ORIGINAL_SW_TEXT;
+          res.writeHead(200, {
+            "content-type": "text/javascript; charset=utf-8",
+            "cache-control": "no-store",
+          });
+          res.end(body);
+          return true;
+        },
+      },
+    },
   });
 
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  const origin = `http://127.0.0.1:${port}`;
   return {
-    origin,
-    baseUrl: `${origin}${SUBPATH}/`,
+    origin: server.origin,
+    baseUrl: server.baseUrlFor(SUBPATH),
     upgrade() {
       upgraded = true;
     },
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
+    close: () => server.close(),
   };
 }
 
@@ -239,13 +174,20 @@ async function main() {
     // 4. Save the open matrix edit to Drive, then accept the SW upgrade.
     await saveMatrixAs(page, matrixWin, "A10 Upgrade Matrix");
 
-    const savedBeforeUpgrade = await page.evaluate(async () => {
-      const { list } = await import("./core/storage/drive-store.js");
-      const items = await list();
-      return items.find((item) => item.name === "A10 Upgrade Matrix") ?? null;
-    });
+    const readDriveItems = () =>
+      page.evaluate(async () => {
+        const mod = await import("./bundles/chunks/drive-store.js").catch(() =>
+          import("./core/storage/drive-store.js"),
+        );
+        const items = await mod.list();
+        return items.map((item) => ({ name: item.name, text: item.record?.data?.text ?? null }));
+      });
+
+    const savedBeforeUpgrade = (await readDriveItems()).find(
+      (item) => item.name === "A10 Upgrade Matrix",
+    ) ?? null;
     assert.ok(savedBeforeUpgrade, "Matrix must be saved to Drive before upgrade");
-    assert.equal(savedBeforeUpgrade.record?.data?.text, unsavedMatrixText);
+    assert.equal(savedBeforeUpgrade.text, unsavedMatrixText);
 
     const reloadPromise = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     page.once("dialog", (dialog) => dialog.accept());
@@ -273,11 +215,7 @@ async function main() {
       await offlineFrame.locator("#matrix-text").fill(offlineMatrixText);
       await saveMatrixAs(page, offlineWin, "A10 Offline Edit");
 
-      const offlineSaved = await page.evaluate(async () => {
-        const { list } = await import("./core/storage/drive-store.js");
-        const items = await list();
-        return items.map((item) => ({ name: item.name, text: item.record?.data?.text ?? null }));
-      });
+      const offlineSaved = await readDriveItems();
       assert.ok(
         offlineSaved.some((item) => item.name === "A10 Upgrade Matrix" && item.text === unsavedMatrixText),
         "Pre-upgrade Drive save must survive upgrade and offline reload",
@@ -295,11 +233,7 @@ async function main() {
     assert.equal(await page.locator(".taskbar .tray .offline-pill").isHidden(), true);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    const postReconnectDrive = await page.evaluate(async () => {
-      const { list } = await import("./core/storage/drive-store.js");
-      const items = await list();
-      return items.map((item) => ({ name: item.name, text: item.record?.data?.text ?? null }));
-    });
+    const postReconnectDrive = await readDriveItems();
     assert.ok(
       postReconnectDrive.some((item) => item.name === "A10 Offline Edit" && item.text === "2 0 1\n0 3 0\n1 0 4"),
       "Offline-saved Drive edit must persist after reconnect and reload",

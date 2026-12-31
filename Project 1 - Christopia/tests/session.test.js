@@ -14,32 +14,10 @@ import {
   parseSessionSnapshot,
   serializeSessionSnapshot,
 } from "../core/shell/session.js";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
 
 const TRANSIENT_LOAD_FAIL_SYM = Symbol.for("christopia.transientLoadFailure");
 const SYNTHETIC_SECRET = "SYNTHETIC_PRIVATE_CANARY_9912";
-
-function createStorageMock() {
-  const map = new Map();
-  return {
-    map,
-    blockedRead: false,
-    blockedWrite: false,
-    getItem(key) {
-      if (this.blockedRead) throw new Error("SecurityError");
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem(key, value) {
-      if (this.blockedWrite || this.blockedRead) {
-        throw new Error(this.blockedRead ? "SecurityError" : "QuotaExceededError");
-      }
-      map.set(key, String(value));
-    },
-    removeItem(key) {
-      if (this.blockedWrite || this.blockedRead) throw new Error("SecurityError");
-      map.delete(key);
-    },
-  };
-}
 
 function createEventTargetMock() {
   const listeners = new Map();
@@ -99,7 +77,7 @@ function createWindowMock(appId, overrides = {}) {
 }
 
 function setupGlobals({ width = 1280, height = 800, wide = true } = {}) {
-  const storage = createStorageMock();
+  const storage = createMemoryStorage();
   const docTarget = createEventTargetMock();
   const winTarget = createEventTargetMock();
   const mediaTarget = createEventTargetMock();

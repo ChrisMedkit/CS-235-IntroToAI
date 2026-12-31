@@ -1,18 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createOnline, ONLINE_FILENAME } from "../src/online.mjs";
 import { provisionInviteCode } from "../src/online-admin.mjs";
-
-async function makeTempDataDir(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "christopia-session-safety-"));
-  t.after(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  return dir;
-}
+import { makeTempDir } from "./helpers/server-test.mjs";
 
 async function readOnlineJson(dataDir) {
   const raw = await fs.readFile(path.join(dataDir, ONLINE_FILENAME), "utf8");
@@ -20,7 +12,7 @@ async function readOnlineJson(dataDir) {
 }
 
 test("bounded per-account concurrent sessions: cap of 10, oldest evicted, no token leakage, and persistence", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-session-safety-");
   let nowMs = 1_700_000_000_000;
   const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
 
@@ -124,7 +116,7 @@ test("bounded per-account concurrent sessions: cap of 10, oldest evicted, no tok
 });
 
 test("logoutAll requires auth, invalidates all own sessions including current, preserves other accounts, and persists", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-session-safety-");
   let nowMs = 1_700_000_000_000;
   const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
 
@@ -206,7 +198,7 @@ test("logoutAll requires auth, invalidates all own sessions including current, p
 });
 
 test("session expiry interacts cleanly with 10-session cap and logoutAll", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-session-safety-");
   let nowMs = 1_700_000_000_000;
   const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
 

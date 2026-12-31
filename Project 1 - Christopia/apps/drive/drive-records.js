@@ -5,7 +5,7 @@ import { TOOLS } from "../../shared/contracts/tools.js";
 
 export const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.id, tool]));
 
-/** Safe wrapper around ./records.js destinations(record), blocking social/journal apps. */
+/** Safe wrapper around ../../shared/contracts/records.js destinations(record), blocking social/journal apps. */
 export function safeDestinations(record) {
   if (!record || FORBIDDEN_TYPES.has(record.type) || !ALLOWED_TYPES.has(record.type)) return [];
   try {

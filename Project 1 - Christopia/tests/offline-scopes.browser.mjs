@@ -6,16 +6,11 @@
 //   deployment caches and unowned caches (with or without the christopia-offline- prefix).
 // - Both the upgraded deployment and the encoded-subpath sibling work offline after upgrade.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { loadPlaywright } from "./helpers/playwright.mjs";
+import { readSiteFile, SITE_ROOT } from "./helpers/site.js";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const SW_PATH_ON_DISK = resolve(SITE_ROOT, "sw.js");
-const ORIGINAL_SW_TEXT = readFileSync(SW_PATH_ON_DISK, "utf8");
+const ORIGINAL_SW_TEXT = readSiteFile("sw.js");
 const ORIGINAL_VERSION_MATCH = ORIGINAL_SW_TEXT.match(/const CACHE_VERSION = "([^"]+)";/);
 assert.ok(ORIGINAL_VERSION_MATCH, "sw.js must define CACHE_VERSION");
 const ORIGINAL_CACHE_VERSION = ORIGINAL_VERSION_MATCH[1];
@@ -26,109 +21,46 @@ const DEPLOYMENTS = [
   { key: "two", rawPath: "/christopia two", encodedPath: "/christopia%20two" },
 ];
 
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
 async function startMultiDeploymentServer() {
   const versionOverrides = new Map();
+  const mountMap = Object.fromEntries(
+    DEPLOYMENTS.map((deployment) => [
+      deployment.rawPath,
+      {
+        root: SITE_ROOT,
+        encodedPrefix: deployment.encodedPath,
+        handle(rel, _req, res) {
+          if (rel !== "sw.js") return false;
+          const override = versionOverrides.get(deployment.key);
+          const body = override
+            ? ORIGINAL_SW_TEXT.replace(
+                `const CACHE_VERSION = "${ORIGINAL_CACHE_VERSION}";`,
+                `const CACHE_VERSION = "${override}";`,
+              )
+            : ORIGINAL_SW_TEXT;
+          res.writeHead(200, {
+            "content-type": "text/javascript; charset=utf-8",
+            "cache-control": "no-store",
+          });
+          res.end(body);
+          return true;
+        },
+      },
+    ]),
+  );
 
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-
-    const deployment = DEPLOYMENTS.find(
-      (item) => pathname === item.rawPath || pathname.startsWith(`${item.rawPath}/`),
-    );
-    if (!deployment) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    if (pathname === deployment.rawPath) {
-      res.writeHead(302, { location: `${deployment.encodedPath}/index.html` });
-      res.end();
-      return;
-    }
-
-    const rel = pathname.slice(deployment.rawPath.length + 1) || "index.html";
-    if (rel === "sw.js") {
-      const override = versionOverrides.get(deployment.key);
-      const body = override
-        ? ORIGINAL_SW_TEXT.replace(
-            `const CACHE_VERSION = "${ORIGINAL_CACHE_VERSION}";`,
-            `const CACHE_VERSION = "${override}";`,
-          )
-        : ORIGINAL_SW_TEXT;
-      res.writeHead(200, {
-        "content-type": "text/javascript; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      res.end(body);
-      return;
-    }
-
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  const origin = `http://127.0.0.1:${port}`;
+  const server = await startStaticServer({ mountMap });
   return {
-    origin,
+    origin: server.origin,
     baseUrlFor(key) {
       const dep = DEPLOYMENTS.find((item) => item.key === key);
       assert.ok(dep, `Unknown deployment key: ${key}`);
-      return `${origin}${dep.encodedPath}/`;
+      return server.baseUrlFor(dep.rawPath);
     },
     setCacheVersion(key, version) {
       versionOverrides.set(key, version);
     },
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
+    close: () => server.close(),
   };
 }
 

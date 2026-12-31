@@ -22,6 +22,14 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Check production bundles
+        working-directory: Project 1 - Christopia
+        run: npm run build:check
+
+      - name: Check architecture docs
+        working-directory: Project 1 - Christopia
+        run: npm run arch:check
+
       - name: Run Christopia site tests
         working-directory: Project 1 - Christopia
         run: npm test

@@ -1,13 +1,12 @@
 import { describeTask, formatElapsed } from "./window-chrome.js";
-export { formatElapsed };
 import { SHORTCUTS, isEditableTarget, matchShortcut } from "./shortcuts.js";
-export { SHORTCUTS, matchShortcut };
+export { matchShortcut };
 // Desktop controls (Roadmap A4): preferences, themes, wallpapers, high contrast,
 // reduced motion, optional startup/shutdown sequences, notifications, shortcuts,
 // bundled catalog toggles, and Task Manager.
 import { TOOLS } from "../../shared/contracts/tools.js";
-import { PREFS_KEY, PREFS_VERSION, THEMES, WALLPAPERS, defaultPreferences, sanitizePreferences, loadPreferences, savePreferences } from "./preferences.js";
-export { PREFS_KEY, PREFS_VERSION, THEMES, WALLPAPERS, defaultPreferences, sanitizePreferences, loadPreferences, savePreferences };
+import { PREFS_KEY, THEMES, WALLPAPERS, defaultPreferences, sanitizePreferences, loadPreferences, savePreferences } from "./preferences.js";
+export { PREFS_KEY, THEMES, WALLPAPERS, defaultPreferences, sanitizePreferences, loadPreferences, savePreferences };
 import { HOME_SERVICES } from "../../shared/contracts/service-catalog.js";
 import { el } from "../../shared/components/dom.js";
 
@@ -18,16 +17,30 @@ function resolveAsset(relPath) {
   return new URL("../../" + relPath.replace(/^\/+/, ""), import.meta.url).href;
 }
 
+function linkIncludesControls(link) {
+  const included =
+    link?.dataset?.bundleIncludes ?? link?.getAttribute?.("data-bundle-includes") ?? "";
+  return typeof included === "string" && included.split(/\s+/).includes("controls.css");
+}
+
 function injectStylesheet(doc) {
   if (!doc?.head) return null;
   const href = resolveAsset("apps/desktop/controls.css");
   const links = [...doc.querySelectorAll('link[rel="stylesheet"]')];
-  const existing = links.find(
+  let existing = links.find(
     (link) =>
       link.dataset?.astraControls === "true" ||
       link.href === href ||
-      link.getAttribute("href")?.endsWith("apps/desktop/controls.css"),
+      link.getAttribute?.("href")?.endsWith("apps/desktop/controls.css") ||
+      linkIncludesControls(link),
   );
+  if (!existing) {
+    try {
+      existing = doc.querySelector?.('link[data-bundle-includes~="controls.css"]') ?? null;
+    } catch {
+      existing = null;
+    }
+  }
   if (existing) return existing;
   const link = doc.createElement("link");
   link.rel = "stylesheet";
@@ -221,6 +234,7 @@ export function installControls(shell, options = {}) {
     const startMenu = doc.getElementById?.("start-menu");
     if (!startBtn || !startMenu) return;
     const willOpen = Boolean(startMenu.hidden);
+    if (willOpen) startMenu.__ensureTree?.();
     startBtn.setAttribute("aria-expanded", String(willOpen));
     startMenu.hidden = !willOpen;
     if (willOpen) {
@@ -229,6 +243,11 @@ export function installControls(shell, options = {}) {
       startBtn.focus?.();
     }
   }
+
+  const startMenuEl = doc.getElementById?.("start-menu");
+  startMenuEl?.addEventListener?.("christopia:start-menu-populated", () => {
+    syncLauncherCatalogState();
+  });
 
   const startMenuItems = doc.querySelector?.("#start-menu .start-menu-items");
   let utilitiesSeparator = null;

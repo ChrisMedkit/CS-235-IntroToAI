@@ -6,6 +6,7 @@ import { createExperimentEditor } from "./experiment-editor.js";
 import { createExperimentReport } from "./experiment-report-ui.js";
 import { createExperimentSync } from "./experiment-sync.js";
 import { createExperimentRecovery, normalizeServerOrigin } from "./experiment-recovery.js";
+import { generateMutationId } from "../../shared/utilities/guards.js";
 import {
   listDriveExperiments,
   readDriveExperiment,
@@ -50,13 +51,6 @@ function createDefaultNoteDraft() {
       text: "Experiment notes",
     },
   };
-}
-
-function generateMutationId() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  return `exp-msg-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function el(tag, props = {}, ...children) {

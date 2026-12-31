@@ -3,72 +3,7 @@ import assert from "node:assert/strict";
 import { gridSearch } from "../apps/computer-science/cs-lib.js";
 import { readCS, writeCS, validateCSRecord, validateCSState } from "../apps/computer-science/cs-documents.js";
 import { exampleGraph, compareRuns, previewGraphCopy } from "../apps/assistant/assistant-graphs.js";
-
-function makeGraphsDoc() {
-  const makeEl = (tagName, id = "") => {
-    const classes = new Set();
-    const el = {
-      tagName: tagName.toUpperCase(),
-      id,
-      value: "",
-      checked: false,
-      textContent: "",
-      dataset: {},
-      style: { setProperty() {} },
-      children: [],
-      tabIndex: -1,
-      classList: {
-        add: (...names) => names.forEach((n) => classes.add(n)),
-        remove: (...names) => names.forEach((n) => classes.delete(n)),
-        contains: (name) => classes.has(name),
-      },
-      get className() {
-        return [...classes].join(" ");
-      },
-      set className(val) {
-        classes.clear();
-        for (const cls of String(val).split(/\s+/).filter(Boolean)) classes.add(cls);
-      },
-      setAttribute() {},
-      replaceChildren(...nodes) {
-        el.children = nodes;
-      },
-      querySelectorAll(sel) {
-        if (sel === ".visited, .path") {
-          return el.children.filter((c) => c.classList.contains("visited") || c.classList.contains("path"));
-        }
-        return [];
-      },
-    };
-    return el;
-  };
-
-  const radios = ["wall", "weight", "start", "end", "erase"].map((value) => {
-    const r = makeEl("input");
-    r.name = "tool";
-    r.value = value;
-    r.checked = value === "wall";
-    return r;
-  });
-
-  const ids = new Map([
-    ["graph-algorithm", makeEl("select", "graph-algorithm")],
-    ["graph-speed", makeEl("input", "graph-speed")],
-    ["graph-grid", makeEl("div", "graph-grid")],
-    ["graph-status", makeEl("p", "graph-status")],
-  ]);
-  ids.get("graph-algorithm").value = "bfs";
-  ids.get("graph-speed").value = "60";
-
-  return {
-    readyState: "complete",
-    defaultView: {},
-    getElementById: (id) => ids.get(id) ?? null,
-    querySelector: (sel) => (sel === '[name="tool"]:checked' ? radios.find((r) => r.checked) ?? null : null),
-    querySelectorAll: (sel) => (sel === '[name="tool"]' ? radios : []),
-    createElement: (tag) => makeEl(tag),
-  };
-}
+import { makeGraphsDoc } from "./helpers/fake-dom.js";
 
 test("gridSearch supports optional manhattan (default), euclidean, and zero heuristics", () => {
   const grid = [

@@ -10,6 +10,7 @@ import {
   openStartMenu,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import { assertNoHorizontalOverflow } from "./helpers/playwright.mjs";
 
 async function waitForDesktopReady(page) {
   await page.waitForLoadState("load");
@@ -79,17 +80,6 @@ async function closeDriveDialog(driveUi) {
   }
 }
 
-async function assertNoHorizontalOverflow(page, label) {
-  const metrics = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
-  assert.ok(
-    metrics.scrollWidth <= metrics.innerWidth && metrics.innerWidth <= 390,
-    `${label}: horizontal overflow detected (scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth})`,
-  );
-}
-
 async function testSettingsAndWidgets(browser, base) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -109,11 +99,15 @@ async function testSettingsAndWidgets(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      beforeClickResources.some((name) => /\/apps\/desktop\/widgets-launcher\.js(?:$|\?)/.test(name)),
-      "widgets-launcher.js must be loaded on tools.html",
+      beforeClickResources.some((name) =>
+        /\/(?:apps\/desktop\/widgets-launcher|bundles\/pages\/tools)\.js(?:$|\?)/.test(name),
+      ),
+      "widgets-launcher (or tools bundle) must be loaded on tools.html",
     );
     assert.ok(
-      !beforeClickResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
+      !beforeClickResources.some((name) =>
+        /\/(?:apps\/desktop\/widgets|bundles\/chunks\/desktop-widgets)\.js(?:$|\?)/.test(name),
+      ),
       "widgets.js must NOT be loaded before clicking #astra-widgets-open on default-off profile",
     );
 
@@ -179,7 +173,9 @@ async function testSettingsAndWidgets(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      afterClickResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
+      afterClickResources.some((name) =>
+        /\/(?:apps\/desktop\/widgets|bundles\/chunks\/desktop-widgets)\.js(?:$|\?)/.test(name),
+      ),
       "widgets.js must load on first #astra-widgets-open click",
     );
 
@@ -235,7 +231,9 @@ async function testSettingsAndWidgets(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      afterRestoreResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
+      afterRestoreResources.some((name) =>
+        /\/(?:apps\/desktop\/widgets|bundles\/chunks\/desktop-widgets)\.js(?:$|\?)/.test(name),
+      ),
       "widgets.js must load eagerly on reload when saved widgets are enabled",
     );
 
@@ -248,10 +246,10 @@ async function testSettingsAndWidgets(browser, base) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForDesktopReady(page);
-    await assertNoHorizontalOverflow(page, "Desktop with widgets at 390px");
+    await assertNoHorizontalOverflow(page, "Desktop with widgets at 390px", { maxWidth: 390 });
 
     settings = await openSettingsDialog(page);
-    await assertNoHorizontalOverflow(page, "Settings dialog open at 390px");
+    await assertNoHorizontalOverflow(page, "Settings dialog open at 390px", { maxWidth: 390 });
 
     // 6. Verify #astra-reset-appearance restores defaults and persists
     const resetBtn = settings.locator("#astra-reset-appearance");
@@ -296,11 +294,15 @@ async function testDriveFiltersPinsAndPreviews(browser, base) {
       performance.getEntriesByType("resource").map((entry) => entry.name),
     );
     assert.ok(
-      beforeClickResources.some((name) => /\/apps\/desktop\/widgets-launcher\.js(?:$|\?)/.test(name)),
-      "widgets-launcher.js must be loaded on tools.html",
+      beforeClickResources.some((name) =>
+        /\/(?:apps\/desktop\/widgets-launcher|bundles\/pages\/tools)\.js(?:$|\?)/.test(name),
+      ),
+      "widgets-launcher (or tools bundle) must be loaded on tools.html",
     );
     assert.ok(
-      !beforeClickResources.some((name) => /\/apps\/desktop\/widgets\.js(?:$|\?)/.test(name)),
+      !beforeClickResources.some((name) =>
+        /\/(?:apps\/desktop\/widgets|bundles\/chunks\/desktop-widgets)\.js(?:$|\?)/.test(name),
+      ),
       "widgets.js must NOT be loaded before clicking #astra-widgets-open on default-off profile",
     );
 

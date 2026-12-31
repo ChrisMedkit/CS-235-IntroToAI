@@ -1,13 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { collectPrecacheAssets } from "../scripts/generate-offline-manifest.mjs";
 import { getTesseractOptions, resolveTesseractAsset } from "../apps/mathematics/scanner.js";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+import { createTempSiteDir, readSiteFile } from "./helpers/site.js";
 
 test("getTesseractOptions resolves explicit same-origin URLs for root, embedded, and encoded subpaths", (t) => {
   const prevWindow = globalThis.window;
@@ -52,22 +47,23 @@ test("getTesseractOptions resolves explicit same-origin URLs for root, embedded,
 });
 
 test("scanner.js contains no CDN URLs or obsolete network-only claims", () => {
-  const src = readFileSync(resolve(SITE_ROOT, "apps/mathematics/scanner.js"), "utf8");
+  const src = readSiteFile("apps/mathematics/scanner.js");
   assert.doesNotMatch(src, /cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com/i);
   assert.doesNotMatch(src, /network-only|downloads language data|Check your connection/i);
 });
 
 test("collectPrecacheAssets includes .gz traineddata and excludes license files", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "christopia-manifest-gz-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-
-  mkdirSync(join(root, "vendor/tesseract/lang"), { recursive: true });
-  writeFileSync(join(root, "vendor/tesseract/worker.min.js"), "// worker\n");
-  writeFileSync(join(root, "vendor/tesseract/tesseract-core-lstm.js"), "// core\n");
-  writeFileSync(join(root, "vendor/tesseract/tesseract-core-lstm.wasm"), "wasm");
-  writeFileSync(join(root, "vendor/tesseract/lang/eng.traineddata.gz"), "gz");
-  writeFileSync(join(root, "vendor/tesseract/lang/LICENSE"), "MIT\n");
-  writeFileSync(join(root, "vendor/tesseract/worker.min.js.LICENSE.txt"), "MIT\n");
+  const root = createTempSiteDir(t, {
+    prefix: "christopia-manifest-gz-",
+    files: {
+      "vendor/tesseract/worker.min.js": "// worker\n",
+      "vendor/tesseract/tesseract-core-lstm.js": "// core\n",
+      "vendor/tesseract/tesseract-core-lstm.wasm": "wasm",
+      "vendor/tesseract/lang/eng.traineddata.gz": "gz",
+      "vendor/tesseract/lang/LICENSE": "MIT\n",
+      "vendor/tesseract/worker.min.js.LICENSE.txt": "MIT\n",
+    },
+  });
 
   const assets = collectPrecacheAssets(root);
   assert.deepEqual(assets, [

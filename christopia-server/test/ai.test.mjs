@@ -1,74 +1,19 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { AiError, OLLAMA_CHAT_URL } from "../src/ai.mjs";
-import { loadConfig } from "../src/config.mjs";
-import { createAppServer } from "../src/http.mjs";
-import { startServer } from "../src/server.mjs";
-import { Store } from "../src/store.mjs";
-
-const TEST_TOKEN = "synthetic-home-bearer-token-0123456789";
-const ALLOWED_ORIGIN = "http://127.0.0.1:4173";
-
-async function makeTempDir(prefix) {
-  return fs.mkdtemp(path.join(os.tmpdir(), prefix));
-}
-
-async function startCustomServer(dataDir, httpOptions = {}, configOverrides = {}) {
-  const config = loadConfig(
-    {},
-    {
-      host: "127.0.0.1",
-      port: 0,
-      token: TEST_TOKEN,
-      allowedOrigins: [ALLOWED_ORIGIN],
-      dataDir,
-      ...configOverrides,
-    }
-  );
-  const store = new Store(config.dataDir, config.limits);
-  await store.init();
-  const server = createAppServer(config, store, httpOptions);
-
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(config.port, config.host, resolve);
-  });
-
-  const address = server.address();
-  const port = typeof address === "object" && address ? address.port : config.port;
-
-  return {
-    config,
-    store,
-    server,
-    url: `http://${config.host}:${port}`,
-    async close() {
-      try {
-        await new Promise((resolve, reject) => {
-          server.close((err) => (err ? reject(err) : resolve()));
-        });
-      } finally {
-        await store.close();
-      }
-    },
-  };
-}
+import { ALLOWED_ORIGIN, makeTempDir, startTestServer, TEST_TOKEN } from "./helpers/server-test.mjs";
 
 test("POST /ai denies unauthenticated, wrong-origin, and malformed requests", async (t) => {
   const dataDir = await makeTempDir("christopia-ai-deny-");
-  const srv = await startCustomServer(
+  const srv = await startTestServer(
     dataDir,
+    { limits: { maxBodyBytes: 4096 } },
     {
       aiModel: "llama3.2",
       aiTransport: async () => ({
         message: { role: "assistant", content: JSON.stringify({ answer: "ok", citations: [] }) },
       }),
-    },
-    {
-      limits: { maxBodyBytes: 4096 },
     }
   );
   t.after(async () => {
@@ -174,14 +119,8 @@ test("POST /ai returns 503 when CHRISTOPIA_AI_MODEL is unset or local transport 
     await fs.rm(dataDir, { recursive: true, force: true });
   });
 
-  // 1. Unconfigured model via startServer -> 503
-  const srvUnconfigured = await startServer({
-    host: "127.0.0.1",
-    port: 0,
-    token: TEST_TOKEN,
-    allowedOrigins: [ALLOWED_ORIGIN],
-    dataDir,
-  });
+  // 1. Unconfigured model via startTestServer -> 503
+  const srvUnconfigured = await startTestServer(dataDir);
 
   try {
     const res = await fetch(`${srvUnconfigured.url}/ai`, {
@@ -200,12 +139,16 @@ test("POST /ai returns 503 when CHRISTOPIA_AI_MODEL is unset or local transport 
   }
 
   // 2. Configured model with offline transport -> 503
-  const srvOffline = await startCustomServer(dataDir, {
-    aiModel: "llama3.2",
-    aiTransport: async () => {
-      throw new AiError(503, "ai_offline", "Local AI service is offline or unreachable.");
-    },
-  });
+  const srvOffline = await startTestServer(
+    dataDir,
+    {},
+    {
+      aiModel: "llama3.2",
+      aiTransport: async () => {
+        throw new AiError(503, "ai_offline", "Local AI service is offline or unreachable.");
+      },
+    }
+  );
 
   try {
     const res = await fetch(`${srvOffline.url}/ai`, {
@@ -231,18 +174,22 @@ test("POST /ai distinguishes source-backed vs general tutoring, rejects invalid 
   const capturedPayloads = [];
   let nextResponse = null;
 
-  const srv = await startCustomServer(dataDir, {
-    aiModel: "llama3.2",
-    aiTransport: async (payload) => {
-      capturedPayloads.push(payload);
-      return {
-        message: {
-          role: "assistant",
-          content: JSON.stringify(nextResponse),
-        },
-      };
-    },
-  });
+  const srv = await startTestServer(
+    dataDir,
+    {},
+    {
+      aiModel: "llama3.2",
+      aiTransport: async (payload) => {
+        capturedPayloads.push(payload);
+        return {
+          message: {
+            role: "assistant",
+            content: JSON.stringify(nextResponse),
+          },
+        };
+      },
+    }
+  );
 
   t.after(async () => {
     await srv.close();
@@ -368,18 +315,22 @@ test("POST /ai grounded mode enforces structured verbatim extraction and query r
   const capturedPayloads = [];
   let nextResponse = null;
 
-  const srv = await startCustomServer(dataDir, {
-    aiModel: "qwen2.5:1.5b",
-    aiTransport: async (payload) => {
-      capturedPayloads.push(payload);
-      return {
-        message: {
-          role: "assistant",
-          content: JSON.stringify(nextResponse),
-        },
-      };
-    },
-  });
+  const srv = await startTestServer(
+    dataDir,
+    {},
+    {
+      aiModel: "qwen2.5:1.5b",
+      aiTransport: async (payload) => {
+        capturedPayloads.push(payload);
+        return {
+          message: {
+            role: "assistant",
+            content: JSON.stringify(nextResponse),
+          },
+        };
+      },
+    }
+  );
 
   t.after(async () => {
     await srv.close();
@@ -529,7 +480,7 @@ test("POST /ai grounded mode enforces structured verbatim extraction and query r
 
 test("POST /online/<action> enforces exact-origin CORS before Home bearer gate and isolates failures", async (t) => {
   const dataDir = await makeTempDir("christopia-online-");
-  const srv = await startCustomServer(dataDir);
+  const srv = await startTestServer(dataDir);
   t.after(async () => {
     await srv.close();
     await fs.rm(dataDir, { recursive: true, force: true });
@@ -587,11 +538,15 @@ test("POST /online/<action> enforces exact-origin CORS before Home bearer gate a
 
   // Isolated failure when online module fails to load or dispatch throws
   const dataDirIsolated = await makeTempDir("christopia-online-isolated-");
-  const srvIsolated = await startCustomServer(dataDirIsolated, {
-    onlineLoader: async () => {
-      throw new Error("boom");
-    },
-  });
+  const srvIsolated = await startTestServer(
+    dataDirIsolated,
+    {},
+    {
+      onlineLoader: async () => {
+        throw new Error("boom");
+      },
+    }
+  );
   try {
     const failLoadRes = await fetch(`${srvIsolated.url}/online/ping`, {
       method: "POST",

@@ -1,42 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   collectPrecacheAssets,
   generateOfflineManifest,
 } from "../scripts/generate-offline-manifest.mjs";
-
-const SW_TEMPLATE = `// Service worker fixture
-const CACHE_PREFIX = "christopia-offline-";
-// BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-000000000000";
-const PRECACHE_ASSETS = [];
-// END GENERATED MANIFEST
-const CDN_ALIASES = {};
-`;
+import { createTempSiteDir, SW_TEMPLATE } from "./helpers/site.js";
 
 function createTempSite(t) {
-  const root = mkdtempSync(join(tmpdir(), "christopia-manifest-privacy-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-
-  mkdirSync(join(root, "vendor/tesseract/lang"), { recursive: true });
-  mkdirSync(join(root, "backups"), { recursive: true });
-  mkdirSync(join(root, "data"), { recursive: true });
-
-  writeFileSync(join(root, "index.html"), "<!doctype html><html></html>\n");
-  writeFileSync(join(root, "sw.js"), SW_TEMPLATE);
-  writeFileSync(join(root, "vendor/tesseract/lang/eng.traineddata.gz"), "eng-data");
-
-  // Non-allowlisted .gz files that must never enter deployment/precache
-  writeFileSync(join(root, "site-backup.gz"), "secret-backup");
-  writeFileSync(join(root, "backups/db.sql.gz"), "db-dump");
-  writeFileSync(join(root, "data/export.tar.gz"), "user-export");
-  writeFileSync(join(root, "vendor/tesseract/lang/fra.traineddata.gz"), "fra-data");
-  writeFileSync(join(root, "vendor/tesseract/eng.traineddata.gz"), "wrong-dir");
-
-  return root;
+  return createTempSiteDir(t, {
+    prefix: "christopia-manifest-privacy-",
+    files: {
+      "index.html": "<!doctype html><html></html>\n",
+      "sw.js": SW_TEMPLATE,
+      "vendor/tesseract/lang/eng.traineddata.gz": "eng-data",
+      // Non-allowlisted .gz files that must never enter deployment/precache
+      "site-backup.gz": "secret-backup",
+      "backups/db.sql.gz": "db-dump",
+      "data/export.tar.gz": "user-export",
+      "vendor/tesseract/lang/fra.traineddata.gz": "fra-data",
+      "vendor/tesseract/eng.traineddata.gz": "wrong-dir",
+    },
+  });
 }
 
 test("collectPrecacheAssets allows only vendor/tesseract/lang/eng.traineddata.gz among .gz files", (t) => {

@@ -1,6 +1,6 @@
 // Sorting page: records every step with sortSteps(), then replays them as bar animations.
 import { sortSteps, applyStep, PSEUDOCODE } from "./cs-lib.js";
-import { registerCSAdapter, validateCSState } from "./cs-documents.js";
+import { registerCSAdapter } from "./cs-bridge.js";
 
 const AVERAGE = {
   bubble: "O(n²)",
@@ -202,9 +202,12 @@ function readState() {
   };
 }
 
-function writeState(rawState) {
+async function writeState(rawState, options) {
   if (state.closed) throw new Error("Sorting instance is closed.");
-  const next = validateCSState("sorting", rawState);
+  const next =
+    options?.validated === true
+      ? rawState
+      : (await import("./cs-documents.js")).validateCSState("sorting", rawState);
   state.resumePlayback = false;
   pause();
   $("sort-algorithm").value = next.algorithm;

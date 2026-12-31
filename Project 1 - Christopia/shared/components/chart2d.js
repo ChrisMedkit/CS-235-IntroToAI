@@ -113,16 +113,28 @@ function computeDomain(traces, axisKey, axisLayout, isLog) {
  * @param {Array<object>} traces
  * @param {object} [layout]
  */
-export function renderChart2D(target, traces = [], layout = {}) {
+export function renderChart2D(target, traces = [], layout = {}, sizeHint = null) {
   const el = typeof target === "string" ? document.getElementById(target) : target;
   if (!el) return;
 
   el.data = traces;
   el.__chart2dState = { traces, layout };
+  if (sizeHint && sizeHint.width > 0 && sizeHint.height > 0) {
+    el.__chart2dSize = { width: sizeHint.width, height: sizeHint.height };
+  }
 
-  const rect = el.getBoundingClientRect?.();
-  const width = Math.max(260, Math.round(rect?.width || el.clientWidth || 560));
-  const height = Math.max(220, Math.round(rect?.height || el.clientHeight || 360));
+  const rawW =
+    sizeHint?.width ??
+    el.__chart2dSize?.width ??
+    layout.width ??
+    Number(el.getAttribute?.("width") || 0);
+  const rawH =
+    sizeHint?.height ??
+    el.__chart2dSize?.height ??
+    layout.height ??
+    Number(el.getAttribute?.("height") || 0);
+  const width = Math.max(260, Math.round(rawW || 560));
+  const height = Math.max(220, Math.round(rawH || 380));
 
   const paperBg = layout.paper_bgcolor || "#ffffff";
   const plotBg = layout.plot_bgcolor || paperBg;
@@ -469,8 +481,14 @@ export function renderChart2D(target, traces = [], layout = {}) {
 }
 
 /** Re-render a 2D chart after container resize. */
-export function resizeChart2D(el) {
-  if (el?.__chart2dState) {
-    renderChart2D(el, el.__chart2dState.traces, el.__chart2dState.layout);
+export function resizeChart2D(el, sizeHint = null) {
+  if (!el?.__chart2dState) return;
+  let nextSize = sizeHint;
+  if (!nextSize || !(nextSize.width > 0 && nextSize.height > 0)) {
+    const rect = el.getBoundingClientRect?.();
+    const w = Math.round(rect?.width || el.clientWidth || 0);
+    const h = Math.round(rect?.height || el.clientHeight || 0);
+    if (w > 0 && h > 0) nextSize = { width: w, height: h };
   }
+  renderChart2D(el, el.__chart2dState.traces, el.__chart2dState.layout, nextSize);
 }

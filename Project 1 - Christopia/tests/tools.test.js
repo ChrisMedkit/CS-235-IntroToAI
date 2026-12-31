@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { TOOLS, PLANNED_SERVICES, toolsFor, createInstance } from "../shared/contracts/tools.js";
 import { readCS, writeCS } from "../apps/computer-science/cs-documents.js";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 
 const site = new URL("../", import.meta.url);
 
@@ -171,17 +172,34 @@ test("static galleries and desktop folders retain direct links without the shell
   }
 });
 
-test("all 15 live tool pages include embedded.js and embedded.css while keeping standalone chrome", () => {
+test("all 15 live tool pages include embedded runtime and embedded styles while keeping standalone chrome", () => {
+  const coverage = getBundleCoverage();
   for (const tool of TOOLS) {
     const html = readFileSync(new URL(tool.href, site), "utf8");
-    const embeddedScript = html.indexOf('<script src="../core/shell/embedded.js"></script>');
-    const styleSheet = html.indexOf('<link rel="stylesheet" href="../shared/styles/style.css" />');
-    const embeddedCss = html.indexOf('<link rel="stylesheet" href="../shared/styles/embedded.css" />');
-    assert.ok(embeddedScript !== -1, `${tool.href}: missing embedded.js`);
-    assert.ok(styleSheet !== -1, `${tool.href}: missing shared/styles/style.css`);
-    assert.ok(embeddedCss !== -1, `${tool.href}: missing shared/styles/embedded.css`);
-    assert.ok(embeddedScript < styleSheet, `${tool.href}: embedded.js must run before stylesheets`);
-    assert.ok(styleSheet < embeddedCss, `${tool.href}: embedded.css must load after style.css`);
+    const pageMeta = coverage.pages[tool.href];
+    assert.ok(pageMeta, `${tool.href}: missing bundle coverage metadata`);
+    assert.equal(pageMeta.embedded, true, `${tool.href}: must use an embedded page bundle`);
+
+    const expectedCssHref = `../${pageMeta.cssBundle}`;
+    const expectedJsSrc = `../${pageMeta.jsBundle}`;
+    const cssMatch = html.match(
+      new RegExp(`<link\\b[^>]*\\brel=["']stylesheet["'][^>]*\\bhref=["']${expectedCssHref.replace(/\./g, "\\.")}["']`, "i"),
+    );
+    const jsMatch = html.match(
+      new RegExp(`<script\\b[^>]*\\btype=["']module["'][^>]*\\bsrc=["']${expectedJsSrc.replace(/\./g, "\\.")}["']`, "i"),
+    );
+    assert.ok(cssMatch, `${tool.href}: missing bundled stylesheet ${expectedCssHref}`);
+    assert.ok(jsMatch, `${tool.href}: missing bundled page script ${expectedJsSrc}`);
+    assert.ok(cssMatch.index < jsMatch.index, `${tool.href}: bundled stylesheet must precede module script`);
+
+    const styleIdx = pageMeta.styleSources.indexOf("shared/styles/style.css");
+    const embeddedCssIdx = pageMeta.styleSources.indexOf("shared/styles/embedded.css");
+    assert.ok(styleIdx !== -1, `${tool.href}: styleSources missing shared/styles/style.css`);
+    assert.ok(embeddedCssIdx !== -1, `${tool.href}: styleSources missing shared/styles/embedded.css`);
+    assert.ok(styleIdx < embeddedCssIdx, `${tool.href}: embedded.css must load after style.css`);
+
+    const jsBundleHead = readFileSync(new URL(pageMeta.jsBundle, site), "utf8").split("\n", 4).join("\n");
+    assert.match(jsBundleHead, /classList\.add\(["']embedded["']\)/, `${tool.href}: embedded runtime must sit at top of ${pageMeta.jsBundle}`);
     assert.match(html, /class="site-header"/, `${tool.href}: missing standalone header`);
     assert.match(html, /class="site-footer"/, `${tool.href}: missing standalone footer`);
     assert.match(html, /\.\.\/tools\.html/, `${tool.href}: missing direct link to tools.html`);

@@ -308,7 +308,7 @@ if (typeof document !== "undefined") {
         lastH = h;
         if (plotEl.data) {
           if (globalThis.Plotly?.Plots?.resize) globalThis.Plotly.Plots.resize(plotEl);
-          else resizeChart2D(plotEl);
+          else resizeChart2D(plotEl, { width: w, height: h });
         }
       });
       resizeObserver.observe(plotEl);

@@ -1,41 +1,10 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
 
-const rawStore = new Map();
-let quotaFull = false;
-let blocked = false;
-
-globalThis.localStorage = {
-  getItem(key) {
-    if (blocked) {
-      const err = new Error("SecurityError");
-      err.name = "SecurityError";
-      throw err;
-    }
-    return rawStore.has(key) ? rawStore.get(key) : null;
-  },
-  setItem(key, value) {
-    if (blocked) {
-      const err = new Error("SecurityError");
-      err.name = "SecurityError";
-      throw err;
-    }
-    if (quotaFull) {
-      const err = new Error("QuotaExceededError");
-      err.name = "QuotaExceededError";
-      throw err;
-    }
-    rawStore.set(key, String(value));
-  },
-  removeItem(key) {
-    if (blocked) {
-      const err = new Error("SecurityError");
-      err.name = "SecurityError";
-      throw err;
-    }
-    rawStore.delete(key);
-  },
-};
+const storage = createMemoryStorage();
+const rawStore = storage.map;
+globalThis.localStorage = storage;
 
 const {
   ARCADE_SAVE_VERSION,
@@ -57,9 +26,7 @@ const adventures = await import("../apps/arcade/adventures.js");
 const { loadRecord, saveRecord } = await import("../core/storage/storage.js");
 
 beforeEach(() => {
-  rawStore.clear();
-  quotaFull = false;
-  blocked = false;
+  storage.reset();
 });
 
 test("synchronous save, load, and clear round-trip across all valid arcade ids", () => {
@@ -277,15 +244,15 @@ test("quota exceeded and blocked storage surface typed errors without losing pri
   const store = createArcadeStore();
   store.save("rpg", { hp: 100 });
 
-  quotaFull = true;
+  storage.quotaFull = true;
   assert.throws(
     () => store.save("rpg", { hp: 50 }),
     (err) => err instanceof ArcadeSaveError && err.code === "QUOTA_EXCEEDED",
   );
-  quotaFull = false;
+  storage.quotaFull = false;
   assert.deepEqual(store.load("rpg"), { hp: 100 });
 
-  blocked = true;
+  storage.blocked = true;
   assert.throws(
     () => store.load("rpg"),
     (err) => err instanceof ArcadeSaveError && err.code === "STORAGE_BLOCKED",
@@ -359,12 +326,12 @@ test("UTF-8 byte measurement enforces limits on multi-byte payloads while allowi
   assert.deepEqual(store.load("orbit"), mediumOrbit);
 
   // Quota handling still works for >64 KiB orbit saves without losing prior state.
-  quotaFull = true;
+  storage.quotaFull = true;
   assert.throws(
     () => store.save("orbit", { blob: "y".repeat(MAX_SAVE_BYTES + 20000) }),
     (err) => err instanceof ArcadeSaveError && err.code === "QUOTA_EXCEEDED",
   );
-  quotaFull = false;
+  storage.quotaFull = false;
   assert.deepEqual(store.load("orbit"), mediumOrbit);
 
   // Corrupt orbit save is still preserved untouched.

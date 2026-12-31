@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -12,58 +11,7 @@ import {
   PRESENCE_TTL_MS,
 } from "../src/experiments.mjs";
 import { createOnline, ONLINE_FILENAME } from "../src/online.mjs";
-import { provisionInviteCode } from "../src/online-admin.mjs";
-
-async function makeTempDataDir(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "christopia-experiments-test-"));
-  t.after(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  return dir;
-}
-
-async function setupThreeUsers(dataDir, nowFn) {
-  const env = { CHRISTOPIA_ONLINE_INVITES: "1" };
-  const [aliceCode, bobCode, carolCode] = await Promise.all([
-    provisionInviteCode({ dataDir, role: "user" }),
-    provisionInviteCode({ dataDir, role: "user" }),
-    provisionInviteCode({ dataDir, role: "user" }),
-  ]);
-
-  const dispatch = createOnline({ dataDir, env, now: nowFn });
-
-  const aliceReg = await dispatch({
-    action: "register",
-    body: { username: "alice", password: "alice-password-1", code: aliceCode.code },
-  });
-  const bobReg = await dispatch({
-    action: "register",
-    body: { username: "bob", password: "bob-password-1", code: bobCode.code },
-  });
-  const carolReg = await dispatch({
-    action: "register",
-    body: { username: "carol", password: "carol-password-1", code: carolCode.code },
-  });
-
-  assert.equal(aliceReg.status, 201);
-  assert.equal(bobReg.status, 201);
-  assert.equal(carolReg.status, 201);
-
-  return {
-    dispatch,
-    env,
-    alice: { token: aliceReg.body.token },
-    bob: { token: bobReg.body.token },
-    carol: { token: carolReg.body.token },
-  };
-}
-
-async function makeFriends(dispatch, inviterToken, inviterName, inviteeToken, inviteeName) {
-  const inv = await dispatch({ action: "invite", token: inviterToken, body: { username: inviteeName } });
-  assert.equal(inv.status, 200);
-  const acc = await dispatch({ action: "accept", token: inviteeToken, body: { username: inviterName } });
-  assert.equal(acc.status, 200);
-}
+import { makeFriends, makeTempDir, setupThreeUsers } from "./helpers/server-test.mjs";
 
 const NOTE_RECORD = {
   version: 1,
@@ -108,7 +56,7 @@ const CS_LAB_RECORD = {
 };
 
 test("experiments lifecycle: auth, create, list, get heartbeat, save, grant, revoke, history, 409, and presence expiry", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-experiments-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, alice, bob, carol } = await setupThreeUsers(dataDir, () => nowMs);
 
@@ -312,7 +260,7 @@ test("experiments lifecycle: auth, create, list, get heartbeat, save, grant, rev
 });
 
 test("experiments validation: matrix, note, math-lab/cs-lab settings validated without execution", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-experiments-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, alice } = await setupThreeUsers(dataDir, () => nowMs);
 
@@ -404,7 +352,7 @@ test("experiments validation: matrix, note, math-lab/cs-lab settings validated w
 });
 
 test("experiments idempotency across restart, conflict, and permission-first check", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-experiments-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, env, alice, bob } = await setupThreeUsers(dataDir, () => nowMs);
   await makeFriends(dispatch, alice.token, "alice", bob.token, "bob");
@@ -515,7 +463,7 @@ test("experiments idempotency across restart, conflict, and permission-first che
 });
 
 test("removeFriendPair purges experiment grants and prevents reappearance after re-friend", async (t) => {
-  const dataDir = await makeTempDataDir(t);
+  const dataDir = await makeTempDir(t, "christopia-experiments-test-");
   let nowMs = 1_700_000_000_000;
   const { dispatch, alice, bob } = await setupThreeUsers(dataDir, () => nowMs);
   await makeFriends(dispatch, alice.token, "alice", bob.token, "bob");

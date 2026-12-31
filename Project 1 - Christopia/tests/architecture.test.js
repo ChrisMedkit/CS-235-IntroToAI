@@ -1,11 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { join, posix, relative, resolve } from "node:path";
 import { collectPrecacheAssets } from "../scripts/generate-offline-manifest.mjs";
+import { buildBundles, getBundleCoverage } from "../scripts/build-bundles.mjs";
+import { generateArchitectureDocs } from "../scripts/generate-architecture-docs.mjs";
+import { SITE_ROOT } from "./helpers/site.js";
 
 const assets = new Set(collectPrecacheAssets());
+
+function walkLayerJs(dirRel) {
+  const out = [];
+  const root = resolve(SITE_ROOT, dirRel);
+  if (!existsSync(root)) return out;
+  function visit(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+      const abs = resolve(dir, entry.name);
+      if (entry.isDirectory()) visit(abs);
+      else if (entry.isFile() && /\.m?js$/i.test(entry.name)) {
+        out.push(relative(SITE_ROOT, abs).replaceAll("\\", "/"));
+      }
+    }
+  }
+  visit(root);
+  return out.sort();
+}
 
 test("published pages and embeddable badges remain available offline", () => {
   const routes = `
@@ -19,24 +40,47 @@ test("published pages and embeddable badges remain available offline", () => {
   for (const route of routes.trim().split(/\s+/)) assert.ok(assets.has(route), route);
 });
 
-test("literal module, worker and stylesheet paths resolve inside the runtime package", () => {
-  for (const file of assets) {
-    if (!/^(apps|core|shared)\/.*\.js$/.test(file)) continue;
-    const source = readFileSync(new URL("../" + file, import.meta.url), "utf8");
+test("production bundles are up to date and precached", () => {
+  const buildCheck = buildBundles({ checkOnly: true });
+  assert.equal(buildCheck.ok, true, "Production bundles are out of date");
+  const { bundleFiles } = getBundleCoverage();
+  assert.ok(bundleFiles.length > 0, "Expected production bundle files");
+  for (const bundleFile of bundleFiles) {
+    assert.ok(assets.has(bundleFile), `Bundle missing from precache manifest: ${bundleFile}`);
+  }
+});
+
+test("literal module, worker and stylesheet paths resolve inside the source tree and respect layer invariants", () => {
+  const sourceFiles = ["apps", "core", "shared"].flatMap((dir) => walkLayerJs(dir));
+  assert.ok(sourceFiles.length > 0, "Expected first-party source modules");
+  for (const file of sourceFiles) {
+    const source = readFileSync(resolve(SITE_ROOT, file), "utf8");
     const paths = /\b(from\s+|import\s*\(?\s*|new URL\(\s*)["'](\.\.?\/[^"']+\.(?:js|css))["']/g;
     for (const match of source.matchAll(paths)) {
-      const [expression, prefix, path] = match;
+      const [expression, prefix, relPath] = match;
       if (prefix.startsWith("new URL") &&
           !/^\s*,\s*import\.meta\.url/.test(source.slice(match.index + expression.length))) continue;
-      const target = posix.join(posix.dirname(file), path);
+      const target = posix.normalize(posix.join(posix.dirname(file), relPath));
       const context = file + " -> " + target;
-      assert.ok(assets.has(target), context);
+      assert.ok(existsSync(resolve(SITE_ROOT, target)), context);
       if (file.startsWith("shared/")) assert.ok(target.startsWith("shared/"), context);
       if (file.startsWith("core/") && !prefix.includes("(")) {
         assert.ok(!target.startsWith("apps/"), context);
       }
     }
   }
+});
+
+test("architecture dependency graph passes with zero cycles, layer violations, missing targets, or unreachable modules", () => {
+  const result = generateArchitectureDocs({ checkOnly: true });
+  const { metrics } = result.analysis;
+  assert.equal(metrics.staticCycleCount, 0, "Expected 0 static dependency cycles");
+  assert.equal(metrics.combinedCycleCount, 0, "Expected 0 combined dependency cycles");
+  assert.equal(metrics.layerViolationCount, 0, "Expected 0 layer violations");
+  assert.equal(metrics.missingTargetCount, 0, "Expected 0 missing targets");
+  assert.equal(metrics.orphanCount, 0, "Expected 0 unreachable site modules");
+  assert.equal(result.hasViolations, false);
+  assert.equal(result.ok, true, "docs/dependency-graph.md is out of date");
 });
 
 test("coursework, server files and local build outputs stay out of the manifest", t => {

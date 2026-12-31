@@ -6,27 +6,15 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Tools</title>
-    <link rel="modulepreload" href="core/shell/script.js" />
-    <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
-    <link rel="stylesheet" href="vendor/98.css/98.css" />
-    <link rel="stylesheet" href="shared/styles/style.css" />
-    <link rel="stylesheet" href="apps/desktop/windows.css" />
-    <link rel="stylesheet" href="apps/desktop/widgets.css" />
-    <link rel="stylesheet" href="apps/desktop/workspaces.css" />
-    <link rel="modulepreload" href="shared/components/dom.js" />
-    <link rel="modulepreload" href="shared/contracts/tools.js" />
-    <link rel="modulepreload" href="apps/desktop/controls.js" />
-    <link rel="modulepreload" href="apps/desktop/files.js" />
-    <link rel="modulepreload" href="apps/desktop/preferences.js" />
-    <link rel="modulepreload" href="apps/desktop/shortcuts.js" />
-    <link rel="modulepreload" href="apps/desktop/window-chrome.js" />
-    <link rel="modulepreload" href="apps/desktop/workspace-bar.js" />
-    <link rel="modulepreload" href="core/shell/session.js" />
-    <link rel="modulepreload" href="core/shell/app-layout.js" />
-    <link rel="modulepreload" href="shared/contracts/records.js" />
-    <link rel="modulepreload" href="core/security/frame-access.js" />
-    <link rel="modulepreload" href="shared/contracts/service-catalog.js" />
-    <link rel="modulepreload" href="shared/utilities/utils.js" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23008080'/%3E%3Cpath d='M8 2l1.8 4.2L14 8l-4.2 1.8L8 14l-1.8-4.2L2 8l4.2-1.8z' fill='%23fff'/%3E%3C/svg%3E" />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/fonts/m-plus-rounded-1c/mplus-400-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/98.css/ms_sans_serif.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/98.css/ms_sans_serif_bold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/rocketpop.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/fonts/m-plus-rounded-1c/mplus-700-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/digit-lo-fi.woff2" crossorigin />
+    <link rel="stylesheet" href="bundles/styles/tools.css" data-bundle-includes="controls.css" />
+    <script type="module" src="bundles/pages/tools.js"></script>
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -48,9 +36,9 @@
     <!-- News ticker: edit the text here (same on every page). Pauses on hover. -->
     <div class="ticker" role="marquee" aria-label="Site news">
       <p class="ticker-track">
-        Welcome to Christopia &#9733; Now in 98: windows, a Start menu and a Tools desktop &#9733;
-        Every Math, CS and Social tool is live &#9733; New: a private journal, a forum and events
-        &#9733;
+        Welcome to Christopia <span class="ticker-star" aria-hidden="true"></span> Now in 98: windows, a Start menu and a Tools desktop <span class="ticker-star" aria-hidden="true"></span>
+        Every Math, CS and Social tool is live <span class="ticker-star" aria-hidden="true"></span> New: a private journal, a forum and events
+        <span class="ticker-star" aria-hidden="true"></span>
       </p>
     </div>
 
@@ -133,7 +121,7 @@
         <section class="window desktop-window" id="math" aria-labelledby="math-heading">
           <div class="title-bar">
             <h2 class="title-bar-text" id="math-heading">
-              <img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> Math
+              <img src="assets/images/icons/folder.svg" alt="" width="16" height="16" decoding="async" /> Math
             </h2>
           </div>
           <div class="window-body">
@@ -141,35 +129,35 @@
             <ul class="icon-grid" data-category="math">
               <li>
                 <a href="math/plotter.html"
-                  ><img src="assets/images/icons/plotter.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/plotter.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Function Plotter</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/matrix.html"
-                  ><img src="assets/images/icons/matrix.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/matrix.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Matrix Lab</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/latex.html"
-                  ><img src="assets/images/icons/latex.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/latex.svg" alt="" width="48" height="48" decoding="async" /><span
                     >LaTeX Scratchpad</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/scanner.html"
-                  ><img src="assets/images/icons/scanner.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/scanner.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Notes Scanner</span
                   ></a
                 >
               </li>
               <li>
                 <a href="math/lab.html"
-                  ><img src="assets/images/icons/math-lab.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/math-lab.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Math Lab</span
                   ></a
                 >
@@ -185,7 +173,7 @@
         <section class="window desktop-window" id="cs" aria-labelledby="cs-heading">
           <div class="title-bar">
             <h2 class="title-bar-text" id="cs-heading">
-              <img src="assets/images/icons/folder.svg" alt="" width="16" height="16" /> CS
+              <img src="assets/images/icons/folder.svg" alt="" width="16" height="16" decoding="async" /> CS
             </h2>
           </div>
           <div class="window-body">
@@ -193,42 +181,42 @@
             <ul class="icon-grid" data-category="cs">
               <li>
                 <a href="cs/sorting.html"
-                  ><img src="assets/images/icons/sorting.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/sorting.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Sorting Visualizer</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/data-structures.html"
-                  ><img src="assets/images/icons/structures.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/structures.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Data Structures</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/graphs.html"
-                  ><img src="assets/images/icons/graphs.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/graphs.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Graphs &amp; Pathfinding</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/big-o.html"
-                  ><img src="assets/images/icons/bigo.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/bigo.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Big-O Playground</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/regex.html"
-                  ><img src="assets/images/icons/regex.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/regex.svg" alt="" width="48" height="48" decoding="async" /><span
                     >Regex Builder</span
                   ></a
                 >
               </li>
               <li>
                 <a href="cs/lab.html"
-                  ><img src="assets/images/icons/cs-lab.svg" alt="" width="48" height="48" /><span
+                  ><img src="assets/images/icons/cs-lab.svg" alt="" width="48" height="48" decoding="async" /><span
                     >CS Lab</span
                   ></a
                 >
@@ -427,9 +415,5 @@
         >
       </p>
     </footer>
-
-    <script type="module" src="core/shell/script.js"></script>
-    <script type="module" src="apps/desktop/desktop.js"></script>
-    <script type="module" src="apps/desktop/widgets-launcher.js"></script>
   </body>
 </html>

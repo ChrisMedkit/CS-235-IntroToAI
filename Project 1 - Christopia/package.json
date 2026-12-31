@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node scripts/build-bundles.mjs",
+    "build:check": "node scripts/build-bundles.mjs --check",
+    "arch:generate": "node scripts/generate-architecture-docs.mjs",
+    "arch:check": "node scripts/generate-architecture-docs.mjs --check",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:desktop": "node tests/desktop.browser.mjs",
     "manifest:check": "node scripts/generate-offline-manifest.mjs --check",

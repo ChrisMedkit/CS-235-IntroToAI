@@ -591,10 +591,17 @@ export function initArcadeShell(appRoot = document.getElementById("arcade-app"),
     return true;
   }
 
+  let lobbyPaintRaf = null;
+
   function renderLobby() {
     if (!cabinetGrid) return;
+    if (lobbyPaintRaf !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(lobbyPaintRaf);
+      lobbyPaintRaf = null;
+    }
     cabinetGrid.innerHTML = "";
     let visibleCount = 0;
+    const pendingCanvases = [];
 
     for (const game of ARCADE_GAMES) {
       if (game.hidden && !discoveredSecrets.has(game.id)) {
@@ -628,7 +635,7 @@ export function initArcadeShell(appRoot = document.getElementById("arcade-app"),
       canvas.width = 96;
       canvas.height = 64;
       canvas.setAttribute("aria-label", `${game.title} cabinet preview`);
-      drawCabinetIllustration(canvas, game.id);
+      pendingCanvases.push([canvas, game.id]);
       screenWrap.append(canvas);
 
       // Diverse Joystick & Buttons Deck
@@ -675,6 +682,23 @@ export function initArcadeShell(appRoot = document.getElementById("arcade-app"),
       base.append(badge, launchBtn);
       card.append(marquee, screenWrap, deck, base);
       cabinetGrid.append(card);
+    }
+
+    if (pendingCanvases.length > 0) {
+      const paintAll = () => {
+        lobbyPaintRaf = null;
+        if (destroyed) return;
+        for (const [canvas, id] of pendingCanvases) {
+          if (canvas.isConnected !== false) {
+            drawCabinetIllustration(canvas, id);
+          }
+        }
+      };
+      if (typeof requestAnimationFrame === "function") {
+        lobbyPaintRaf = requestAnimationFrame(paintAll);
+      } else {
+        paintAll();
+      }
     }
 
     if (statusMode && !activeGame) {
@@ -984,6 +1008,10 @@ export function initArcadeShell(appRoot = document.getElementById("arcade-app"),
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    if (lobbyPaintRaf !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(lobbyPaintRaf);
+      lobbyPaintRaf = null;
+    }
     mountEpoch += 1;
     destroyActiveController();
     document.removeEventListener("keydown", onKeyDown);

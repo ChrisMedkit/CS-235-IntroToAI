@@ -11,14 +11,13 @@ import {
   explainRegex,
 } from "./cs-lib.js";
 import { CS_LAB_IDS as KNOWN_CS_LAB_IDS } from "../../shared/contracts/ids.js";
+import { FORBIDDEN_KEYS, isPlainObject as isBasePlainObject } from "../../shared/utilities/guards.js";
+import { CS_ADAPTER_SYMBOL, CS_APP_IDS, registerCSAdapter, getCSAdapter } from "./cs-bridge.js";
 
-export const CS_ADAPTER_SYMBOL = Symbol.for("christopia.csAdapter");
-export const CS_APP_IDS = Object.freeze(["sorting", "structures", "graphs", "bigo", "regex", "cs-lab"]);
+export { CS_ADAPTER_SYMBOL, CS_APP_IDS, registerCSAdapter };
 const CS_LAB_IDS = new Set(KNOWN_CS_LAB_IDS);
 const CS_LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
 const CS_LAB_MAX_INPUT = 64 * 1024;
-
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const SORT_ALGORITHMS = new Set(Object.keys(PSEUDOCODE));
 const SORT_AVERAGE = {
@@ -73,10 +72,8 @@ const REGEX_ALLOWED_FLAGS = new Set(["d", "g", "i", "m", "s", "u", "v", "y"]);
 /* ---------------- Shared validation helpers ---------------- */
 
 function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
   // Works across same-origin iframe realms where iframe Object.prototype !== parent Object.prototype.
-  return proto === null || Object.getPrototypeOf(proto) === null;
+  return isBasePlainObject(value, { crossRealm: true });
 }
 
 function assertPlainObject(value, label) {
@@ -609,23 +606,6 @@ export function validateCSRecord(appId, record) {
   return { version: 1, type: "experiment", data: { appId, state } };
 }
 
-/* ---------------- Adapter registration ---------------- */
-
-export function registerCSAdapter(appId, adapter, win = globalThis.window) {
-  assertAppId(appId);
-  if (!win || typeof win !== "object") return;
-  win[CS_ADAPTER_SYMBOL] = { appId, ...adapter };
-}
-
-function getAdapter(appId, doc) {
-  const adapter = doc.defaultView?.[CS_ADAPTER_SYMBOL];
-  if (!adapter) return null;
-  if (adapter.appId !== appId) {
-    throw new RangeError(`Document belongs to "${adapter.appId}", expected "${appId}".`);
-  }
-  return adapter;
-}
-
 /* ---------------- DOM fallback readers / writers ---------------- */
 
 const DOM_ANCHORS = {
@@ -959,7 +939,7 @@ function writeDomFallback(appId, doc, state) {
 export function readCS(appId, doc) {
   assertAppId(appId);
   assertDoc(doc);
-  const adapter = getAdapter(appId, doc);
+  const adapter = getCSAdapter(appId, doc);
   const rawState = adapter
     ? adapter.read()
     : appId === "cs-lab"
@@ -987,9 +967,9 @@ export async function writeCS(appId, doc, record) {
     });
   }
 
-  const adapter = getAdapter(appId, doc);
+  const adapter = getCSAdapter(appId, doc);
   if (adapter) {
-    await adapter.write(validated.data.state);
+    await adapter.write(validated.data.state, { validated: true });
   } else if (appId === "cs-lab") {
     await requireCsLabBridge(doc, "writeState").writeState({ ...validated.data.state });
   } else {

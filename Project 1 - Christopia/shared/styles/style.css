@@ -7,24 +7,22 @@
    (Craftron Gaming on dafont, 100% free). Paths are relative to this file. */
 @font-face {
   font-family: "Rocket Pop";
-  src: url("../../assets/fonts/rocketpop.woff") format("woff");
+  src: url("../../assets/fonts/rocketpop.woff2") format("woff2");
   font-display: swap;
 }
 @font-face {
   font-family: "Rocket Pop Italic";
-  src: url("../../assets/fonts/rocketpopital.woff") format("woff");
+  src: url("../../assets/fonts/rocketpopital.woff2") format("woff2");
   font-display: swap;
 }
-@supports not (-moz-orient: inline) {
-  @font-face {
-    font-family: "Digit LoFi";
-    src: url("../../assets/fonts/digit-lo-fi.woff") format("woff");
-    font-display: swap;
-  }
+@font-face {
+  font-family: "Digit LoFi";
+  src: url("../../assets/fonts/digit-lo-fi.woff2") format("woff2");
+  font-display: swap;
 }
 @font-face {
   font-family: "Minecraft";
-  src: url("../../assets/fonts/minecraft.ttf") format("truetype");
+  src: url("../../assets/fonts/minecraft.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -76,13 +74,6 @@
   --bg-collage: none;
 }
 
-/* Firefox's font sanitizer rejects Digit LoFi's hdmx table; use monospace fallback in Gecko. */
-@supports (-moz-orient: inline) {
-  :root {
-    --font-digital: var(--mono);
-  }
-}
-
 *,
 *::before,
 *::after {
@@ -112,11 +103,7 @@ body.math-bg::before {
   position: fixed;
   inset: -50%;
   z-index: -1;
-  background-image: url("../../assets/images/real-analysis-bg.png");
-  background-image: image-set(
-    url("../../assets/images/real-analysis-bg.webp") type("image/webp"),
-    url("../../assets/images/real-analysis-bg.png") type("image/png")
-  );
+  background-image: url("../../assets/images/real-analysis-bg.webp");
   background-repeat: repeat;
   background-size: 1100px auto;
   transform: rotate(-30deg);
@@ -756,6 +743,26 @@ form textarea {
   padding: 0.3rem var(--space);
   white-space: nowrap;
   display: inline-block;
+}
+.ticker-star {
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin: 0 0.25em;
+  vertical-align: -0.04em;
+  background: currentColor;
+  clip-path: polygon(
+    50% 0%,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
 }
 @media (prefers-reduced-motion: no-preference) {
   .ticker-track {

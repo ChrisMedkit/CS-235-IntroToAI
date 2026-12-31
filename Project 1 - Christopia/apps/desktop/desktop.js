@@ -121,15 +121,34 @@ function resumeWindowFrame(win) {
 function renderFolders() {
   for (const grid of desktop.querySelectorAll(".icon-grid[data-category]")) {
     const tools = toolsFor(grid.dataset.category);
-    grid.replaceChildren(
-      ...tools.map((tool) => {
-        const img = el("img", { src: tool.icon, alt: "", width: 48, height: 48 });
-        const label = el("span", { textContent: tool.name });
-        return el("li", {}, toolLink(tool, img, label));
-      }),
-    );
+    const existingItems = [...grid.querySelectorAll(":scope > li")];
+    let matches = existingItems.length === tools.length;
+    if (matches) {
+      for (let i = 0; i < tools.length; i++) {
+        const link = existingItems[i].querySelector("a");
+        if (!link || link.getAttribute("href") !== tools[i].href) {
+          matches = false;
+          break;
+        }
+      }
+    }
+    if (matches) {
+      for (let i = 0; i < tools.length; i++) {
+        const link = existingItems[i].querySelector("a");
+        if (link) link.dataset.appId = tools[i].id;
+      }
+    } else {
+      grid.replaceChildren(
+        ...tools.map((tool) => {
+          const img = el("img", { src: tool.icon, alt: "", width: 48, height: 48 });
+          const label = el("span", { textContent: tool.name });
+          return el("li", {}, toolLink(tool, img, label));
+        }),
+      );
+    }
     const count = desktop.querySelector(`[data-count="${grid.dataset.category}"]`);
-    if (count) count.textContent = `${tools.length} object${tools.length === 1 ? "" : "s"}`;
+    const nextCount = `${tools.length} object${tools.length === 1 ? "" : "s"}`;
+    if (count && count.textContent !== nextCount) count.textContent = nextCount;
   }
 }
 
@@ -783,6 +802,10 @@ function openApp(appId, { launcher, workspace } = {}) {
         ? "camera 'self'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'"
         : "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'",
   });
+  frame.style.opacity = "0";
+  if (document.documentElement.dataset?.astraMotion !== "reduce") {
+    frame.style.transition = "opacity 80ms ease-out";
+  }
   const handles = RESIZE_EDGES.map((edge) => {
     const h = el("div", { className: "app-resize", ariaHidden: "true" });
     h.dataset.edge = edge;
@@ -829,6 +852,7 @@ function openApp(appId, { launcher, workspace } = {}) {
   frame.addEventListener(
     "load",
     () => {
+      frame.style.opacity = "1";
       attachFrameListeners(win, frame, ac.signal);
       if (win.hidden || getWindowWorkspace(win) !== currentWorkspace) {
         void Promise.resolve(suspendWindowFrame(win)).catch(() => {});
@@ -839,7 +863,10 @@ function openApp(appId, { launcher, workspace } = {}) {
   );
   frame.addEventListener(
     "error",
-    () => rejectReady(new Error(`Failed to load ${tool.href}`)),
+    () => {
+      frame.style.opacity = "1";
+      rejectReady(new Error(`Failed to load ${tool.href}`));
+    },
     { once: true, signal: ac.signal },
   );
 
@@ -1376,6 +1403,7 @@ function layoutApps() {
     }
 
     if (wide) {
+      const pendingWrites = [];
       for (const { wins, sizes } of normalByWorkspace.values()) {
         const slots = arrangeApps(sizes, width);
         wins.forEach((win, i) => {
@@ -1403,8 +1431,11 @@ function layoutApps() {
             width,
             size,
           );
-          applyWindowRect(win, rect, preserveInline);
+          pendingWrites.push([win, rect, preserveInline]);
         });
+      }
+      for (const [win, rect, preserveInline] of pendingWrites) {
+        applyWindowRect(win, rect, preserveInline);
       }
     }
   }
@@ -1422,12 +1453,35 @@ function layout() {
   desktop.classList.toggle("is-draggable", draggable.matches);
   if (!draggable.matches) return layoutApps();
   const saved = loadPositions();
-  folders.forEach((w, i) => {
-    const fallback = { x: i === 0 ? 16 : desktop.clientWidth - w.offsetWidth - 16, y: 16 + i * 56 };
+  const desktopWidth = desktop.clientWidth;
+  const folderMetrics = folders.map((w) => ({
+    w,
+    width: w.offsetWidth,
+    height: w.offsetHeight,
+  }));
+  const placements = folderMetrics.map(({ w, width, height }, i) => {
+    const fallback = { x: i === 0 ? 16 : desktopWidth - width - 16, y: 16 + i * 56 };
     const { x, y } = saved[w.id] ?? fallback;
-    w.style.left = `${clamp(x, 0, desktop.clientWidth - w.offsetWidth)}px`;
-    w.style.top = `${Math.max(0, y)}px`;
+    const left = clamp(x, 0, desktopWidth - width);
+    const top = Math.max(0, y);
+    return { w, left, top, bottom: top + height };
   });
+  for (const { w, left, top } of placements) {
+    w.style.left = `${left}px`;
+    w.style.top = `${top}px`;
+  }
+  if (apps().length === 0) {
+    const bottoms = placements
+      .filter(({ w }) => !w.hidden && w.dataset.workspaceInactive !== "true")
+      .map(({ bottom }) => bottom);
+    const bottom = bottoms.length ? Math.max(...bottoms) : 0;
+    const nextMinHeight = `${Math.max(280, bottom + 24)}px`;
+    if (lastMinHeight !== nextMinHeight) {
+      lastMinHeight = nextMinHeight;
+      desktop.style.minHeight = nextMinHeight;
+    }
+    return;
+  }
   layoutApps();
 }
 

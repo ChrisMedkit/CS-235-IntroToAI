@@ -14,6 +14,10 @@ import {
   waitForEmbeddedFrame,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import {
+  assertNoHorizontalOverflow,
+  createTrackedPage,
+} from "./helpers/playwright.mjs";
 
 const ALL_GAME_IDS = [
   "orbit",
@@ -26,15 +30,6 @@ const ALL_GAME_IDS = [
   "secret",
   "bonus",
 ];
-
-function attachErrorListeners(page, errors) {
-  page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      errors.push(`console.error: ${msg.text()}`);
-    }
-  });
-}
 
 async function exerciseGameStage(frame, gameId) {
   const stageRoot = frame.locator("#arcade-game-root");
@@ -124,14 +119,11 @@ async function exerciseGameStage(frame, gameId) {
 }
 
 async function testHomeMediaBayAllCabinetsAndPersistence(browser, base) {
-  const context = await browser.newContext({
+  const { context, page, errors } = await createTrackedPage(browser, {
+    timeoutMs: 15000,
     viewport: { width: 1280, height: 800 },
     serviceWorkers: "block",
   });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  const errors = [];
-  attachErrorListeners(page, errors);
 
   try {
     await page.goto(new URL("home.html", base).href, { waitUntil: "domcontentloaded" });
@@ -243,28 +235,14 @@ async function testHomeMediaBayAllCabinetsAndPersistence(browser, base) {
 }
 
 async function testReducedMotionAnd390pxTouch(browser, base) {
-  const context = await browser.newContext({
+  const { context, page, errors } = await createTrackedPage(browser, {
+    timeoutMs: 15000,
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
     reducedMotion: "reduce",
     serviceWorkers: "block",
   });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  const errors = [];
-  attachErrorListeners(page, errors);
-
-  async function assertNoHorizontalOverflow(label, target = page) {
-    const dims = await target.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: document.documentElement.clientWidth,
-    }));
-    assert.ok(
-      dims.scrollWidth <= dims.innerWidth,
-      `390px overflow on ${label}: scrollWidth=${dims.scrollWidth} > clientWidth=${dims.innerWidth}`,
-    );
-  }
 
   try {
     // Standalone Arcade with reduced motion + 390px touch
@@ -275,7 +253,7 @@ async function testReducedMotionAnd390pxTouch(browser, base) {
     assert.equal(reducedMatches, true, "prefers-reduced-motion: reduce should be active");
 
     await page.locator("#arcade-cabinet-grid .arcade-cabinet").first().waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow("arcade.html (lobby)");
+    await assertNoHorizontalOverflow(page, "arcade.html (lobby)");
 
     // Touch unlock secret cabinet & launch
     const secretInput = page.locator("#arcade-secret-code");
@@ -284,33 +262,25 @@ async function testReducedMotionAnd390pxTouch(browser, base) {
     await secretInput.press("Enter");
     await page.locator('.arcade-cabinet[data-game-id="secret"] .cabinet-launch-btn').tap();
     await page.locator("#arcade-stage-view").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow("arcade.html (secret stage)");
+    await assertNoHorizontalOverflow(page, "arcade.html (secret stage)");
     await page.locator('.apz-star-btn[data-star-x="2"][data-star-y="2"]').tap();
     await page.locator("#arcade-back-btn").tap();
 
     // Touch launch simulation cabinet under reduced motion
     await page.locator('.arcade-cabinet[data-game-id="orbit"] .cabinet-launch-btn').tap();
     await page.locator('.sim-shell[data-sim="orbit"]').waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow("arcade.html (orbit stage)");
+    await assertNoHorizontalOverflow(page, "arcade.html (orbit stage)");
     await page.locator("#arcade-back-btn").tap();
 
     // Home -> Open Arcade at 390px touch
     await page.goto(new URL("home.html", base).href, { waitUntil: "domcontentloaded" });
-    await assertNoHorizontalOverflow("home.html (before launch)");
+    await assertNoHorizontalOverflow(page, "home.html (before launch)");
     await page.locator('[data-service-id="media"]').getByRole("button", { name: "Open Arcade" }).tap();
     const win = page.locator('#desktop .app-window[data-service-id="arcade"]');
     await win.waitFor({ state: "visible" });
     const frame = await waitForEmbeddedFrame(page, win, "Arcade");
-    await assertNoHorizontalOverflow("home.html (with Arcade window)");
-
-    const innerOverflow = await frame.locator("html").evaluate((el) => ({
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-    }));
-    assert.ok(
-      innerOverflow.scrollWidth <= innerOverflow.clientWidth,
-      `390px embedded Arcade overflow: scrollWidth=${innerOverflow.scrollWidth} > clientWidth=${innerOverflow.clientWidth}`,
-    );
+    await assertNoHorizontalOverflow(page, "home.html (with Arcade window)");
+    await assertNoHorizontalOverflow(frame, "embedded Arcade");
 
     assert.deepEqual(
       errors,

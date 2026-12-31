@@ -2,33 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildUniverse, createDiscoveries } from "../apps/universe/universe-model.js";
 import { PLANNED_SERVICES, TOOLS, toolsFor } from "../shared/contracts/tools.js";
+import { createMemoryStorage as createMemoryStorageBase } from "./helpers/fake-storage.js";
 
-function createMemoryStorage(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  const calls = [];
-  return {
-    calls,
-    map,
-    getItem(key) {
-      calls.push({ op: "getItem", key });
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem(key, value) {
-      calls.push({ op: "setItem", key, value });
-      map.set(key, String(value));
-    },
-    removeItem(key) {
-      calls.push({ op: "removeItem", key });
-      map.delete(key);
-    },
-    key() {
-      throw new Error("Unexpected storage.key() access");
-    },
-    clear() {
-      throw new Error("Unexpected storage.clear() access");
-    },
-  };
-}
+const createMemoryStorage = (initial = {}) =>
+  createMemoryStorageBase(initial, { forbidKeyAndClear: true });
 
 test("buildUniverse aligns with TOOLS and toolsFor, preserving order and original Tool objects", () => {
   const universe = buildUniverse();

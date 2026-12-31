@@ -1,6 +1,6 @@
 // Graphs page: draw on a grid, then animate gridSearch() (visited order, then the path).
 import { gridSearch, generateMaze } from "./cs-lib.js";
-import { registerCSAdapter, validateCSState } from "./cs-documents.js";
+import { registerCSAdapter } from "./cs-bridge.js";
 
 const DEFAULT_ROWS = 21; // odd, for generateMaze
 // Phones get a square grid so cells stay big enough to tap (~15 px instead of ~6 px).
@@ -328,9 +328,12 @@ function readState() {
   };
 }
 
-function writeState(rawState) {
+async function writeState(rawState, options) {
   if (state.closed) throw new Error("Graphs instance is closed.");
-  const next = validateCSState("graphs", rawState);
+  const next =
+    options?.validated === true
+      ? rawState
+      : (await import("./cs-documents.js")).validateCSState("graphs", rawState);
   clearPath();
   state.paint = null;
   state.resumeRun = false;

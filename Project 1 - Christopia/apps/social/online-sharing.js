@@ -8,6 +8,7 @@ import {
 } from "./calendar.js";
 import { el, LIMITS } from "./sharing-common.js";
 import { renderEventsSection } from "./event-calendar.js";
+import { generateMutationId as createMutationId } from "../../shared/utilities/guards.js";
 export { toLocalDayKey, formatTimestamp, formatEventDate };
 // Online friend-only sharing UI for Christopia Release D.
 // Renders into separate `messages` and `sharing` tab mounts in the glass-blue Win98 Online window.
@@ -71,12 +72,7 @@ export function clampStrokePoints(points) {
   return out;
 }
 
-function generateMutationId() {
-  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
-    return `mut-${globalThis.crypto.randomUUID()}`;
-  }
-  return `mut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
+const generateMutationId = () => createMutationId("mut-");
 
 function stablePayloadKey(payload) {
   const copy = { ...payload };

@@ -5,23 +5,15 @@
 
 import { validateSharedRecord } from "./experiment-records.js";
 import { DEFAULT_ONLINE_BASE_URL } from "../../core/networking/online-client.js";
+import { isPlainObject as isBasePlainObject } from "../../shared/utilities/guards.js";
 
 const STORAGE_PREFIX = "christopia:exp-recovery:v1:";
 const OPTIN_PREFIX = `${STORAGE_PREFIX}optin:`;
 const DRAFT_PREFIX = `${STORAGE_PREFIX}draft:`;
 const LOCAL_EXPERIMENT_ID = "local";
 const MAX_TITLE_LENGTH = 200;
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return false;
-  }
-  return true;
-}
+const isPlainObject = (value) => isBasePlainObject(value, { rejectForbiddenKeys: true });
 
 /**
  * Normalize a server base URL to its origin + normalized base path (no trailing slash).

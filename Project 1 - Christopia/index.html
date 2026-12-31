@@ -6,14 +6,18 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23008080'/%3E%3Cpath d='M8 2l1.8 4.2L14 8l-4.2 1.8L8 14l-1.8-4.2L2 8l4.2-1.8z' fill='%23fff'/%3E%3C/svg%3E" />
     <meta
       name="description"
       content="Christopia: a hub of math, computer science and social tools."
     />
-    <link rel="modulepreload" href="core/shell/script.js" />
-    <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
-    <link rel="stylesheet" href="vendor/98.css/98.css" />
-    <link rel="stylesheet" href="shared/styles/style.css" />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/fonts/m-plus-rounded-1c/mplus-400-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/98.css/ms_sans_serif.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/98.css/ms_sans_serif_bold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/rocketpop.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/minecraft.woff2" crossorigin />
+    <link rel="stylesheet" href="bundles/styles/base.css" />
+    <script type="module" src="bundles/pages/shell.js"></script>
   </head>
   <body class="splash-page" data-root="">
     <main class="splash-main">
@@ -24,12 +28,10 @@
       <p class="splash-subtitle">Come in and get ur mind blown</p>
       <!-- CD-ROM autorun: the disc spins; clicking it "runs" the site. Swap the disc art in assets/images/stickers/cd.svg. -->
       <a class="autorun" href="home.html">
-        <img src="assets/images/stickers/cd.svg" alt="" width="160" height="160" />
+        <img src="assets/images/stickers/cd.svg" alt="" width="160" height="160" decoding="async" />
         <span class="autorun-label">Click to run <strong>Christopia.exe</strong></span>
       </a>
       <p class="splash-note">best viewed in any browser &middot; est. 2026</p>
     </main>
-
-    <script type="module" src="core/shell/script.js"></script>
   </body>
 </html>

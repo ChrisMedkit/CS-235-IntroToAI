@@ -2,6 +2,8 @@
 // functions for fetch() calls to the home server, and no page script has to change (it's
 // already async for that reason).
 
+import { isPlainObject } from "../../shared/utilities/guards.js";
+
 const PREFIX = "christopia:";
 const META_PREFIX = "christopia:__rev__:";
 
@@ -67,12 +69,6 @@ export async function getRevision(name) {
   } catch {
     return null;
   }
-}
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function hasDefaultValidShape(parsed, fallback) {

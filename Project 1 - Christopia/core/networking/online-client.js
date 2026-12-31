@@ -9,7 +9,8 @@ export const DEFAULT_ONLINE_BASE_URL = "http://127.0.0.1:8787";
 
 const ACTION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
 import { isPlainObject, isValidVault } from "../../shared/contracts/journal-vault.js";
-export { isValidVault };
+import { isLoopbackHostname } from "../../shared/utilities/guards.js";
+export { isValidVault, isLoopbackHostname };
 
 function vaultsEqual(a, b) {
   return (
@@ -20,15 +21,6 @@ function vaultsEqual(a, b) {
     a.pages.iv === b.pages.iv &&
     a.pages.data === b.pages.data
   );
-}
-
-export function isLoopbackHostname(hostname) {
-  if (typeof hostname !== "string") return false;
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "::1" || lower === "[::1]") return true;
-  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (!ipv4) return false;
-  return Number(ipv4[1]) <= 255 && Number(ipv4[2]) <= 255 && Number(ipv4[3]) <= 255;
 }
 
 /**

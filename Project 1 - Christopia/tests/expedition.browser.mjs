@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { inflateSync } from "node:zlib";
 import {
   CATALOG,
   loadPlaywright,
@@ -13,100 +12,13 @@ import {
   waitForEmbeddedFrame,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import { createTrackedPage, decodePngPixels } from "./helpers/playwright.mjs";
 
 const DEFAULT_TIMEOUT = 5000;
 const WORLDS = ["math", "cs", "social"];
 const DISCOVERIES_KEY = "christopia:universe-discoveries";
-
-function trackErrors(page) {
-  const pageErrors = [];
-  const consoleErrors = [];
-  page.on("pageerror", (err) => pageErrors.push(err.message || String(err)));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
-  });
-  return { pageErrors, consoleErrors };
-}
-
-async function openContextPage(browser, options = {}) {
-  const context = await browser.newContext({ serviceWorkers: "block", ...options });
-  const page = await context.newPage();
-  page.setDefaultTimeout(DEFAULT_TIMEOUT);
-  const errors = trackErrors(page);
-  return { context, page, ...errors };
-}
-
-function paethPredictor(a, b, c) {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  if (pb <= pc) return b;
-  return c;
-}
-
-function decodePngPixels(buffer) {
-  const sig = "89504e470d0a1a0a";
-  assert.equal(buffer.subarray(0, 8).toString("hex"), sig, "Expected valid PNG signature");
-
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let bitDepth = 0;
-  let colorType = 0;
-  const idatChunks = [];
-
-  while (offset < buffer.length) {
-    const length = buffer.readUInt32BE(offset);
-    const type = buffer.subarray(offset + 4, offset + 8).toString("ascii");
-    const data = buffer.subarray(offset + 8, offset + 8 + length);
-    offset += 12 + length;
-
-    if (type === "IHDR") {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      bitDepth = data[8];
-      colorType = data[9];
-    } else if (type === "IDAT") {
-      idatChunks.push(data);
-    } else if (type === "IEND") {
-      break;
-    }
-  }
-
-  assert.equal(bitDepth, 8, `Unsupported PNG bit depth: ${bitDepth}`);
-  assert.ok(colorType === 2 || colorType === 6, `Unsupported PNG colorType: ${colorType}`);
-  const bpp = colorType === 6 ? 4 : 3;
-  const rowBytes = width * bpp;
-  const raw = inflateSync(Buffer.concat(idatChunks));
-  const pixels = new Uint8Array(width * height * bpp);
-
-  for (let y = 0; y < height; y += 1) {
-    const rowStart = y * (rowBytes + 1);
-    const filter = raw[rowStart];
-    const currOffset = y * rowBytes;
-    const prevOffset = (y - 1) * rowBytes;
-
-    for (let i = 0; i < rowBytes; i += 1) {
-      const x = raw[rowStart + 1 + i];
-      const left = i >= bpp ? pixels[currOffset + i - bpp] : 0;
-      const up = y > 0 ? pixels[prevOffset + i] : 0;
-      const upLeft = y > 0 && i >= bpp ? pixels[prevOffset + i - bpp] : 0;
-
-      let recon = x;
-      if (filter === 1) recon = (x + left) & 0xff;
-      else if (filter === 2) recon = (x + up) & 0xff;
-      else if (filter === 3) recon = (x + ((left + up) >> 1)) & 0xff;
-      else if (filter === 4) recon = (x + paethPredictor(left, up, upLeft)) & 0xff;
-      else if (filter !== 0) throw new Error(`Unsupported PNG filter: ${filter}`);
-
-      pixels[currOffset + i] = recon;
-    }
-  }
-
-  return { width, height, bpp, pixels };
-}
+const openContextPage = (browser, options = {}) =>
+  createTrackedPage(browser, { timeoutMs: DEFAULT_TIMEOUT, serviceWorkers: "block", ...options });
 
 async function openUniverseList(page, { touch = false, keyboard = false } = {}) {
   const openBtn = page.locator("#universe-open");

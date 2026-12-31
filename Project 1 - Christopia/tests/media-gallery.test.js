@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mount } from "../apps/media/gallery.js";
+import { makeFakeIndexedDB } from "./helpers/fake-idb.js";
 
 const TINY_JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP///wD/wgALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/aAAgBAQABPxA=";
 
@@ -134,87 +135,6 @@ function makeDomEnv() {
     document: {
       createElement: (tag) => new FakeElement(tag),
       createElementNS: (_ns, tag) => new FakeElement(tag),
-    },
-  };
-}
-
-function makeFakeIndexedDB(initialPhotos = []) {
-  const storeData = new Map(initialPhotos.map((p) => [p.id, structuredClone(p)]));
-
-  const db = {
-    closed: false,
-    objectStoreNames: { contains: (name) => name === "photos" },
-    close() {
-      this.closed = true;
-    },
-    transaction(_name, mode) {
-      const tx = {
-        mode,
-        oncomplete: null,
-        onabort: null,
-        onerror: null,
-        abort() {
-          queueMicrotask(() => this.onabort?.());
-        },
-        objectStore() {
-          return {
-            getAll() {
-              const req = { result: null, onsuccess: null, onerror: null };
-              queueMicrotask(() => {
-                req.result = Array.from(storeData.values()).map((v) => structuredClone(v));
-                req.onsuccess?.();
-                queueMicrotask(() => tx.oncomplete?.());
-              });
-              return req;
-            },
-            get(id) {
-              const req = { result: null, onsuccess: null, onerror: null };
-              queueMicrotask(() => {
-                req.result = storeData.has(id) ? structuredClone(storeData.get(id)) : undefined;
-                req.onsuccess?.();
-                if (mode === "readonly") queueMicrotask(() => tx.oncomplete?.());
-              });
-              return req;
-            },
-            add(val) {
-              const req = { result: val.id, onsuccess: null, onerror: null };
-              queueMicrotask(() => {
-                storeData.set(val.id, structuredClone(val));
-                req.onsuccess?.();
-                queueMicrotask(() => tx.oncomplete?.());
-              });
-              return req;
-            },
-            put(val) {
-              const req = { result: val.id, onsuccess: null, onerror: null };
-              queueMicrotask(() => {
-                storeData.set(val.id, structuredClone(val));
-                req.onsuccess?.();
-                queueMicrotask(() => tx.oncomplete?.());
-              });
-              return req;
-            },
-            delete(id) {
-              const req = { result: undefined, onsuccess: null, onerror: null };
-              queueMicrotask(() => {
-                storeData.delete(id);
-                req.onsuccess?.();
-                queueMicrotask(() => tx.oncomplete?.());
-              });
-              return req;
-            },
-          };
-        },
-      };
-      return tx;
-    },
-  };
-
-  return {
-    open() {
-      const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
-      queueMicrotask(() => req.onsuccess?.());
-      return req;
     },
   };
 }

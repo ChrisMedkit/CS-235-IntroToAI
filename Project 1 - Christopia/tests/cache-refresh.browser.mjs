@@ -9,23 +9,17 @@
 import assert from "node:assert/strict";
 import {
   cpSync,
-  createReadStream,
-  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { generateOfflineManifest } from "../scripts/generate-offline-manifest.mjs";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
+import { loadPlaywright } from "./helpers/playwright.mjs";
+import { SITE_ROOT } from "./helpers/site.js";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 const EXCLUDED_TOP_LEVEL = new Set([
   ".claude",
@@ -36,35 +30,6 @@ const EXCLUDED_TOP_LEVEL = new Set([
   "scripts",
   "tests",
 ]);
-
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".gz": "application/octet-stream",
-  ".html": "text/html; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".wasm": "application/wasm",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".webp": "image/webp",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
 
 function copyRuntimeSite(destRoot) {
   cpSync(SITE_ROOT, destRoot, {
@@ -77,76 +42,6 @@ function copyRuntimeSite(destRoot) {
       return true;
     },
   });
-}
-
-async function startTempMultiScopeServer(rootsByPrefix) {
-  const requestLogs = new Map();
-  for (const prefix of Object.keys(rootsByPrefix)) {
-    requestLogs.set(prefix, []);
-  }
-
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const entry = Object.entries(rootsByPrefix).find(
-      ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-    );
-    if (!entry) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    const [prefix, siteRoot] = entry;
-    if (pathname === prefix) {
-      res.writeHead(302, { location: `${prefix}/index.html` });
-      res.end();
-      return;
-    }
-
-    const rel = pathname.slice(prefix.length + 1) || "index.html";
-    requestLogs.get(prefix).push(rel);
-
-    const target = resolve(siteRoot, rel);
-    if (target !== siteRoot && !target.startsWith(`${siteRoot}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  const origin = `http://127.0.0.1:${port}`;
-  return {
-    origin,
-    baseUrlFor(prefix) {
-      return `${origin}${prefix}/`;
-    },
-    clearRequests(prefix) {
-      requestLogs.get(prefix).length = 0;
-    },
-    getRequests(prefix) {
-      return [...requestLogs.get(prefix)];
-    },
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
 }
 
 async function getSwVersionInfo(page) {
@@ -179,9 +74,11 @@ async function main() {
   assert.ok(v1Manifest.assetCount > 200, "Expected full precache manifest");
 
   const { chromium } = loadPlaywright();
-  const server = await startTempMultiScopeServer({
-    "/christopia-one": siteOne,
-    "/christopia-two": siteTwo,
+  const server = await startStaticServer({
+    mountMap: {
+      "/christopia-one": siteOne,
+      "/christopia-two": siteTwo,
+    },
   });
   const browser = await chromium.launch({ headless: true });
 
@@ -242,17 +139,17 @@ async function main() {
     });
 
     // 4. Simulate:
-    //    - 1 asset modified on server (shared/utilities/utils.js)
+    //    - 1 asset modified on server (bundles/pages/shell.js)
     //    - 1 asset corrupted/stale in v1 cache (apps/desktop/controls.css)
-    //    - 1 asset deleted from v1 cache (shared/components/dom.js)
-    //    - Tamper shared/utilities/utils.js in sibling scope two cache to ensure no cross-scope reuse
-    const utilsPath = join(siteOne, "shared/utilities/utils.js");
-    const originalUtils = readFileSync(utilsPath, "utf8");
-    const updatedUtils = `${originalUtils}\n// v2-cache-refresh-marker\n`;
-    writeFileSync(utilsPath, updatedUtils, "utf8");
+    //    - 1 asset deleted from v1 cache (bundles/chunks/stickers.js)
+    //    - Tamper bundles/chunks/stickers.js in sibling scope two cache to ensure no cross-scope reuse
+    const shellPath = join(siteOne, "bundles/pages/shell.js");
+    const originalShell = readFileSync(shellPath, "utf8");
+    const updatedShell = `${originalShell}\n// v2-cache-refresh-marker\n`;
+    writeFileSync(shellPath, updatedShell, "utf8");
 
     const v2Manifest = generateOfflineManifest({ siteRoot: siteOne });
-    assert.notEqual(v2Manifest.version, v1Manifest.version, "Modifying shared/utilities/utils.js must produce new CACHE_VERSION");
+    assert.notEqual(v2Manifest.version, v1Manifest.version, "Modifying bundles/pages/shell.js must produce new CACHE_VERSION");
 
     await pageOne.evaluate(
       async ({ cacheNameOne, cacheNameTwo, baseOne, baseTwo }) => {
@@ -264,12 +161,12 @@ async function main() {
             headers: { "content-type": "text/css; charset=utf-8" },
           }),
         );
-        await c1.delete(`${baseOne}shared/components/dom.js`);
+        await c1.delete(`${baseOne}bundles/chunks/stickers.js`);
 
         // Even if scope two has a matching URL in its own cache, scope one must never read it.
         const c2 = await caches.open(cacheNameTwo);
         await c2.put(
-          `${baseTwo}shared/components/dom.js`,
+          `${baseTwo}bundles/chunks/stickers.js`,
           new Response("// cross-scope-poison", {
             status: 200,
             headers: { "content-type": "text/javascript; charset=utf-8" },
@@ -303,9 +200,9 @@ async function main() {
       upgradeAssetRequests.length < 15,
       `Expected massive request reduction on upgrade (< 15 asset requests), got ${upgradeAssetRequests.length}: ${upgradeAssetRequests.join(", ")}`,
     );
-    assert.ok(upgradeAssetSet.has("shared/utilities/utils.js"), "Modified asset shared/utilities/utils.js must be fetched");
+    assert.ok(upgradeAssetSet.has("bundles/pages/shell.js"), "Modified asset bundles/pages/shell.js must be fetched");
     assert.ok(upgradeAssetSet.has("apps/desktop/controls.css"), "Corrupted cached apps/desktop/controls.css must fall back to fetch");
-    assert.ok(upgradeAssetSet.has("shared/components/dom.js"), "Missing cached shared/components/dom.js must fall back to fetch");
+    assert.ok(upgradeAssetSet.has("bundles/chunks/stickers.js"), "Missing cached bundles/chunks/stickers.js must fall back to fetch");
     assert.ok(!upgradeAssetSet.has("home.html"), "Unchanged home.html must be reused from cache");
     assert.ok(
       !upgradeAssetSet.has("vendor/plotly/plotly-2.35.2.min.js"),
@@ -323,12 +220,12 @@ async function main() {
         const cache = await caches.open(cacheName);
         const keys = await cache.keys();
         const controlsRes = await cache.match(`${baseOne}apps/desktop/controls.css`);
-        const utilsRes = await cache.match(`${baseOne}shared/utilities/utils.js`);
+        const shellRes = await cache.match(`${baseOne}bundles/pages/shell.js`);
         const homeRes = await cache.match(`${baseOne}home.html`);
         return {
           count: keys.length,
           controlsText: controlsRes ? await controlsRes.text() : null,
-          utilsText: utilsRes ? await utilsRes.text() : null,
+          shellText: shellRes ? await shellRes.text() : null,
           homeOk: Boolean(homeRes && homeRes.status === 200),
         };
       },
@@ -336,7 +233,7 @@ async function main() {
     );
     assert.equal(v2Check.count, v2Manifest.assetCount, "v2 cache must contain complete asset set");
     assert.ok(!v2Check.controlsText.includes("stale-corrupt-css"), "v2 cache must not contain stale CSS");
-    assert.ok(v2Check.utilsText.includes("v2-cache-refresh-marker"), "v2 cache must contain updated shared/utilities/utils.js");
+    assert.ok(v2Check.shellText.includes("v2-cache-refresh-marker"), "v2 cache must contain updated bundles/pages/shell.js");
     assert.equal(v2Check.homeOk, true, "v2 cache must contain reused home.html");
 
     // 6. Accept the upgrade, verify v2 activates, v1 cache is cleaned, and offline reload works.

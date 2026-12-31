@@ -1,26 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const SKIP_DIRS = new Set(["node_modules", "tests", ".git", ".vscode"]);
-
-function collectHtmlFiles(dir) {
-  const results = [];
-  for (const entry of readdirSync(dir)) {
-    if (SKIP_DIRS.has(entry) || entry.startsWith(".")) continue;
-    const full = resolve(dir, entry);
-    const stat = statSync(full);
-    if (stat.isDirectory()) {
-      results.push(...collectHtmlFiles(full));
-    } else if (entry.endsWith(".html")) {
-      results.push(full);
-    }
-  }
-  return results.sort();
-}
+import { SITE_ROOT, collectHtmlFiles } from "./helpers/site.js";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 
 function extractAttrValues(html, tagPattern, attrName) {
   const values = [];
@@ -34,15 +17,18 @@ function extractAttrValues(html, tagPattern, attrName) {
   return values;
 }
 
-test("all site HTML files use local vendor stylesheets/scripts with existing files and no CDN preconnects", () => {
+test("all site HTML files use local bundled stylesheets/scripts with local fonts and no CDN preconnects", () => {
   const htmlFiles = collectHtmlFiles(SITE_ROOT);
+  const coverage = getBundleCoverage();
   assert.ok(htmlFiles.length >= 24, `Expected at least 24 site HTML files, found ${htmlFiles.length}`);
 
+  const checkedStyleBundles = new Set();
+
   for (const filePath of htmlFiles) {
-    const relFile = relative(SITE_ROOT, filePath);
+    const relFile = relative(SITE_ROOT, filePath).replaceAll("\\", "/");
     const html = readFileSync(filePath, "utf8");
-    const isSubpath = relFile.includes("/");
-    const prefix = isSubpath ? "../" : "";
+    const pageMeta = coverage.pages[relFile];
+    assert.ok(pageMeta, `${relFile}: missing bundle coverage metadata`);
 
     const links = extractAttrValues(html, "link", "href");
     for (const { tag, value } of links) {
@@ -50,13 +36,13 @@ test("all site HTML files use local vendor stylesheets/scripts with existing fil
         !/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(value),
         `${relFile}: unexpected Google Fonts link/preconnect (${value})`,
       );
-      if (/\brel\s*=\s*"stylesheet"/i.test(tag)) {
+      if (/\brel\s*=\s*"(?:stylesheet|preload|modulepreload)"/i.test(tag)) {
         assert.ok(
           !/^https?:\/\//i.test(value),
-          `${relFile}: stylesheet must be local, found ${value}`,
+          `${relFile}: link must be local, found ${value}`,
         );
         const resolved = resolve(dirname(filePath), value.split(/[?#]/)[0]);
-        assert.ok(existsSync(resolved), `${relFile}: missing stylesheet ${value}`);
+        assert.ok(existsSync(resolved), `${relFile}: missing linked asset ${value}`);
       }
     }
 
@@ -74,18 +60,42 @@ test("all site HTML files use local vendor stylesheets/scripts with existing fil
       .filter(({ tag }) => /\brel\s*=\s*"stylesheet"/i.test(tag))
       .map(({ value }) => value);
 
+    const expectedPrefix = relFile.includes("/") ? "../" : "";
+    const expectedCssHref = `${expectedPrefix}${pageMeta.cssBundle}`;
     assert.ok(
-      stylesheetHrefs.includes(`${prefix}vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css`),
-      `${relFile}: missing local m-plus-rounded-1c.css`,
+      stylesheetHrefs.includes(expectedCssHref),
+      `${relFile}: missing bundled stylesheet ${expectedCssHref}`,
     );
-    assert.ok(
-      stylesheetHrefs.includes(`${prefix}vendor/98.css/98.css`),
-      `${relFile}: missing local 98.css`,
-    );
+
+    const bundlePath = resolve(SITE_ROOT, pageMeta.cssBundle);
+    if (!checkedStyleBundles.has(bundlePath)) {
+      checkedStyleBundles.add(bundlePath);
+      const bundleCss = readFileSync(bundlePath, "utf8");
+      assert.match(bundleCss, /font-family:\s*["']?M PLUS Rounded 1c["']?/i, `${pageMeta.cssBundle}: missing M PLUS Rounded 1c @font-face`);
+      assert.match(bundleCss, /mplus-400-latin\.woff2/, `${pageMeta.cssBundle}: missing mplus-400-latin.woff2`);
+      assert.match(bundleCss, /font-family:\s*["']?Pixelated MS Sans Serif["']?/i, `${pageMeta.cssBundle}: missing Pixelated MS Sans Serif @font-face`);
+      assert.match(bundleCss, /ms_sans_serif\.woff2/, `${pageMeta.cssBundle}: missing ms_sans_serif.woff2`);
+      assert.match(bundleCss, /font-display:\s*swap/i, `${pageMeta.cssBundle}: missing font-display:swap`);
+
+      const bundleUrls = [...bundleCss.matchAll(/url\(([^)]+)\)/g)]
+        .map((m) => m[1].replace(/^["']|["']$/g, ""))
+        .filter((u) => !u.startsWith("data:"));
+      assert.ok(bundleUrls.length >= 4, `${pageMeta.cssBundle}: expected local font url() entries`);
+      for (const fontUrl of bundleUrls) {
+        assert.ok(!/^https?:\/\//i.test(fontUrl), `${pageMeta.cssBundle}: unexpected external url ${fontUrl}`);
+        assert.ok(
+          !/fonts\.gstatic\.com|fonts\.googleapis\.com/i.test(fontUrl),
+          `${pageMeta.cssBundle}: unexpected Google Fonts url ${fontUrl}`,
+        );
+        const resolvedFont = resolve(dirname(bundlePath), fontUrl.split(/[?#]/)[0]);
+        assert.ok(existsSync(resolvedFont), `${pageMeta.cssBundle}: missing font asset ${fontUrl}`);
+      }
+    }
   }
 });
 
 test("tool and social pages reference expected bundled vendor libraries", () => {
+  const coverage = getBundleCoverage();
   const expected = {
     "cs/big-o.html": ["../vendor/plotly/plotly-2.35.2.min.js"],
     "math/plotter.html": [
@@ -94,7 +104,6 @@ test("tool and social pages reference expected bundled vendor libraries", () => 
     ],
     "math/matrix.html": ["../vendor/mathjs/math.min.js"],
     "math/latex.html": [
-      "../vendor/katex/katex.min.css",
       "../vendor/katex/katex.min.js",
       "../vendor/katex/contrib/auto-render.min.js",
     ],
@@ -116,6 +125,14 @@ test("tool and social pages reference expected bundled vendor libraries", () => 
       );
     }
   }
+
+  assert.ok(
+    coverage.styles["math-latex"].sources.includes("vendor/katex/katex.min.css"),
+    "math-latex style bundle must include vendor/katex/katex.min.css",
+  );
+  const mathLatexBundle = readFileSync(resolve(SITE_ROOT, "bundles/styles/math-latex.css"), "utf8");
+  assert.match(mathLatexBundle, /\.katex\b/, "bundles/styles/math-latex.css must include .katex styles");
+  assert.match(mathLatexBundle, /KaTeX_Main-Regular\.woff2/, "bundles/styles/math-latex.css must reference KaTeX woff2 fonts");
 });
 
 test("bundled 98.css and KaTeX stylesheets resolve their relative font files locally", () => {

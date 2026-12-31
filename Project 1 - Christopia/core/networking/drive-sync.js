@@ -9,22 +9,14 @@ import {
   putSyncMeta,
   applySyncedUpdate,
 } from "../storage/drive-store.js";
+import {
+  isPlainObject,
+  isLoopbackHostname,
+  validateToken as validateBaseToken,
+  generateMutationId,
+} from "../../shared/utilities/guards.js";
 
 let syncQueue = Promise.resolve();
-
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-function isLoopbackHostname(hostname) {
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "::1" || lower === "[::1]") return true;
-  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (!ipv4) return false;
-  return Number(ipv4[1]) <= 255 && Number(ipv4[2]) <= 255 && Number(ipv4[3]) <= 255;
-}
 
 function validateAndNormalizeBaseUrl(baseUrl) {
   if (typeof baseUrl !== "string" || baseUrl.trim().length === 0) {
@@ -55,21 +47,10 @@ function validateAndNormalizeBaseUrl(baseUrl) {
 }
 
 function validateToken(token) {
-  if (typeof token !== "string" || token.trim().length === 0) {
-    throw new DriveError("VALIDATION_ERROR", "Sync token must be a non-empty string.");
-  }
-  return token.trim();
-}
-
-function generateMutationId() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return validateBaseToken(token, {
+    message: "Sync token must be a non-empty string.",
+    createError: (msg) => new DriveError("VALIDATION_ERROR", msg),
+  });
 }
 
 function validateUntrustedJson(value, seen) {
