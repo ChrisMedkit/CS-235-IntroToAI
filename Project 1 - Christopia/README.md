@@ -1,5 +1,7 @@
 # Christopia
 
+[AH Desktop power features, window arrangement, and taskbar customization](docs/ah-desktop-power.md)
+
 [AG Accessibility, keyboard navigation, and visual customization](docs/ag-accessibility.md)
 
 [AF Drive version history diff, verified portable backups, and storage recovery](docs/af-drive.md)

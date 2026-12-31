@@ -89,12 +89,24 @@ export function controlIcon(kind) {
           },
         ],
       ]);
+    case "pin":
+      return makeSvg("0 0 10 10", 10, 10, [
+        [
+          "path",
+          {
+            d: "M3 1h4v1H6v2.5l1.5 1.5v1H5.5V9.5h-1V7H2.5V6L4 4.5V2H3V1z",
+            fill: "currentColor",
+          },
+        ],
+      ]);
   }
 }
 
 export function windowMenuItems(win, { shell, wide, workspace, startKeyboardMode }) {
-  const mode = win.dataset.mode || "normal";
-  return [
+  const mode = win.dataset?.mode || "normal";
+  const pinned = win.dataset?.pinned === "true";
+  const appId = win.dataset?.appId;
+  const items = [
     {
       label: "Restore",
       shortcut: "Alt+F5",
@@ -131,6 +143,47 @@ export function windowMenuItems(win, { shell, wide, workspace, startKeyboardMode
       disabled: mode === "maximized",
       action: () => shell.maximize(win),
     },
+    {
+      label: "Always on Top",
+      shortcut: "Alt+Shift+T",
+      checked: pinned,
+      action: () => shell?.pin?.(win),
+    },
+  ];
+
+  if (typeof shell?.toggleQuickLaunch === "function" && appId) {
+    items.push({
+      label: shell.isQuickLaunchPinned?.(appId)
+        ? "Unpin from Quick Launch"
+        : "Pin to Quick Launch",
+      action: () => shell.toggleQuickLaunch(appId),
+    });
+  }
+
+  if (typeof shell?.cascadeWindows === "function" || typeof shell?.tileWindows === "function") {
+    items.push(
+      "separator",
+      {
+        label: "Cascade Windows",
+        shortcut: "Alt+Shift+D",
+        disabled: !wide,
+        action: () => shell.cascadeWindows?.(),
+      },
+      {
+        label: "Tile Windows",
+        shortcut: "Alt+Shift+G",
+        disabled: !wide,
+        action: () => shell.tileWindows?.(),
+      },
+      {
+        label: "Restore Minimized",
+        shortcut: "Alt+Shift+R",
+        action: () => (shell.restoreAllMinimized ?? shell.restoreMinimized)?.(),
+      },
+    );
+  }
+
+  items.push(
     "separator",
     ...Array.from({ length: WORKSPACE_COUNT }, (_, index) => index + 1).map((n) => ({
       label: `Move to Desktop ${n}`,
@@ -143,7 +196,8 @@ export function windowMenuItems(win, { shell, wide, workspace, startKeyboardMode
       shortcut: "Alt+F4",
       action: () => void shell.close(win),
     },
-  ];
+  );
+  return items;
 }
 
 export function formatElapsed(ms) {

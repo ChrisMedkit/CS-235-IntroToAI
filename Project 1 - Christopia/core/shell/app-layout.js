@@ -167,3 +167,102 @@ export function detectSnapZoneWithCorners(clientX, clientY, desktopRect, thresho
   if (nearRight && nearBottom) return "bottom-right";
   return detectSnapZone(clientX, clientY, desktopRect, threshold);
 }
+
+/** Classic Win98 diagonal cascade rects, wrapping columns cleanly within the desktop. */
+export function computeCascadeRects(items, desktopWidth, usableHeight, firstRow = 0) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const safeW = Math.max(1, Math.round(desktopWidth || 0));
+  const safeH = Math.max(1, Math.round(usableHeight || 0));
+  const startTop = clamp(Math.round(firstRow || 0), 0, Math.max(0, safeH - 1));
+  const step = 28;
+  const defaultW = Math.min(680, Math.floor(safeW * 0.68));
+  const defaultH = Math.min(480, Math.floor(safeH * 0.72));
+
+  const rects = [];
+  let colStartLeft = 0;
+  let stepIndex = 0;
+
+  for (const item of items) {
+    const rawSize = item?.size && typeof item.size === "object" ? item.size : null;
+    const bounds = rawSize ? { ...DEFAULT_SIZE, ...rawSize } : DEFAULT_SIZE;
+    const minW = Math.min(bounds.minWidth, safeW);
+    const maxW = Math.min(bounds.maxWidth, safeW);
+    const prefW = clamp(
+      Math.round(Number.isFinite(item?.width) ? item.width : (rawSize?.width ?? defaultW)),
+      minW,
+      Math.max(minW, maxW),
+    );
+    const prefH = clamp(
+      Math.round(Number.isFinite(item?.height) ? item.height : (rawSize?.height ?? defaultH)),
+      bounds.minHeight,
+      bounds.maxHeight,
+    );
+    const minH = Math.min(bounds.minHeight, Math.max(1, safeH - startTop));
+
+    let left = colStartLeft + stepIndex * step;
+    let top = startTop + stepIndex * step;
+
+    if (stepIndex > 0 && (top + minH > safeH || left + prefW > safeW)) {
+      stepIndex = 0;
+      colStartLeft += step * 2;
+      if (colStartLeft + prefW > safeW) {
+        colStartLeft = 0;
+      }
+      left = colStartLeft;
+      top = startTop;
+    } else if (left + prefW > safeW) {
+      colStartLeft = 0;
+      stepIndex = 0;
+      left = 0;
+      top = startTop;
+    }
+
+    const height = Math.min(prefH, Math.max(minH, safeH - top));
+    rects.push(clampWindowRect({ left, top, width: prefW, height }, safeW, bounds));
+    stepIndex += 1;
+  }
+
+  return rects;
+}
+
+/** Deterministic grid, horizontal, or vertical tile rects with GAP spacing inside desktop bounds. */
+export function computeTileRects(items, desktopWidth, usableHeight, mode = "grid", firstRow = 0) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const n = items.length;
+  const safeW = Math.max(1, Math.round(desktopWidth || 0));
+  const safeH = Math.max(1, Math.round(usableHeight || 0));
+  const startTop = clamp(Math.round(firstRow || 0), 0, Math.max(0, safeH - 1));
+  const availH = Math.max(1, safeH - startTop);
+
+  let cols;
+  let rows;
+  if (mode === "horizontal") {
+    const maxCols = Math.max(1, Math.floor((safeW + GAP) / (220 + GAP)));
+    cols = Math.min(n, maxCols);
+    rows = Math.ceil(n / cols);
+  } else if (mode === "vertical") {
+    const maxRows = Math.max(1, Math.floor((availH + GAP) / (140 + GAP)));
+    rows = Math.min(n, maxRows);
+    cols = Math.ceil(n / rows);
+  } else {
+    cols = Math.ceil(Math.sqrt(n));
+    rows = Math.ceil(n / cols);
+  }
+
+  const effectiveGapW = safeW > Math.max(0, cols - 1) * GAP ? GAP : 0;
+  const effectiveGapH = availH > Math.max(0, rows - 1) * GAP ? GAP : 0;
+  const cellW = Math.max(1, Math.floor((safeW - effectiveGapW * (cols - 1)) / cols));
+  const cellH = Math.max(1, Math.floor((availH - effectiveGapH * (rows - 1)) / rows));
+
+  const rects = [];
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const left = clamp(col * (cellW + effectiveGapW), 0, Math.max(0, safeW - 1));
+    const top = clamp(startTop + row * (cellH + effectiveGapH), 0, Math.max(0, safeH - 1));
+    const width = Math.max(1, Math.min(cellW, safeW - left));
+    const height = Math.max(1, Math.min(cellH, safeH - top));
+    rects.push({ left, top, width, height });
+  }
+  return rects;
+}

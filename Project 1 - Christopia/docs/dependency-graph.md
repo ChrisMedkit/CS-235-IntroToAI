@@ -292,7 +292,7 @@ flowchart LR
 
 ### Production Bundles (`bundles/`)
 
-Detected 65 bundle file(s) (51 JS, 14 CSS, 4504348 bytes / 4398.78 KiB total).
+Detected 65 bundle file(s) (51 JS, 14 CSS, 4636100 bytes / 4527.44 KiB total).
 
 | Bundle File | Type | Bytes | KiB |
 | --- | --- | ---: | ---: |
@@ -302,8 +302,8 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4504348 bytes / 4398.78 KiB total).
 | `bundles/chunks/arcade-simulation-view.js` | `.js` | 57411 | 56.07 |
 | `bundles/chunks/assistant-actions.js` | `.js` | 135847 | 132.66 |
 | `bundles/chunks/cs-documents.js` | `.js` | 48798 | 47.65 |
-| `bundles/chunks/desktop-command-palette.js` | `.js` | 4893 | 4.78 |
-| `bundles/chunks/desktop-named-layouts.js` | `.js` | 5972 | 5.83 |
+| `bundles/chunks/desktop-command-palette.js` | `.js` | 5471 | 5.34 |
+| `bundles/chunks/desktop-named-layouts.js` | `.js` | 10636 | 10.39 |
 | `bundles/chunks/desktop-widgets.js` | `.js` | 30979 | 30.25 |
 | `bundles/chunks/drive-preview.js` | `.js` | 39945 | 39.01 |
 | `bundles/chunks/drive-store.js` | `.js` | 50587 | 49.40 |
@@ -326,38 +326,38 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4504348 bytes / 4398.78 KiB total).
 | `bundles/chunks/universe-expedition.js` | `.js` | 27168 | 26.53 |
 | `bundles/chunks/universe-scene.js` | `.js` | 58018 | 56.66 |
 | `bundles/chunks/universe.js` | `.js` | 32324 | 31.57 |
-| `bundles/pages/arcade.js` | `.js` | 78358 | 76.52 |
-| `bundles/pages/assistant.js` | `.js` | 101197 | 98.83 |
-| `bundles/pages/cs-big-o.js` | `.js` | 72124 | 70.43 |
-| `bundles/pages/cs-data-structures.js` | `.js` | 62048 | 60.59 |
-| `bundles/pages/cs-graphs.js` | `.js` | 57583 | 56.23 |
-| `bundles/pages/cs-lab.js` | `.js` | 70783 | 69.12 |
-| `bundles/pages/cs-regex.js` | `.js` | 56648 | 55.32 |
-| `bundles/pages/cs-sorting.js` | `.js` | 53991 | 52.73 |
-| `bundles/pages/math-lab.js` | `.js` | 66969 | 65.40 |
-| `bundles/pages/math-latex.js` | `.js` | 35352 | 34.52 |
-| `bundles/pages/math-matrix.js` | `.js` | 40207 | 39.26 |
-| `bundles/pages/math-plotter.js` | `.js` | 59826 | 58.42 |
-| `bundles/pages/math-scanner.js` | `.js` | 45853 | 44.78 |
-| `bundles/pages/media.js` | `.js` | 43699 | 42.67 |
-| `bundles/pages/shell.js` | `.js` | 28375 | 27.71 |
-| `bundles/pages/social-events.js` | `.js` | 51303 | 50.10 |
-| `bundles/pages/social-forum.js` | `.js` | 53763 | 52.50 |
-| `bundles/pages/social-friends.js` | `.js` | 49012 | 47.86 |
-| `bundles/pages/social-journal.js` | `.js` | 95730 | 93.49 |
-| `bundles/pages/social-online.js` | `.js` | 82436 | 80.50 |
-| `bundles/pages/tools.js` | `.js` | 258519 | 252.46 |
-| `bundles/styles/arcade.css` | `.css` | 75584 | 73.81 |
-| `bundles/styles/assistant.css` | `.css` | 71315 | 69.64 |
-| `bundles/styles/base.css` | `.css` | 57721 | 56.37 |
-| `bundles/styles/cs-tools.css` | `.css` | 71881 | 70.20 |
-| `bundles/styles/embedded.css` | `.css` | 64177 | 62.67 |
-| `bundles/styles/home.css` | `.css` | 67469 | 65.89 |
-| `bundles/styles/labs.css` | `.css` | 68556 | 66.95 |
-| `bundles/styles/math-latex.css` | `.css` | 86117 | 84.10 |
-| `bundles/styles/me.css` | `.css` | 61877 | 60.43 |
-| `bundles/styles/media.css` | `.css` | 78114 | 76.28 |
-| `bundles/styles/social-journal.css` | `.css` | 69667 | 68.03 |
-| `bundles/styles/social-online.css` | `.css` | 70387 | 68.74 |
-| `bundles/styles/social.css` | `.css` | 65812 | 64.27 |
-| `bundles/styles/tools.css` | `.css` | 107934 | 105.40 |
+| `bundles/pages/arcade.js` | `.js` | 81827 | 79.91 |
+| `bundles/pages/assistant.js` | `.js` | 104666 | 102.21 |
+| `bundles/pages/cs-big-o.js` | `.js` | 75593 | 73.82 |
+| `bundles/pages/cs-data-structures.js` | `.js` | 65517 | 63.98 |
+| `bundles/pages/cs-graphs.js` | `.js` | 61052 | 59.62 |
+| `bundles/pages/cs-lab.js` | `.js` | 74252 | 72.51 |
+| `bundles/pages/cs-regex.js` | `.js` | 60117 | 58.71 |
+| `bundles/pages/cs-sorting.js` | `.js` | 57460 | 56.11 |
+| `bundles/pages/math-lab.js` | `.js` | 70438 | 68.79 |
+| `bundles/pages/math-latex.js` | `.js` | 38821 | 37.91 |
+| `bundles/pages/math-matrix.js` | `.js` | 43676 | 42.65 |
+| `bundles/pages/math-plotter.js` | `.js` | 63295 | 61.81 |
+| `bundles/pages/math-scanner.js` | `.js` | 49322 | 48.17 |
+| `bundles/pages/media.js` | `.js` | 47168 | 46.06 |
+| `bundles/pages/shell.js` | `.js` | 31844 | 31.10 |
+| `bundles/pages/social-events.js` | `.js` | 54772 | 53.49 |
+| `bundles/pages/social-forum.js` | `.js` | 57232 | 55.89 |
+| `bundles/pages/social-friends.js` | `.js` | 52481 | 51.25 |
+| `bundles/pages/social-journal.js` | `.js` | 99199 | 96.87 |
+| `bundles/pages/social-online.js` | `.js` | 85905 | 83.89 |
+| `bundles/pages/tools.js` | `.js` | 280511 | 273.94 |
+| `bundles/styles/arcade.css` | `.css` | 77838 | 76.01 |
+| `bundles/styles/assistant.css` | `.css` | 73569 | 71.84 |
+| `bundles/styles/base.css` | `.css` | 59975 | 58.57 |
+| `bundles/styles/cs-tools.css` | `.css` | 74135 | 72.40 |
+| `bundles/styles/embedded.css` | `.css` | 66431 | 64.87 |
+| `bundles/styles/home.css` | `.css` | 69723 | 68.09 |
+| `bundles/styles/labs.css` | `.css` | 70810 | 69.15 |
+| `bundles/styles/math-latex.css` | `.css` | 88371 | 86.30 |
+| `bundles/styles/me.css` | `.css` | 64131 | 62.63 |
+| `bundles/styles/media.css` | `.css` | 80368 | 78.48 |
+| `bundles/styles/social-journal.css` | `.css` | 71921 | 70.24 |
+| `bundles/styles/social-online.css` | `.css` | 72641 | 70.94 |
+| `bundles/styles/social.css` | `.css` | 68066 | 66.47 |
+| `bundles/styles/tools.css` | `.css` | 113770 | 111.10 |

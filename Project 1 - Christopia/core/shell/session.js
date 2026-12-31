@@ -246,8 +246,13 @@ function normalizeWindowEntry(item, seenSingle) {
     repaired = true;
   }
 
+  if (item.pinned !== undefined && typeof item.pinned !== "boolean") {
+    repaired = true;
+  }
+
   // Only allowlisted layout fields survive; secrets, content, and social file refs are dropped.
   const entry = { appId: rawAppId, mode, minimized, moved };
+  if (item.pinned === true) entry.pinned = true;
   if (workspace !== undefined) entry.workspace = workspace;
   if (x !== null) entry.x = x;
   if (y !== null) entry.y = y;
@@ -528,6 +533,8 @@ export function serializeSessionSnapshot(
       : Boolean(win?.dataset?.moved && win.dataset.moved !== "false");
 
     const entry = { appId, mode, minimized, moved };
+    const pinned = pending?.pinned === true || win?.dataset?.pinned === "true";
+    if (pinned) entry.pinned = true;
     const winWorkspace =
       parseDatasetWorkspace(win?.dataset?.workspace) ?? pending?.workspace ?? null;
     if (winWorkspace !== null) entry.workspace = winWorkspace;
@@ -917,7 +924,20 @@ export async function installSession(shell) {
           mode: entry.mode,
           minimized: entry.minimized,
           workspace: entryWorkspace,
+          pinned: entry.pinned === true,
         });
+
+        if (entry.pinned === true) {
+          if (typeof shell.pin === "function") {
+            try {
+              await asInternal(() => shell.pin(win, true));
+            } catch {
+              if (win.dataset) win.dataset.pinned = "true";
+            }
+          } else if (win.dataset) {
+            win.dataset.pinned = "true";
+          }
+        }
 
         let modePromise = null;
         if (entry.mode === "maximized" && typeof shell.maximize === "function") {

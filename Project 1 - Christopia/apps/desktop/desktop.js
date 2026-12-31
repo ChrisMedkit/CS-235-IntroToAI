@@ -8,9 +8,11 @@ import {
   arrangeApps,
   clamp,
   clampWindowRect,
+  computeCascadeRects,
   computeMaximizeRect,
   computeResizeRect,
   computeSnapRectWithQuarters,
+  computeTileRects,
   detectSnapZoneWithCorners,
   toolSize,
   usableDesktopHeight,
@@ -30,7 +32,13 @@ const windows = () => (desktop ? [...desktop.querySelectorAll(".desktop-window")
 const apps = () => (desktop ? [...desktop.querySelectorAll("section.app-window")] : []);
 const folders = windows(); // only the two original folders have saved positions
 
-let zTop = 1;
+const NORMAL_Z_MIN = 10;
+const NORMAL_Z_MAX = 999;
+const PINNED_Z_MIN = 1000;
+const PINNED_Z_MAX = 1999;
+
+let normalZTop = NORMAL_Z_MIN;
+let pinnedZTop = PINNED_Z_MIN;
 let currentWorkspace = 1;
 let activeDesktopWindow = null;
 let focusOrder = [];
@@ -85,6 +93,60 @@ function isFocusInsideWindow(win) {
   } catch {
     return false;
   }
+}
+
+function isPinned(win) {
+  return Boolean(win?.dataset?.pinned === "true");
+}
+
+function normalizeZBand(pinned) {
+  const base = pinned ? PINNED_Z_MIN : NORMAL_Z_MIN;
+  const bandWins = windows()
+    .filter((w) => isPinned(w) === pinned)
+    .map((w, index) => ({ w, index, z: Number.parseInt(w.style.zIndex, 10) || 0 }))
+    .sort((a, b) => a.z - b.z || a.index - b.index);
+  let z = base;
+  for (const { w } of bandWins) {
+    w.style.zIndex = String(++z);
+  }
+  if (pinned) pinnedZTop = z;
+  else normalZTop = z;
+}
+
+function bumpZIndex(win) {
+  if (!win) return;
+  if (isPinned(win)) {
+    if (pinnedZTop >= PINNED_Z_MAX) normalizeZBand(true);
+    win.style.zIndex = String(++pinnedZTop);
+  } else {
+    if (normalZTop >= NORMAL_Z_MAX) normalizeZBand(false);
+    win.style.zIndex = String(++normalZTop);
+  }
+}
+
+function pinWindow(win, force) {
+  if (!win?.isConnected || !win.classList.contains("app-window")) return false;
+  const prev = isPinned(win);
+  const next = force === undefined ? !prev : Boolean(force);
+  if (next) {
+    win.dataset.pinned = "true";
+    bumpZIndex(win);
+  } else {
+    delete win.dataset.pinned;
+    bumpZIndex(win);
+    if (
+      activeDesktopWindow &&
+      activeDesktopWindow !== win &&
+      activeDesktopWindow.isConnected &&
+      !isPinned(activeDesktopWindow)
+    ) {
+      bumpZIndex(activeDesktopWindow);
+    }
+  }
+  updateWindowChrome(win);
+  syncTaskbar();
+  if (prev !== next) emitChange();
+  return next;
 }
 
 function emitChange() {
@@ -219,6 +281,7 @@ function syncTaskbar() {
     const pressed = win === activeDesktopWindow && !win.hidden && !inactive;
     const minimized = win.hidden;
     const dirty = win.dataset.dirty === "true" && win.dataset.appId !== "journal";
+    const pinned = isPinned(win);
     const prev = taskButtonState.get(win);
     if (!prev || prev.pressed !== pressed) {
       btn.setAttribute("aria-pressed", String(pressed));
@@ -234,6 +297,10 @@ function syncTaskbar() {
       if (dirty) btn.dataset.dirty = "true";
       else delete btn.dataset.dirty;
     }
+    if (!prev || prev.pinned !== pinned) {
+      if (pinned) btn.dataset.pinned = "true";
+      else delete btn.dataset.pinned;
+    }
     if (!prev || prev.dirty !== dirty || prev.title !== title) {
       btn.title = dirty ? `${title} (unsaved changes)` : title;
     }
@@ -243,9 +310,10 @@ function syncTaskbar() {
       prev.minimized !== minimized ||
       prev.inactive !== inactive ||
       prev.dirty !== dirty ||
+      prev.pinned !== pinned ||
       prev.title !== title
     ) {
-      taskButtonState.set(win, { pressed, minimized, inactive, dirty, title });
+      taskButtonState.set(win, { pressed, minimized, inactive, dirty, pinned, title });
     }
   }
 
@@ -261,8 +329,14 @@ function syncTaskbar() {
 function activate(win, { focusElement = false } = {}) {
   if (win && !win.isConnected) return;
   const prev = activeDesktopWindow;
-  if (win && (win !== prev || !win.style.zIndex)) {
-    win.style.zIndex = ++zTop;
+  if (win) {
+    const currentZ = Number.parseInt(win.style.zIndex, 10);
+    const inWrongBand = isPinned(win)
+      ? !Number.isFinite(currentZ) || currentZ < PINNED_Z_MIN
+      : !Number.isFinite(currentZ) || currentZ < NORMAL_Z_MIN || currentZ >= PINNED_Z_MIN;
+    if (win !== prev || inWrongBand) {
+      bumpZIndex(win);
+    }
   }
   activeDesktopWindow = win ?? null;
 
@@ -472,12 +546,25 @@ function toggleWindowMenu(win, anchor, coords = null) {
       menu.append(el("hr", { role: "separator" }));
       continue;
     }
+    const isCheckable = typeof entry.checked === "boolean";
     const btn = el(
       "button",
-      { type: "button", role: "menuitem", disabled: Boolean(entry.disabled) },
-      el("span", { textContent: entry.label }),
+      {
+        type: "button",
+        role: isCheckable ? "menuitemcheckbox" : "menuitem",
+        disabled: Boolean(entry.disabled),
+      },
+      el(
+        "span",
+        {},
+        isCheckable ? el("span", { ariaHidden: "true", textContent: entry.checked ? "✓ " : "" }) : "",
+        entry.label,
+      ),
       entry.shortcut ? el("span", { className: "menu-shortcut", textContent: entry.shortcut }) : "",
     );
+    if (isCheckable) {
+      btn.setAttribute("aria-checked", String(entry.checked));
+    }
     btn.addEventListener("click", () => {
       closeWindowMenu();
       entry.action();
@@ -485,8 +572,9 @@ function toggleWindowMenu(win, anchor, coords = null) {
     menu.append(btn);
   }
 
+  const menuItemSelector = 'button[role="menuitem"]:not(:disabled), button[role="menuitemcheckbox"]:not(:disabled)';
   menu.addEventListener("keydown", (e) => {
-    const enabled = [...menu.querySelectorAll('button[role="menuitem"]:not(:disabled)')];
+    const enabled = [...menu.querySelectorAll(menuItemSelector)];
     if (!enabled.length) return;
     const idx = enabled.indexOf(document.activeElement);
     if (e.key === "ArrowDown") {
@@ -516,7 +604,7 @@ function toggleWindowMenu(win, anchor, coords = null) {
 
   anchor?.setAttribute?.("aria-expanded", "true");
   openWindowMenu = { menu, anchor, win };
-  menu.querySelector('button[role="menuitem"]:not(:disabled)')?.focus();
+  menu.querySelector(menuItemSelector)?.focus();
 }
 
 function confirmUnsavedClose(win) {
@@ -1231,6 +1319,123 @@ async function toggleShowDesktop() {
   if (targets.length) emitChange();
 }
 
+function visibleWorkspaceWindows(ws) {
+  return apps()
+    .filter((w) => !w.hidden && getWindowWorkspace(w) === ws)
+    .map((win, index) => ({
+      win,
+      index,
+      focusIdx: focusOrder.indexOf(win),
+      z: Number.parseInt(win.style.zIndex, 10) || 0,
+    }))
+    .sort((a, b) => a.z - b.z || a.focusIdx - b.focusIdx || a.index - b.index)
+    .map((item) => item.win);
+}
+
+function cascadeWindows(workspace = currentWorkspace) {
+  if (!desktop || !draggable.matches) return 0;
+  const ws = normalizeWorkspace(workspace) ?? currentWorkspace;
+  const wins = visibleWorkspaceWindows(ws);
+  if (!wins.length) return 0;
+
+  exitKeyboardMode({ commit: true });
+  closeWindowMenu();
+
+  const width = desktop.clientWidth;
+  const height = usableDesktopHeight(desktop);
+  const rects = computeCascadeRects(
+    wins.map((w) => ({ size: toolSize(w.dataset.appId) })),
+    width,
+    height,
+  );
+  for (let i = 0; i < wins.length; i++) {
+    const win = wins[i];
+    const rect = rects[i];
+    if (!rect) continue;
+    const nextRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    win.dataset.mode = "normal";
+    win.dataset.moved = "true";
+    win.dataset.resized = "true";
+    customRects.set(win, nextRect);
+    savedNormalRects.set(win, { ...nextRect, moved: true, resized: true });
+    applyWindowRect(win, nextRect, true);
+    updateWindowChrome(win);
+    bumpZIndex(win);
+  }
+  fitHeight();
+  syncTaskbar();
+  emitChange();
+  return wins.length;
+}
+
+function tileWindows(workspace = currentWorkspace, mode = "grid") {
+  if (!desktop || !draggable.matches) return 0;
+  const ws = normalizeWorkspace(workspace) ?? currentWorkspace;
+  const wins = visibleWorkspaceWindows(ws);
+  if (!wins.length) return 0;
+
+  exitKeyboardMode({ commit: true });
+  closeWindowMenu();
+
+  const width = desktop.clientWidth;
+  const height = usableDesktopHeight(desktop);
+  const rects = computeTileRects(
+    wins.map((w) => ({ size: toolSize(w.dataset.appId) })),
+    width,
+    height,
+    mode,
+  );
+  for (let i = 0; i < wins.length; i++) {
+    const win = wins[i];
+    const rect = rects[i];
+    if (!rect) continue;
+    const nextRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    win.dataset.mode = "normal";
+    win.dataset.moved = "true";
+    win.dataset.resized = "true";
+    customRects.set(win, nextRect);
+    savedNormalRects.set(win, { ...nextRect, moved: true, resized: true });
+    applyWindowRect(win, nextRect, true);
+    updateWindowChrome(win);
+  }
+  fitHeight();
+  syncTaskbar();
+  emitChange();
+  return wins.length;
+}
+
+function restoreAllMinimized(workspace = currentWorkspace) {
+  const ws = normalizeWorkspace(workspace) ?? currentWorkspace;
+  const minimized = apps().filter((w) => w.hidden && getWindowWorkspace(w) === ws);
+  if (!minimized.length) return 0;
+
+  const sd = showDesktopByWorkspace.get(ws);
+  if (sd) {
+    sd.active = false;
+    sd.saved.clear();
+    sd.savedActive = null;
+  }
+
+  for (const win of minimized) {
+    win.hidden = false;
+    if (ws === currentWorkspace) {
+      resumeWindowFrame(win);
+    }
+  }
+
+  layoutApps();
+  if (ws === currentWorkspace) {
+    const last = minimized[minimized.length - 1];
+    if (last?.isConnected) {
+      activate(last, { focusElement: true });
+      scrollWindowIntoView(last);
+    }
+  }
+  syncTaskbar();
+  emitChange();
+  return minimized.length;
+}
+
 const shell = {
   apps,
   active: () =>
@@ -1246,8 +1451,15 @@ const shell = {
   moveToWorkspace,
   describeWindow(win) {
     snapshotNormalRect(win);
-    return { appId: win.dataset.appId, workspace: getWindowWorkspace(win),
-      mode: win.dataset.mode || "normal", minimized: win.hidden, rect: savedNormalRects.get(win) };
+    const desc = {
+      appId: win.dataset.appId,
+      workspace: getWindowWorkspace(win),
+      mode: win.dataset.mode || "normal",
+      minimized: win.hidden,
+      rect: savedNormalRects.get(win),
+    };
+    if (isPinned(win)) desc.pinned = true;
+    return desc;
   },
   async placeWindow(win, entry) {
     moveToWorkspace(win, entry.workspace);
@@ -1255,6 +1467,7 @@ const shell = {
     else savedNormalRects.delete(win);
     restoreNormalRect(win);
     win.dataset.mode = entry.mode;
+    pinWindow(win, entry.pinned === true);
     if (!entry.minimized && win.hidden) {
       win.hidden = false;
       if (entry.workspace === currentWorkspace) resumeWindowFrame(win);
@@ -1273,6 +1486,11 @@ const shell = {
   restore: restoreWindow,
   maximize: maximizeWindow,
   snap: snapWindow,
+  pin: pinWindow,
+  isPinned,
+  cascadeWindows,
+  tileWindows,
+  restoreAllMinimized,
   resetLayout,
 };
 
@@ -1287,12 +1505,17 @@ function launch(event) {
     event.altKey
   )
     return;
-  const link = event.target.closest("#desktop a[data-app-id], #start-menu a[data-app-id]");
+  const link = event.target.closest(
+    "#desktop a[data-app-id], #start-menu a[data-app-id], .taskbar .quick-launch a[data-app-id]",
+  );
   if (!link || link.target || link.hasAttribute("download") || link.origin !== location.origin)
     return;
   const tool = TOOLS.find((item) => item.id === link.dataset.appId);
   if (tool?.lifecycle.launch !== "window") return;
-  const launcher = desktop.contains(link) ? link : document.querySelector(".start-button");
+  const launcher =
+    desktop.contains(link) || link.closest(".taskbar .quick-launch")
+      ? link
+      : document.querySelector(".start-button");
   if (!launcher) return;
   shell.open(tool.id, { launcher });
   event.preventDefault();

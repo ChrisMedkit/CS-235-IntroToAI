@@ -10,6 +10,8 @@ import {
   THEMES,
   WALLPAPERS,
   TEXT_SIZES,
+  CLOCK_FORMATS,
+  MAX_QUICK_LAUNCH,
   defaultPreferences,
   sanitizePreferences,
   applyPreferencesAttributes,
@@ -21,6 +23,8 @@ export {
   THEMES,
   WALLPAPERS,
   TEXT_SIZES,
+  CLOCK_FORMATS,
+  MAX_QUICK_LAUNCH,
   defaultPreferences,
   sanitizePreferences,
   applyPreferencesAttributes,
@@ -687,9 +691,19 @@ export function installControls(shell, options = {}) {
   let prefStatusField = null;
   let prefInputs = null;
 
+  function broadcastPreferences() {
+    if (typeof CustomEvent !== "function" || typeof winGlobal?.dispatchEvent !== "function") return;
+    try {
+      winGlobal.dispatchEvent(new CustomEvent("astra:preferences", { detail: { ...prefs } }));
+    } catch {
+      /* ignore synthetic window dispatch errors */
+    }
+  }
+
   function persistPrefsChange(noteText) {
     applyAllPreferences();
     const res = savePreferences(prefs, storage);
+    broadcastPreferences();
     if (prefStatusField) {
       prefStatusField.textContent = res.ok
         ? noteText || "Preferences saved."
@@ -698,6 +712,41 @@ export function installControls(shell, options = {}) {
     if (!res.ok) {
       notify("Preferences applied, but could not persist to browser storage.", { kind: "warn" });
     }
+  }
+
+  function isQuickLaunchPinned(appId) {
+    if (typeof appId !== "string") return false;
+    const pinned = Array.isArray(prefs.quickLaunchApps) ? prefs.quickLaunchApps : [];
+    return pinned.includes(appId);
+  }
+
+  function toggleQuickLaunch(appId) {
+    if (typeof appId !== "string" || !VALID_APP_IDS.has(appId)) return false;
+    const current = Array.isArray(prefs.quickLaunchApps) ? prefs.quickLaunchApps : [];
+    const tool = TOOLS.find((t) => t.id === appId);
+    const label = tool?.name ?? appId;
+
+    if (current.includes(appId)) {
+      prefs = { ...prefs, quickLaunchApps: current.filter((id) => id !== appId) };
+      syncPreferencesUI();
+      persistPrefsChange(`Removed ${label} from Quick Launch.`);
+      notify(`Removed ${label} from Quick Launch.`, { title: "Quick Launch" });
+      return false;
+    }
+
+    if (current.length >= MAX_QUICK_LAUNCH) {
+      notify(
+        `Quick Launch is full (${MAX_QUICK_LAUNCH}/${MAX_QUICK_LAUNCH} pinned). Unpin an app first.`,
+        { title: "Quick Launch", kind: "warn" },
+      );
+      return false;
+    }
+
+    prefs = { ...prefs, quickLaunchApps: [...current, appId] };
+    syncPreferencesUI();
+    persistPrefsChange(`Pinned ${label} to Quick Launch.`);
+    notify(`Pinned ${label} to Quick Launch.`, { title: "Quick Launch" });
+    return true;
   }
 
   function syncPreferencesUI() {
@@ -712,6 +761,20 @@ export function installControls(shell, options = {}) {
     prefInputs.startupSequence.checked = prefs.startupSequence;
     prefInputs.shutdownSequence.checked = prefs.shutdownSequence;
     prefInputs.notificationsEnabled.checked = prefs.notificationsEnabled;
+    prefInputs.clockFormat.value = prefs.clockFormat ?? "auto";
+    prefInputs.clockShowSeconds.checked = Boolean(prefs.clockShowSeconds);
+    prefInputs.taskbarCompact.checked = Boolean(prefs.taskbarCompact);
+    const pinned = Array.isArray(prefs.quickLaunchApps) ? prefs.quickLaunchApps : [];
+    const atCap = pinned.length >= MAX_QUICK_LAUNCH;
+    if (prefInputs.quickLaunchCount) {
+      prefInputs.quickLaunchCount.textContent = `${pinned.length} / ${MAX_QUICK_LAUNCH} pinned`;
+    }
+    for (const box of prefInputs.quickLaunchChoices ?? []) {
+      const appId = box.dataset?.quickLaunchChoice;
+      const isChecked = pinned.includes(appId);
+      box.checked = isChecked;
+      box.disabled = !isChecked && atCap;
+    }
     prefInputs.swatchLabel.textContent = `${THEMES[prefs.theme].label} · ${WALLPAPERS[prefs.wallpaper]}`;
     prefInputs.motionHint.textContent = systemReduced
       ? "System preference requests reduced motion (active automatically)."
@@ -847,6 +910,73 @@ export function installControls(shell, options = {}) {
       const shutdownCheck = el("input", { id: "astra-pref-shutdown", type: "checkbox" });
       const notifyCheck = el("input", { id: "astra-pref-notify", type: "checkbox" });
 
+      const clockFormatSelect = el(
+        "select",
+        { id: "astra-pref-clock-format" },
+        ...Object.entries(CLOCK_FORMATS).map(([value, label]) =>
+          el("option", { value, textContent: label }),
+        ),
+      );
+      const clockSecondsCheck = el("input", { id: "astra-pref-clock-seconds", type: "checkbox" });
+      const taskbarCompactCheck = el("input", { id: "astra-pref-taskbar-compact", type: "checkbox" });
+
+      const quickLaunchCount = el("p", {
+        className: "astra-hint astra-quick-launch-count",
+        id: "astra-pref-quick-launch-count",
+      });
+      const quickLaunchChoices = [];
+      const quickLaunchTools = TOOLS.filter((tool) => tool.lifecycle?.launch === "window");
+      const quickLaunchItems = quickLaunchTools.map((tool) => {
+        const inputId = `astra-pref-ql-${tool.id}`;
+        const box = el("input", { id: inputId, type: "checkbox" });
+        if (box.dataset) box.dataset.quickLaunchChoice = tool.id;
+        box.setAttribute("data-quick-launch-choice", tool.id);
+        box.addEventListener("change", () => {
+          const current = Array.isArray(prefs.quickLaunchApps) ? prefs.quickLaunchApps : [];
+          let next;
+          if (box.checked) {
+            if (current.includes(tool.id)) {
+              next = current;
+            } else if (current.length >= MAX_QUICK_LAUNCH) {
+              box.checked = false;
+              syncPreferencesUI();
+              notify(
+                `Quick Launch is full (${MAX_QUICK_LAUNCH}/${MAX_QUICK_LAUNCH} pinned). Unpin an app first.`,
+                { title: "Quick Launch", kind: "warn" },
+              );
+              return;
+            } else {
+              next = [...current, tool.id];
+            }
+          } else {
+            next = current.filter((id) => id !== tool.id);
+          }
+          prefs = { ...prefs, quickLaunchApps: next };
+          syncPreferencesUI();
+          persistPrefsChange(
+            box.checked
+              ? `Pinned ${tool.name} to Quick Launch.`
+              : `Removed ${tool.name} from Quick Launch.`,
+          );
+        });
+        quickLaunchChoices.push(box);
+        return el(
+          "label",
+          { className: "astra-quick-launch-item", htmlFor: inputId },
+          box,
+          tool.icon
+            ? el("img", {
+                src: resolveAsset(tool.icon),
+                alt: "",
+                width: 16,
+                height: 16,
+              })
+            : "",
+          el("span", { textContent: tool.name }),
+        );
+      });
+      const quickLaunchGrid = el("div", { className: "astra-quick-launch-grid" }, ...quickLaunchItems);
+
       const previewStartupBtn = el("button", {
         type: "button",
         textContent: "Preview startup sequence",
@@ -873,6 +1003,11 @@ export function installControls(shell, options = {}) {
         startupSequence: startupCheck,
         shutdownSequence: shutdownCheck,
         notificationsEnabled: notifyCheck,
+        clockFormat: clockFormatSelect,
+        clockShowSeconds: clockSecondsCheck,
+        taskbarCompact: taskbarCompactCheck,
+        quickLaunchChoices,
+        quickLaunchCount,
         swatchLabel,
         motionHint,
       };
@@ -952,6 +1087,27 @@ export function installControls(shell, options = {}) {
           prefs.notificationsEnabled
             ? "Notification popups enabled."
             : "Notification popups muted (still logged in Notifications).",
+        );
+      });
+      clockFormatSelect.addEventListener("change", () => {
+        prefs = { ...prefs, clockFormat: clockFormatSelect.value };
+        syncPreferencesUI();
+        persistPrefsChange(
+          `Clock format set to ${CLOCK_FORMATS[prefs.clockFormat] ?? prefs.clockFormat}.`,
+        );
+      });
+      clockSecondsCheck.addEventListener("change", () => {
+        prefs = { ...prefs, clockShowSeconds: clockSecondsCheck.checked };
+        syncPreferencesUI();
+        persistPrefsChange(
+          prefs.clockShowSeconds ? "Taskbar clock shows seconds." : "Taskbar clock hides seconds.",
+        );
+      });
+      taskbarCompactCheck.addEventListener("change", () => {
+        prefs = { ...prefs, taskbarCompact: taskbarCompactCheck.checked };
+        syncPreferencesUI();
+        persistPrefsChange(
+          prefs.taskbarCompact ? "Compact taskbar enabled." : "Standard taskbar restored.",
         );
       });
 
@@ -1060,6 +1216,46 @@ export function installControls(shell, options = {}) {
             }),
           ),
         ),
+        el(
+          "fieldset",
+          {},
+          el("legend", { textContent: "Taskbar & Clock" }),
+          el(
+            "div",
+            { className: "astra-field-grid" },
+            el(
+              "div",
+              { className: "astra-field" },
+              el("label", { htmlFor: "astra-pref-clock-format", textContent: "Clock format" }),
+              clockFormatSelect,
+            ),
+          ),
+          el(
+            "div",
+            { className: "field-row" },
+            clockSecondsCheck,
+            el("label", {
+              htmlFor: "astra-pref-clock-seconds",
+              textContent: "Show seconds in taskbar clock",
+            }),
+          ),
+          el(
+            "div",
+            { className: "field-row" },
+            taskbarCompactCheck,
+            el("label", {
+              htmlFor: "astra-pref-taskbar-compact",
+              textContent: "Compact taskbar density",
+            }),
+          ),
+        ),
+        el(
+          "fieldset",
+          {},
+          el("legend", { textContent: "Quick Launch" }),
+          quickLaunchCount,
+          quickLaunchGrid,
+        ),
         el("div", { className: "astra-actions" }, previewStartupBtn, testNotifyBtn, resetPrefsBtn),
       );
     },
@@ -1133,6 +1329,16 @@ export function installControls(shell, options = {}) {
         else link.setAttribute("aria-disabled", "true");
       }
     }
+
+    const quickLaunch = doc.querySelector?.(".quick-launch");
+    if (quickLaunch) {
+      for (const link of quickLaunch.querySelectorAll("a[data-app-id]")) {
+        const enabled = isAppEnabled(link.dataset.appId);
+        link.hidden = !enabled;
+        if (enabled) link.removeAttribute("aria-disabled");
+        else link.setAttribute("aria-disabled", "true");
+      }
+    }
   }
 
   function setAppEnabled(appId, nextEnabled) {
@@ -1146,6 +1352,7 @@ export function installControls(shell, options = {}) {
       : [...prefs.disabledApps, appId];
     prefs = { ...prefs, disabledApps: nextDisabled };
     savePreferences(prefs, storage);
+    broadcastPreferences();
     syncLauncherCatalogState();
     renderCatalogList();
 
@@ -1287,6 +1494,7 @@ export function installControls(shell, options = {}) {
         if (!prefs.disabledApps.length) return;
         prefs = { ...prefs, disabledApps: [] };
         savePreferences(prefs, storage);
+        broadcastPreferences();
         syncLauncherCatalogState();
         renderCatalogList();
         notify("Enabled all bundled apps.");
@@ -1938,6 +2146,34 @@ export function installControls(shell, options = {}) {
         else notify(`No open app window at position ${matched.index + 1}.`);
         break;
       }
+      case "pin-window": {
+        const active = getActiveApp();
+        if (!active) {
+          notify("No active app window to pin.");
+          return;
+        }
+        if (typeof shell.pin === "function") {
+          const pinned = shell.pin(active);
+          const title = getWindowTitle(active);
+          notify(pinned ? `Pinned ${title} on top.` : `Unpinned ${title}.`);
+        }
+        break;
+      }
+      case "tile-windows": {
+        const count = shell.tileWindows?.(shell.workspace?.(), "grid") ?? 0;
+        if (!count) notify("No visible windows to tile on this desktop.");
+        break;
+      }
+      case "cascade-windows": {
+        const count = shell.cascadeWindows?.(shell.workspace?.()) ?? 0;
+        if (!count) notify("No visible windows to cascade on this desktop.");
+        break;
+      }
+      case "restore-minimized": {
+        const count = shell.restoreAllMinimized?.(shell.workspace?.()) ?? 0;
+        if (!count) notify("No minimized windows on this desktop.");
+        break;
+      }
       case "close-window": {
         const active = getActiveApp();
         if (!active) {
@@ -2012,7 +2248,9 @@ export function installControls(shell, options = {}) {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return;
       }
-      const link = e.target?.closest?.("#desktop a[data-app-id], #start-menu a[data-app-id]");
+      const link = e.target?.closest?.(
+        "#desktop a[data-app-id], #start-menu a[data-app-id], .taskbar .quick-launch a[data-app-id]",
+      );
       if (!link) return;
       const appId = link.dataset.appId;
       if (isAppEnabled(appId)) return;
@@ -2069,6 +2307,8 @@ export function installControls(shell, options = {}) {
     typeof nextEnabled === "boolean" ? setAppEnabled(appId, nextEnabled) : isAppEnabled(appId);
   shell.notify = notify;
   shell.addUtility = addUtility;
+  shell.toggleQuickLaunch = toggleQuickLaunch;
+  shell.isQuickLaunchPinned = isQuickLaunchPinned;
 
   if (prefs.startupSequence) {
     runStartupSequence({ manual: false });
@@ -2082,7 +2322,11 @@ export function installControls(shell, options = {}) {
     openShortcuts: () => dialogs.shortcuts.open(doc.activeElement),
     runStartupSequence: () => runStartupSequence({ manual: true }),
     runShutdownSequence: () => runShutdownSequence(doc.activeElement),
-    getPreferences: () => ({ ...prefs, disabledApps: [...prefs.disabledApps] }),
+    getPreferences: () => ({
+      ...prefs,
+      disabledApps: [...(prefs.disabledApps ?? [])],
+      quickLaunchApps: [...(prefs.quickLaunchApps ?? [])],
+    }),
     destroy() {
       if (destroyed) return;
       destroyed = true;
