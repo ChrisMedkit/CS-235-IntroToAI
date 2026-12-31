@@ -101,10 +101,10 @@ function listTutorTopics(){return TUTOR_TOPICS.map((t)=>({...t}));}
 function getProblemsForTopic(topicId="all"){if(typeof topicId!=="string"||!TOPIC_MAP.has(topicId)){throw new Error(`Unknown tutor topic "${String(topicId)}".`);}
 const filtered=topicId==="all"?TUTOR_PROBLEMS:TUTOR_PROBLEMS.filter((problem)=>problem.topic===topicId);return filtered.map((p)=>({id:p.id,topic:p.topic,category:p.category,title:p.title,prompt:p.prompt,placeholder:p.placeholder,hints:[...p.hints],answer:p.answer,explanation:p.explanation,}));}
 function createTutorSession({topic="all"}={}){if(typeof topic!=="string"||!TOPIC_MAP.has(topic)){throw new Error(`Unknown tutor topic "${String(topic)}".`);}
-let currentTopic=topic;let problems=getProblemsForTopicInternal(currentTopic);let problemIndex=0;let hintsRevealed=0;let attempts=0;let solved=false;let solvedCount=0;let streak=0;let lastFeedback="";let lastResult=null;function getProblemsForTopicInternal(tid){return tid==="all"?TUTOR_PROBLEMS:TUTOR_PROBLEMS.filter((p)=>p.topic===tid);}
+let currentTopic=topic;let problems=getProblemsForTopicInternal(currentTopic);let problemIndex=0;let hintsRevealed=0;let attempts=0;let solved=false;let solvedCount=0;let streak=0;let lastFeedback="";let lastResult=null;let solutionRevealed=false;function getProblemsForTopicInternal(tid){return tid==="all"?TUTOR_PROBLEMS:TUTOR_PROBLEMS.filter((p)=>p.topic===tid);}
 function currentProblem(){return problems[problemIndex];}
-function resetProblemState(){hintsRevealed=0;attempts=0;solved=false;lastFeedback="";lastResult=null;}
-function getState(){const p=currentProblem();return{topic:currentTopic,problemCount:problems.length,problemIndex,problem:{id:p.id,topic:p.topic,category:p.category,title:p.title,prompt:p.prompt,placeholder:p.placeholder,totalHints:p.hints.length,},hintsRevealed,hints:p.hints.slice(0,hintsRevealed),hasMoreHints:hintsRevealed<p.hints.length,attempts,solved,solvedCount,streak,lastFeedback,lastResult,};}
+function resetProblemState(){hintsRevealed=0;attempts=0;solved=false;lastFeedback="";lastResult=null;solutionRevealed=false;}
+function getState(){const p=currentProblem();return{topic:currentTopic,problemCount:problems.length,problemIndex,problem:{id:p.id,topic:p.topic,category:p.category,title:p.title,prompt:p.prompt,placeholder:p.placeholder,totalHints:p.hints.length,},hintsRevealed,hints:p.hints.slice(0,hintsRevealed),hasMoreHints:hintsRevealed<p.hints.length,attempts,solved,solutionRevealed,solvedCount,streak,lastFeedback,lastResult,};}
 function setTopic(nextTopic){if(typeof nextTopic!=="string"||!TOPIC_MAP.has(nextTopic)){throw new Error(`Unknown tutor topic "${String(nextTopic)}".`);}
 currentTopic=nextTopic;problems=getProblemsForTopicInternal(currentTopic);problemIndex=0;resetProblemState();return getState();}
 function nextHint(){const p=currentProblem();if(hintsRevealed>=p.hints.length){return{hint:null,hintsRevealed,totalHints:p.hints.length,hasMoreHints:false,};}
@@ -115,7 +115,10 @@ lastResult="correct";lastFeedback=`Correct! ${p.explanation}`;return{valid:true,
 streak=0;lastResult="incorrect";const hintNudge=hintsRevealed<p.hints.length?"Try using Hint for a step-by-step nudge, or revise your answer.":`Review the hints above and try again (expected format: ${p.placeholder}).`;lastFeedback=`Not quite yet for "${p.title}". ${hintNudge}`;return{valid:true,correct:false,feedback:lastFeedback,explanation:"",solution:null,attempts,solved,streak,};}
 function nextProblem(){if(problems.length>1){problemIndex=(problemIndex+1)%problems.length;}
 resetProblemState();return getState();}
-return{getState,setTopic,nextHint,submitAnswer,nextProblem,};}
+function revealSolution(){const p=currentProblem();const canonical=p?getCanonicalTutorSolution(p.id):null;if(!p||!canonical){return{ok:false};}
+solutionRevealed=true;return{ok:true,id:p.id,topic:p.topic,answer:canonical.answer,explanation:canonical.explanation,};}
+function isSolutionRevealed(){return solutionRevealed;}
+return{getState,setTopic,nextHint,submitAnswer,nextProblem,revealSolution,isSolutionRevealed,};}
 function buildTutorDriveQuery(problem){if(!problem||typeof problem!=="object"||typeof problem.prompt!=="string"){throw new Error("A valid tutor problem is required to build a Drive query.");}
 const title=typeof problem.title==="string"?problem.title.trim():"";const prompt=problem.prompt.trim();return title?`${title}: ${prompt}`:prompt;}
 function buildTutorExplanationPrompt(problem,{userAnswer="",hintsRevealed=0,solved=false}={},){if(!problem||typeof problem!=="object"||typeof problem.prompt!=="string"){throw new Error("A valid tutor problem is required to build an explanation prompt.");}

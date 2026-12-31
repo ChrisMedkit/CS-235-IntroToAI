@@ -435,3 +435,196 @@ test("initStudyPlan #study-plan-ai requires Home AI opt-in, previews counts, can
 
     handle.destroy();
   }));
+
+test("sanitizeStudyPlanState sanitizes reviews map while preserving exact 7-key problems records", () => {
+  const clean = sanitizeStudyPlanState(
+    {
+      remember: true,
+      topics: ["sorting", "graphs"],
+      dailyGoal: 4,
+      todayDate: "2026-12-25",
+      problems: {
+        "sorting-1": {
+          attempts: 2,
+          mistakes: 1,
+          hints: 1,
+          solved: true,
+          lastPracticedDate: "2026-12-25",
+          nextReviewDate: "2026-12-26",
+          intervalDays: 1,
+          extraField: "strip-me",
+        },
+      },
+      reviews: {
+        "sorting-1": {
+          ease: 4.5,
+          reps: 2,
+          lapses: 1,
+          intervalDays: 3,
+          nextReviewDate: "2026-12-28",
+          lastRating: "good",
+          secret: "strip-me",
+        },
+        "unknown-problem": { ease: 2.5, reps: 1 },
+      },
+    },
+    ["sorting", "graphs"],
+    ["sorting-1", "graphs-1"],
+    "2026-12-25",
+  );
+
+  assert.deepEqual(Object.keys(clean.problems["sorting-1"]).sort(), [
+    "attempts",
+    "hints",
+    "intervalDays",
+    "lastPracticedDate",
+    "mistakes",
+    "nextReviewDate",
+    "solved",
+  ]);
+  assert.deepEqual(Object.keys(clean.reviews), ["sorting-1"]);
+  assert.deepEqual(clean.reviews["sorting-1"], {
+    ease: 3.0,
+    reps: 2,
+    lapses: 1,
+    intervalDays: 3,
+    nextReviewDate: "2026-12-28",
+    lastRating: "good",
+  });
+  assert.equal("secret" in clean.reviews["sorting-1"], false);
+
+  // Storage round-trip retains sanitized reviews alongside problems
+  const storage = createMemoryStorage();
+  assert.equal(saveStudyPlanState(clean, { storage, todayKey: "2026-12-25" }), true);
+  const reloaded = loadStudyPlanState({ storage, todayKey: "2026-12-25" });
+  assert.deepEqual(reloaded.reviews["sorting-1"], clean.reviews["sorting-1"]);
+});
+
+test("initStudyPlan rateProblemReview syncs reviews and problems dates, and exposes adaptive/tool/hint helpers", () =>
+  withMockDom((doc) => {
+    const root = doc.createElement("section");
+    root.id = "study-plan";
+    const progressEl = doc.createElement("span");
+    progressEl.id = "study-progress";
+    const storage = createMemoryStorage();
+    const tutorSession = createTutorSession({ topic: "all" });
+
+    const handle = initStudyPlan({
+      root,
+      progressEl,
+      tutorSession,
+      storage,
+      now: () => new Date(2026, 11, 25, 10, 0, 0),
+    });
+
+    const srsBar = root.querySelector("#study-srs-bar");
+    const goodBtn = root.querySelector("#study-srs-good");
+    assert.ok(srsBar && goodBtn);
+    assert.equal(srsBar.hidden, true);
+
+    // Solving + prompting reveals #study-srs-bar with interval previews
+    handle.recordAttempt("sorting-1", { valid: true, correct: true });
+    assert.equal(handle.promptReviewRating("sorting-1"), true);
+    assert.equal(srsBar.hidden, false);
+    assert.match(goodBtn.textContent, /Good \(1d\)/);
+
+    // Rating "good" updates BOTH reviews["sorting-1"] and problems["sorting-1"] dates/intervals
+    const card1 = handle.rateProblemReview("sorting-1", "good");
+    assert.equal(card1.reps, 1);
+    assert.equal(card1.intervalDays, 1);
+    assert.equal(card1.nextReviewDate, "2026-12-26");
+    assert.equal(srsBar.hidden, true);
+
+    const st1 = handle.getState();
+    assert.deepEqual(st1.reviews["sorting-1"], card1);
+    assert.equal(st1.problems["sorting-1"].intervalDays, 1);
+    assert.equal(st1.problems["sorting-1"].nextReviewDate, "2026-12-26");
+
+    // Second "good" review schedules 3d and keeps both maps synced
+    const card2 = handle.rateProblemReview("sorting-1", "good");
+    assert.equal(card2.reps, 2);
+    assert.equal(card2.intervalDays, 3);
+    assert.equal(card2.nextReviewDate, "2026-12-28");
+    const st2 = handle.getState();
+    assert.equal(st2.problems["sorting-1"].intervalDays, 3);
+    assert.equal(st2.problems["sorting-1"].nextReviewDate, "2026-12-28");
+
+    // Adaptive, contextual tools, hint ladder, and difficulty helpers
+    const rec = handle.getAdaptiveRecommendation("sorting-1");
+    assert.ok(rec && rec.problem && rec.problem.id !== "sorting-1");
+    assert.ok(["Foundational", "Standard", "Challenge"].includes(rec.difficultyLabel));
+
+    const tools = handle.getContextualTools("matrices", "matrices-1");
+    assert.ok(tools.length >= 1 && tools[0].toolId === "matrix");
+    assert.equal(handle.getContextualToolForQuery("Compute RREF of a matrix")?.toolId, "matrix");
+
+    const ladder = handle.getHintLadderInfo({ totalHints: 2 }, 1, 2);
+    assert.equal(ladder.canRevealSolution, true);
+    assert.equal(handle.getDifficultyInfo("sorting-2").label, "Challenge");
+
+    handle.destroy();
+  }));
+
+test("initStudyPlan exportProgress and importProgressText round-trip and honor opt-in remember", () =>
+  withMockDom((doc) => {
+    const root = doc.createElement("section");
+    root.id = "study-plan";
+    const progressEl = doc.createElement("span");
+    const storage = createMemoryStorage();
+    const tutorSession = createTutorSession({ topic: "all" });
+
+    const handle = initStudyPlan({
+      root,
+      progressEl,
+      tutorSession,
+      storage,
+      now: () => new Date(2026, 11, 25, 10, 0, 0),
+    });
+
+    handle.recordAttempt("graphs-1", { valid: true, correct: true });
+    handle.rateProblemReview("graphs-1", "easy");
+
+    const exported = handle.exportProgress();
+    assert.equal(exported.schema, "christopia.studyProgress");
+    assert.equal(exported.version, 1);
+    assert.equal("remember" in exported, false);
+    assert.equal(exported.reviews["graphs-1"].lastRating, "easy");
+    assert.equal(exported.reviews["graphs-1"].intervalDays, 4);
+
+    // Reset clears in-memory state; remember remains false
+    handle.reset();
+    assert.deepEqual(handle.getState().reviews, {});
+    assert.equal(storage.getItem(STUDY_PLAN_STORAGE_KEY), null);
+
+    // Invalid import fails cleanly without mutating state or touching storage
+    const badRes = handle.importProgressText('{"schema":"christopia.studyProgress","version":1,"__proto__":{"x":1}}');
+    assert.equal(badRes.ok, false);
+    assert.ok(badRes.error);
+    assert.deepEqual(handle.getState().reviews, {});
+    assert.equal(storage.getItem(STUDY_PLAN_STORAGE_KEY), null);
+
+    // Valid import restores problems/reviews/history in memory only (remember === false -> no storage write)
+    const okRes = handle.importProgressText(JSON.stringify(exported));
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.stats.problemsCount, 1);
+    assert.equal(okRes.stats.reviewsCount, 1);
+    assert.equal(handle.getState().remember, false);
+    assert.equal(handle.getState().reviews["graphs-1"].lastRating, "easy");
+    assert.equal(handle.getState().problems["graphs-1"].solved, true);
+    assert.equal(
+      storage.getItem(STUDY_PLAN_STORAGE_KEY),
+      null,
+      "Import must NOT write to localStorage when remember === false",
+    );
+
+    // When remember === true, subsequent import persists to localStorage
+    root.querySelector("#study-remember").click();
+    assert.equal(handle.getState().remember, true);
+    const okRemembered = handle.importProgressText(JSON.stringify(exported));
+    assert.equal(okRemembered.ok, true);
+    assert.equal(handle.getState().remember, true);
+    const saved = JSON.parse(storage.getItem(STUDY_PLAN_STORAGE_KEY));
+    assert.equal(saved.reviews["graphs-1"].lastRating, "easy");
+
+    handle.destroy();
+  }));

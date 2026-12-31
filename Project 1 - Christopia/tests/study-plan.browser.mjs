@@ -4,6 +4,7 @@
 // and 390px touch layout fit.
 // Uses shared helpers from tests/desktop.browser.mjs.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { getProblemsForTopic } from "../apps/assistant/assistant-tutor.js";
 import {
   loadPlaywright,
@@ -403,6 +404,18 @@ async function testPhone390TouchFit(browser, base) {
     await page.locator("#tutor-answer-input").fill(problem.answer);
     await press(page.locator("#tutor-check-btn"), true);
     assert.equal(await page.locator("#tutor-feedback").getAttribute("data-result"), "correct");
+    await page.locator("#study-srs-bar").waitFor({ state: "visible" });
+    const srsBarLayout = await page.evaluate(() => {
+      const r = document.getElementById("study-srs-bar")?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        left: r ? r.left : 0,
+        right: r ? r.right : 0,
+      };
+    });
+    assert.ok(srsBarLayout.scrollWidth <= srsBarLayout.innerWidth, "390px overflow with #study-srs-bar visible");
+    assert.ok(srsBarLayout.left >= -0.5 && srsBarLayout.right <= 390.5, "#study-srs-bar exceeds 390px width");
     await page.locator("#study-history summary").tap();
     await page.locator("#study-log li").first().waitFor();
     assert.equal(await page.locator("#study-log li").count(), 2);
@@ -415,6 +428,11 @@ async function testPhone390TouchFit(browser, base) {
         { name: "study-plan", el: document.getElementById("study-plan") },
         { name: "study-goal", el: document.getElementById("study-goal") },
         { name: "study-start", el: document.getElementById("study-start") },
+        { name: "study-due-queue", el: document.getElementById("study-due-queue") },
+        { name: "study-adaptive-next", el: document.getElementById("study-adaptive-next") },
+        { name: "study-export-btn", el: document.getElementById("study-export-btn") },
+        { name: "study-import-btn", el: document.getElementById("study-import-btn") },
+        { name: "tutor-tool-links", el: document.getElementById("tutor-tool-links") },
         {
           name: "study-remember",
           el: document.querySelector('label[for="study-remember"]') || document.getElementById("study-remember"),
@@ -457,6 +475,170 @@ async function testPhone390TouchFit(browser, base) {
   }
 }
 
+async function testPhaseAiSrsHintsToolsAndPortability(browser, base) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    acceptDownloads: true,
+    serviceWorkers: "block",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+
+  const pageErrors = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto(new URL("assistant.html", base).href, { waitUntil: "domcontentloaded" });
+    await page.locator("#study-plan").waitFor({ state: "visible" });
+    await page.locator("#study-due-queue").waitFor({ state: "visible" });
+    await page.locator("#tutor-tool-links").waitFor({ state: "visible" });
+
+    // 1. Contextual tool links rendered in #tutor-tool-links (target="_blank", clean relative href)
+    const toolLinks = page.locator("#tutor-tool-links .tutor-tool-link");
+    assert.ok((await toolLinks.count()) >= 1, "Expected contextual tool links in #tutor-tool-links");
+    const firstHref = await toolLinks.first().getAttribute("href");
+    const firstTarget = await toolLinks.first().getAttribute("target");
+    const firstRel = await toolLinks.first().getAttribute("rel");
+    assert.equal(firstTarget, "_blank");
+    assert.match(firstRel || "", /noopener/);
+    assert.match(firstHref || "", /^(?:math|cs)\/[a-z0-9-]+\.html$/);
+
+    // Offline chat contextual tool chip
+    await page.locator("#chat-input").fill("How do I find RREF of a matrix?");
+    await page.locator("#chat-send-btn").click();
+    const chatChip = page.locator("#chat-log .chat-msg-assistant .chat-tool-chip").last();
+    await chatChip.waitFor({ state: "visible" });
+    assert.equal(await chatChip.getAttribute("href"), "math/matrix.html");
+    assert.equal(await chatChip.getAttribute("target"), "_blank");
+
+    // 2. Hint ladder unlocks #tutor-reveal-btn after all hints and reveals solution without marking solved
+    await page.locator("#tutor-topic-select").selectOption("graphs");
+    const revealBtn = page.locator("#tutor-reveal-btn");
+    const hintBtn = page.locator("#tutor-hint-btn");
+    const feedback = page.locator("#tutor-feedback");
+    const tutorProgress = page.locator("#tutor-progress");
+    const studyProgress = page.locator("#study-progress");
+
+    assert.equal(await revealBtn.isHidden(), true, "#tutor-reveal-btn must stay hidden initially");
+    await hintBtn.click();
+    assert.equal(await revealBtn.isHidden(), true, "#tutor-reveal-btn stays hidden with hints remaining");
+    await hintBtn.click();
+    await revealBtn.waitFor({ state: "visible" });
+    assert.equal(await revealBtn.isDisabled(), false);
+
+    const progressBeforeReveal = ((await tutorProgress.textContent()) || "").trim();
+    const studyBeforeReveal = ((await studyProgress.textContent()) || "").trim();
+    await revealBtn.click();
+    await feedback.waitFor({ state: "visible" });
+    assert.equal(await feedback.getAttribute("data-result"), "revealed");
+    assert.match((await feedback.textContent()) || "", /BFS/);
+    assert.equal(await revealBtn.isDisabled(), true);
+    assert.equal(((await tutorProgress.textContent()) || "").trim(), progressBeforeReveal);
+    assert.equal(((await studyProgress.textContent()) || "").trim(), studyBeforeReveal);
+
+    // Advancing resets reveal button; 2 wrong attempts also unlock #tutor-reveal-btn and enqueue due item
+    await page.locator("#tutor-next-btn").click();
+    assert.equal(await revealBtn.isHidden(), true);
+    const answerInput = page.locator("#tutor-answer-input");
+    const checkBtn = page.locator("#tutor-check-btn");
+    await answerInput.fill("__wrong_1__");
+    await checkBtn.click();
+    assert.equal(await revealBtn.isHidden(), true);
+    await answerInput.fill("__wrong_2__");
+    await checkBtn.click();
+    await revealBtn.waitFor({ state: "visible" });
+    assert.match((await page.locator("#study-due-queue").textContent()) || "", /Due for spaced review: 1/);
+
+    // 3. Solving prompts #study-srs-bar; clicking "good" schedules card & updates #study-due-queue / mastery
+    const currentProblem = await getCurrentCanonicalProblem(page);
+    await answerInput.fill(currentProblem.answer);
+    await checkBtn.click();
+    assert.equal(await feedback.getAttribute("data-result"), "correct");
+
+    const srsBar = page.locator("#study-srs-bar");
+    await srsBar.waitFor({ state: "visible" });
+    const goodBtn = srsBar.locator('[data-srs-rating="good"]');
+    await goodBtn.waitFor({ state: "visible" });
+    await goodBtn.click();
+    assert.equal(await srsBar.isHidden(), true, "#study-srs-bar should hide after rating");
+    assert.match(
+      (await page.locator("#study-due-queue").textContent()) || "",
+      /No spaced-repetition cards due today/i,
+    );
+
+    await page.locator("#study-history summary").click();
+    const badges = page.locator(".study-mastery-badge");
+    await badges.first().waitFor({ state: "visible" });
+    const badgeTexts = await badges.allTextContents();
+    assert.ok(
+      badgeTexts.some((t) => /\d+% acc · 0 due/.test(t)),
+      `Expected updated mastery badge after SRS rating, got: ${badgeTexts.join(" | ")}`,
+    );
+
+    // 4. Export JSON, reject tampered import without clobbering state, then reset & import valid JSON cleanly
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#study-export-btn").click();
+    const download = await downloadPromise;
+    const downloadPath = await download.path();
+    assert.ok(downloadPath, "Expected exported study progress JSON download");
+    const exportedRaw = readFileSync(downloadPath, "utf8");
+    const exportedObj = JSON.parse(exportedRaw);
+    assert.equal(exportedObj.schema, "christopia.studyProgress");
+    assert.equal(exportedObj.version, 1);
+    assert.equal("remember" in exportedObj, false);
+    assert.equal(exportedObj.reviews[currentProblem.id]?.lastRating, "good");
+
+    const historyCountBeforeBadImport = await page.locator("#study-log li").count();
+    await page.locator("#study-import-file").setInputFiles({
+      name: "tampered.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        '{"schema":"christopia.studyProgress","version":1,"__proto__":{"polluted":true}}',
+        "utf8",
+      ),
+    });
+    await page.waitForFunction(() =>
+      /Import failed/i.test(document.getElementById("study-portability-status")?.textContent || ""),
+    );
+    assert.equal(
+      await page.locator("#study-log li").count(),
+      historyCountBeforeBadImport,
+      "Failed import must leave existing state intact",
+    );
+
+    // Reset clears everything and keeps #study-remember unchecked
+    await page.locator("#study-reset").click();
+    assert.equal(await page.locator("#study-log li").count(), 0);
+    assert.equal(await page.locator("#study-remember").isChecked(), false);
+
+    // Valid import restores state in memory while honoring opt-in storage (localStorage remains null)
+    await page.locator("#study-import-file").setInputFiles({
+      name: "study-progress.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(exportedRaw, "utf8"),
+    });
+    await page.waitForFunction(() =>
+      /Imported .*Kept in memory/i.test(
+        document.getElementById("study-portability-status")?.textContent || "",
+      ),
+    );
+    assert.equal(
+      await page.locator("#study-log li").count(),
+      historyCountBeforeBadImport,
+      "Valid import should restore recorded practice history",
+    );
+    assert.equal(
+      await page.evaluate(() => window.localStorage.getItem("christopia.studyPlan.v1")),
+      null,
+      "Valid import must respect opt-in storage when #study-remember is unchecked",
+    );
+
+    assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const playwright = loadPlaywright();
   const engine = resolveEngine();
@@ -466,6 +648,7 @@ async function main() {
     try {
       await testOfflineStudyPlanAndPrivacyPersistence(browser, base);
       await testStudyPlanAiOptInAndIsolatedMockPayload(browser, base);
+      await testPhaseAiSrsHintsToolsAndPortability(browser, base);
       await testPhone390TouchFit(browser, base);
       console.log(`study-plan.browser.mjs: all ${engine} study-plan checks passed.`);
     } finally {

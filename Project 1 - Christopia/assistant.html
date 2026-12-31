@@ -215,6 +215,7 @@
             <div class="tutor-card">
               <div class="tutor-card-head">
                 <strong id="tutor-problem-title">Loading practice problem...</strong>
+                <span id="tutor-problem-difficulty" class="tutor-difficulty-pill" hidden></span>
                 <span id="tutor-problem-category" class="source-type-tag">algorithms</span>
               </div>
               <p id="tutor-problem-prompt" class="tutor-problem-prompt"></p>
@@ -234,6 +235,7 @@
               </form>
               <div class="button-row tutor-actions">
                 <button type="button" id="tutor-hint-btn">Hint</button>
+                <button type="button" id="tutor-reveal-btn" hidden>Reveal Solution</button>
                 <button type="button" id="tutor-next-btn">Next Problem</button>
                 <button
                   type="button"
@@ -250,6 +252,7 @@
                 aria-live="polite"
                 hidden
               ></div>
+              <div id="tutor-tool-links" class="tutor-tool-links" hidden></div>
             </div>
           </section>
 

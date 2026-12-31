@@ -205,8 +205,80 @@
   overflow-wrap: anywhere;
 }
 
+.study-due-queue,
+.study-adaptive-row,
+.study-srs-bar,
+.study-portability-row {
+  min-width: 0;
+  background: rgb(255 255 255 / 0.5);
+  border: 1px solid #8ab8d4;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.study-adaptive-row,
+.study-portability-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.study-srs-bar[hidden],
+.study-portability-status[hidden] {
+  display: none;
+}
+
+.study-due-summary,
+.study-adaptive-reason,
+.study-srs-prompt,
+.study-portability-status {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.study-adaptive-reason {
+  flex: 1 1 200px;
+}
+
+.study-portability-status {
+  flex: 1 1 100%;
+}
+
+.study-due-list,
+.study-srs-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.study-due-btn,
+.study-srs-btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.study-srs-btn[data-srs-rating="again"] {
+  border-color: #a83c3c;
+}
+
+.study-srs-btn[data-srs-rating="good"],
+.study-srs-btn[data-srs-rating="easy"] {
+  border-color: #136f36;
+}
+
 @media (max-width: 767px) {
-  .study-plan-actions button {
+  .study-plan-actions button,
+  .study-due-list button,
+  .study-srs-buttons button,
+  .study-adaptive-row button,
+  .study-portability-row button {
     flex: 1 1 auto;
   }
 
@@ -217,7 +289,12 @@
 }
 
 @media (max-width: 767px), (pointer: coarse) {
-  .study-topic-item {
+  .study-topic-item,
+  .study-due-btn,
+  .study-srs-btn,
+  #study-adaptive-next,
+  #study-export-btn,
+  #study-import-btn {
     min-height: 36px;
   }
 
@@ -239,10 +316,19 @@
 #study-history summary { cursor: pointer; font-weight: bold; padding: 6px }
 #study-history h4 { margin: 12px 0 6px }
 .study-topic-progress > div, #study-log li, #study-due > div {
-  display: flex; align-items: center; gap: 8px; padding: 6px 2px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 2px;
   border-bottom: 1px solid var(--border);
 }
 #study-history span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+#study-history .study-mastery-badge {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  padding: 1px 6px;
+  background: #e6f4fc;
+  border: 1px solid #6b9ab8;
+  color: #083d5c;
+  white-space: nowrap;
+}
 #study-history progress { width: 25%; accent-color: var(--select) }
 #study-log { max-height: 16rem; overflow: auto; padding: 0; margin: 0 }
 #study-log small { display: block; font-size: .84rem }

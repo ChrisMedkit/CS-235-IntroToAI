@@ -4,6 +4,27 @@
 
 import { cleanHistory, renderHistory, HISTORY_LIMIT } from "./study-history.js";
 import { listTutorTopics, getProblemsForTopic } from "./assistant-tutor.js";
+import {
+  SRS_RATINGS,
+  createDefaultCard,
+  sanitizeReviewsMap,
+  scheduleReview,
+  previewIntervals,
+  getDueQueue,
+} from "./study-srs.js";
+import {
+  computeTopicStats,
+  recommendNextAdaptiveProblem,
+  getHintLadderInfo,
+  getProblemDifficulty,
+  DIFFICULTY_LABELS,
+} from "./study-adaptive.js";
+import { getContextualToolsForTopic, getContextualToolForQuery } from "./study-tools.js";
+import {
+  MAX_STUDY_EXPORT_BYTES,
+  exportStudyProgress,
+  parseAndValidateStudyImport,
+} from "./study-portability.js";
 
 export const STUDY_PLAN_STORAGE_KEY = "christopia.studyPlan.v1";
 export const DEFAULT_DAILY_GOAL = 3;
@@ -59,6 +80,7 @@ export function createDefaultStudyPlanState({
     todayDate: todayKey,
     solvedTodayIds: [],
     problems: {},
+    reviews: {},
     history: [],
   };
 }
@@ -123,6 +145,8 @@ export function sanitizeStudyPlanState(
     }
   }
 
+  const reviews = sanitizeReviewsMap(raw.reviews, problemSet);
+
   return {
     version: 1,
     history: cleanHistory(raw.history, problemSet),
@@ -132,6 +156,7 @@ export function sanitizeStudyPlanState(
     todayDate: todayKey,
     solvedTodayIds,
     problems,
+    reviews,
   };
 }
 
@@ -188,6 +213,7 @@ export function saveStudyPlanState(state, { storage, todayKey = getLocalDateKey(
     todayDate: clean.todayDate,
     solvedTodayIds: clean.solvedTodayIds,
     problems: clean.problems,
+    reviews: clean.reviews,
     history: clean.history,
   };
 
@@ -463,6 +489,8 @@ export function initStudyPlan({
   let coachResultText = "";
   let coachErrorText = "";
   let statusMessage = "";
+  let portabilityMessage = "";
+  let srsPromptProblemId = null;
   let destroyed = false;
 
   const mountTarget = root.querySelector("#study-plan-root") || root;
@@ -507,6 +535,58 @@ export function initStudyPlan({
 
   actionRow.append(startBtn, aiBtn, resetBtn);
   controls.append(goalWrap, actionRow);
+
+  // Due Review & Adaptive Next strip
+  const dueQueueEl = document.createElement("div");
+  dueQueueEl.id = "study-due-queue";
+  dueQueueEl.className = "study-due-queue";
+  const dueSummaryEl = document.createElement("span");
+  dueSummaryEl.className = "study-due-summary meta";
+  const dueListEl = document.createElement("div");
+  dueListEl.className = "study-due-list";
+  dueQueueEl.append(dueSummaryEl, dueListEl);
+
+  const adaptiveRow = document.createElement("div");
+  adaptiveRow.className = "study-adaptive-row";
+  const adaptiveNextBtn = document.createElement("button");
+  adaptiveNextBtn.id = "study-adaptive-next";
+  adaptiveNextBtn.type = "button";
+  adaptiveNextBtn.textContent = "Adaptive Next";
+  const adaptiveReasonEl = document.createElement("span");
+  adaptiveReasonEl.id = "study-adaptive-reason";
+  adaptiveReasonEl.className = "study-adaptive-reason meta";
+  adaptiveRow.append(adaptiveNextBtn, adaptiveReasonEl);
+
+  // Spaced-Repetition Rating Bar (hidden until promptReviewRating)
+  const srsBar = document.createElement("div");
+  srsBar.id = "study-srs-bar";
+  srsBar.className = "study-srs-bar";
+  srsBar.hidden = true;
+  srsBar.setAttribute("role", "group");
+  srsBar.setAttribute("aria-label", "Rate recall for spaced repetition");
+  const srsPromptEl = document.createElement("span");
+  srsPromptEl.id = "study-srs-prompt";
+  srsPromptEl.className = "study-srs-prompt";
+  const srsButtonsWrap = document.createElement("div");
+  srsButtonsWrap.className = "study-srs-buttons";
+  const srsButtons = new Map();
+  const srsLabels = {
+    again: "Again",
+    hard: "Hard",
+    good: "Good",
+    easy: "Easy",
+  };
+  for (const rating of SRS_RATINGS) {
+    const btn = document.createElement("button");
+    btn.id = `study-srs-${rating}`;
+    btn.type = "button";
+    btn.className = "study-srs-btn";
+    btn.setAttribute("data-srs-rating", rating);
+    btn.textContent = srsLabels[rating];
+    srsButtonsWrap.append(btn);
+    srsButtons.set(rating, btn);
+  }
+  srsBar.append(srsPromptEl, srsButtonsWrap);
 
   // Topic checkboxes fieldset
   const topicsFieldset = document.createElement("fieldset");
@@ -589,6 +669,33 @@ export function initStudyPlan({
 
   coachBox.append(coachPreviewEl, coachErrorEl, coachOutputEl);
 
+  // Progress portability row (Export / Import JSON)
+  const portabilityRow = document.createElement("div");
+  portabilityRow.className = "study-portability-row";
+  const exportBtn = document.createElement("button");
+  exportBtn.id = "study-export-btn";
+  exportBtn.type = "button";
+  exportBtn.textContent = "Export JSON";
+
+  const importBtn = document.createElement("button");
+  importBtn.id = "study-import-btn";
+  importBtn.type = "button";
+  importBtn.textContent = "Import JSON";
+
+  const importFileInput = document.createElement("input");
+  importFileInput.id = "study-import-file";
+  importFileInput.type = "file";
+  importFileInput.accept = "application/json,.json";
+  importFileInput.hidden = true;
+
+  const portabilityStatusEl = document.createElement("p");
+  portabilityStatusEl.id = "study-portability-status";
+  portabilityStatusEl.className = "study-portability-status meta";
+  portabilityStatusEl.setAttribute("aria-live", "polite");
+  portabilityStatusEl.hidden = true;
+
+  portabilityRow.append(exportBtn, importBtn, importFileInput, portabilityStatusEl);
+
   const historyPanel = document.createElement("details");
   historyPanel.id = "study-history";
   const summary = document.createElement("summary");
@@ -598,8 +705,12 @@ export function initStudyPlan({
   mountTarget.append(
     controls,
     progressBarWrap,
+    dueQueueEl,
+    adaptiveRow,
+    srsBar,
     topicsFieldset,
     rememberRow,
+    portabilityRow,
     statusEl,
     historyPanel,
     planList,
@@ -678,6 +789,69 @@ export function initStudyPlan({
     startBtn.disabled = state.topics.length === 0;
     aiBtn.disabled = coachBusy || state.topics.length === 0;
     aiBtn.textContent = coachBusy ? "Coaching..." : "Coach with Local AI";
+
+    // Due queue & adaptive recommendation strip
+    dueListEl.replaceChildren();
+    if (state.topics.length === 0) {
+      dueSummaryEl.textContent = "Select at least one topic to see due reviews.";
+      adaptiveNextBtn.disabled = true;
+      adaptiveReasonEl.textContent = "Select at least one topic for adaptive practice.";
+    } else {
+      const dueItems = getDueQueue(
+        state.reviews,
+        state.problems,
+        problemBank,
+        state.topics,
+        state.todayDate,
+      );
+      dueSummaryEl.textContent =
+        dueItems.length > 0
+          ? `Due for spaced review: ${dueItems.length}`
+          : "No spaced-repetition cards due today.";
+      for (const item of dueItems.slice(0, 6)) {
+        const dueBtn = document.createElement("button");
+        dueBtn.type = "button";
+        dueBtn.className = "study-due-btn";
+        dueBtn.textContent = `${item.problem.title} (${item.reason})`;
+        dueBtn.addEventListener("click", () => {
+          practiceProblem({ problemId: item.problem.id, topic: item.problem.topic });
+        });
+        dueListEl.append(dueBtn);
+      }
+      const adaptiveRec = getAdaptiveRecommendation();
+      adaptiveNextBtn.disabled = !adaptiveRec;
+      adaptiveReasonEl.textContent = adaptiveRec
+        ? `Next: ${adaptiveRec.problem.title} [${adaptiveRec.difficultyLabel}] - ${adaptiveRec.reason}`
+        : "No adaptive recommendation available.";
+    }
+
+    // Spaced-repetition rating bar
+    if (srsPromptProblemId && problemsByIdMeta.has(srsPromptProblemId)) {
+      const targetProblem = problemsByIdMeta.get(srsPromptProblemId);
+      const intervals = previewIntervals(
+        state.reviews[srsPromptProblemId] || createDefaultCard(),
+        state.todayDate,
+      );
+      srsPromptEl.textContent = `Rate recall for "${targetProblem.title}":`;
+      for (const rating of SRS_RATINGS) {
+        const btn = srsButtons.get(rating);
+        if (btn) {
+          const days = intervals[rating];
+          btn.textContent = `${srsLabels[rating]} (${days}d)`;
+        }
+      }
+      srsBar.hidden = false;
+    } else {
+      srsBar.hidden = true;
+    }
+
+    if (portabilityMessage) {
+      portabilityStatusEl.textContent = portabilityMessage;
+      portabilityStatusEl.hidden = false;
+    } else {
+      portabilityStatusEl.textContent = "";
+      portabilityStatusEl.hidden = true;
+    }
 
     if (statusMessage) {
       statusEl.textContent = statusMessage;
@@ -782,6 +956,102 @@ export function initStudyPlan({
     render();
   }
 
+  function promptReviewRating(problemId) {
+    if (destroyed || !problemsByIdMeta.has(problemId)) {
+      srsPromptProblemId = null;
+      if (!destroyed) render();
+      return false;
+    }
+    rolloverDayIfNeeded();
+    srsPromptProblemId = problemId;
+    render();
+    return true;
+  }
+
+  function rateProblemReview(problemId, rating) {
+    if (destroyed || !problemsByIdMeta.has(problemId)) return null;
+    rolloverDayIfNeeded();
+    const prevCard = state.reviews[problemId] || createDefaultCard();
+    const nextCard = scheduleReview(prevCard, rating, state.todayDate);
+    state = {
+      ...state,
+      reviews: {
+        ...state.reviews,
+        [problemId]: nextCard,
+      },
+    };
+    const rec = ensureProblemRecord(problemId);
+    rec.intervalDays = nextCard.intervalDays;
+    rec.nextReviewDate = nextCard.nextReviewDate;
+    srsPromptProblemId = null;
+    const meta = problemsByIdMeta.get(problemId);
+    statusMessage = `Scheduled "${meta.title}" review in ${nextCard.intervalDays} day${
+      nextCard.intervalDays === 1 ? "" : "s"
+    } (${rating}).`;
+    persistIfRemembered();
+    render();
+    return nextCard;
+  }
+
+  function getAdaptiveRecommendation(currentProblemId = null) {
+    if (destroyed || state.topics.length === 0) return null;
+    rolloverDayIfNeeded();
+    const topicStats = computeTopicStats(state.history, problemBank);
+    return recommendNextAdaptiveProblem({
+      topicStats,
+      problemsById: state.problems,
+      reviewsById: state.reviews,
+      problemBank,
+      selectedTopics: state.topics,
+      todayKey: state.todayDate,
+      currentProblemId,
+    });
+  }
+
+  function getDifficultyInfo(problemId) {
+    const tier = getProblemDifficulty(problemId);
+    return {
+      tier,
+      label: DIFFICULTY_LABELS[tier],
+    };
+  }
+
+  function exportProgress() {
+    rolloverDayIfNeeded();
+    return exportStudyProgress(state, { todayKey: state.todayDate });
+  }
+
+  function importProgressText(rawText) {
+    if (destroyed) {
+      return { ok: false, stats: null, error: "Study plan controller is destroyed." };
+    }
+    try {
+      const todayKey = currentToday();
+      const { state: importedState, stats } = parseAndValidateStudyImport(rawText, {
+        sanitizeState: (raw, opts) =>
+          sanitizeStudyPlanState(raw, validTopicIds, validProblemIds, opts?.todayKey || todayKey),
+        todayKey,
+      });
+      const keepRemember = state.remember === true;
+      cancelAI({ clearOutput: true });
+      srsPromptProblemId = null;
+      state = {
+        ...importedState,
+        remember: keepRemember,
+      };
+      portabilityMessage = `Imported ${stats.problemsCount} problem(s), ${stats.reviewsCount} card(s), ${stats.historyCount} event(s).${
+        keepRemember ? " Saved locally." : " Kept in memory (opt-in off)."
+      }`;
+      persistIfRemembered();
+      render();
+      return { ok: true, stats, error: null };
+    } catch (err) {
+      portabilityMessage = `Import failed: ${err?.message || "Invalid study progress JSON."}`;
+      render();
+      return { ok: false, stats: null, error: err?.message || "Invalid study progress JSON." };
+    }
+  }
+
   function recordAttempt(problemId, { valid = true, correct = false } = {}) {
     if (destroyed || !valid || !problemsByIdMeta.has(problemId)) return;
     rolloverDayIfNeeded();
@@ -880,6 +1150,8 @@ export function initStudyPlan({
 
   function reset() {
     cancelAI({ clearOutput: true });
+    srsPromptProblemId = null;
+    portabilityMessage = "";
     const cleared = clearStudyPlanState({ storage });
     state = createDefaultStudyPlanState({ validTopicIds, todayKey: currentToday() });
     statusMessage = cleared ? "Study plan reset and local storage cleared." : "Plan reset in memory. Could not clear browser storage.";
@@ -1012,12 +1284,91 @@ export function initStudyPlan({
   );
 
   startBtn.addEventListener("click", () => startRecommendedProblem(), opts);
+  adaptiveNextBtn.addEventListener(
+    "click",
+    () => {
+      const currentId = tutorSession?.getState?.()?.problem?.id ?? null;
+      const rec = getAdaptiveRecommendation(currentId);
+      if (rec) {
+        practiceProblem({ problemId: rec.problem.id, topic: rec.problem.topic });
+      }
+    },
+    opts,
+  );
+  for (const [rating, btn] of srsButtons.entries()) {
+    btn.addEventListener(
+      "click",
+      () => {
+        if (srsPromptProblemId) {
+          rateProblemReview(srsPromptProblemId, rating);
+        }
+      },
+      opts,
+    );
+  }
+  exportBtn.addEventListener(
+    "click",
+    () => {
+      const payload = exportProgress();
+      const json = JSON.stringify(payload, null, 2);
+      try {
+        if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function") {
+          const blob = new Blob([json], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `christopia-study-progress-${state.todayDate}.json`;
+          a.click?.();
+          setTimeout(() => URL.revokeObjectURL?.(url), 1000);
+        }
+      } catch {
+        // Ignore download trigger issues in non-browser environments.
+      }
+      portabilityMessage = `Exported ${Object.keys(payload.problems).length} problem(s), ${
+        Object.keys(payload.reviews).length
+      } card(s), ${payload.history.length} event(s).`;
+      render();
+    },
+    opts,
+  );
+  importBtn.addEventListener(
+    "click",
+    () => {
+      importFileInput.value = "";
+      importFileInput.click?.();
+    },
+    opts,
+  );
+  importFileInput.addEventListener(
+    "change",
+    async () => {
+      const file = importFileInput.files?.[0];
+      if (!file) return;
+      if (typeof file.size === "number" && file.size > MAX_STUDY_EXPORT_BYTES) {
+        portabilityMessage = `Import failed: file exceeds ${MAX_STUDY_EXPORT_BYTES} byte limit.`;
+        render();
+        return;
+      }
+      try {
+        const rawText =
+          typeof file.text === "function"
+            ? await file.text()
+            : await new Response(file).text();
+        importProgressText(rawText);
+      } catch (err) {
+        portabilityMessage = `Import failed: ${err?.message || "Could not read selected file."}`;
+        render();
+      }
+    },
+    opts,
+  );
   resetBtn.addEventListener("click", () => reset(), opts);
   aiBtn.addEventListener("click", () => void handleCoachClick(), opts);
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    srsPromptProblemId = null;
     cancelAI({ clearOutput: true });
     ac.abort();
   }
@@ -1027,6 +1378,17 @@ export function initStudyPlan({
   return {
     recordHint,
     recordAttempt,
+    rateProblemReview,
+    promptReviewRating,
+    getAdaptiveRecommendation,
+    getContextualTools: (topicId, problemId = null) =>
+      getContextualToolsForTopic(topicId, problemId),
+    getContextualToolForQuery: (text) => getContextualToolForQuery(text),
+    getHintLadderInfo: (problem, hintsRevealed, attempts) =>
+      getHintLadderInfo(problem, hintsRevealed, attempts),
+    getDifficultyInfo,
+    exportProgress,
+    importProgressText,
     startRecommendedProblem,
     onHomeAIDisconnect,
     cancelAI,
@@ -1037,6 +1399,7 @@ export function initStudyPlan({
       topics: [...state.topics],
       solvedTodayIds: [...state.solvedTodayIds],
       problems: structuredClone(state.problems),
+      reviews: structuredClone(state.reviews),
       history: structuredClone(state.history),
     }),
   };
