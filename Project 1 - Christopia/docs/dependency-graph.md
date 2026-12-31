@@ -10,11 +10,11 @@
 flowchart LR
   layer_html["HTML Entry Points (24 pages)"]
   layer_bundles["bundles/* (65 files)"]
-  layer_apps["apps/* (119 modules)"]
+  layer_apps["apps/* (120 modules)"]
   layer_core["core/* (13 modules)"]
   layer_shared["shared/* (11 modules)"]
   layer_server["christopia-server/src (12 modules)"]
-  layer_apps -->|"28 static"| layer_core
+  layer_apps -->|"29 static"| layer_core
   layer_apps -.->|"3 dynamic"| layer_core
   layer_apps -->|"68 static"| layer_shared
   layer_apps -.->|"1 dynamic"| layer_shared
@@ -35,7 +35,7 @@ flowchart LR
     app_assistant["apps/assistant (8)"]
     app_computer_science["apps/computer-science (9)"]
     app_desktop["apps/desktop (11)"]
-    app_drive["apps/drive (6)"]
+    app_drive["apps/drive (7)"]
     app_experiments["apps/experiments (7)"]
     app_labs["apps/labs (36)"]
     app_mathematics["apps/mathematics (5)"]
@@ -114,10 +114,10 @@ flowchart LR
 | Check / Metric | Count | Status |
 | --- | ---: | --- |
 | HTML entry points | 24 | Info |
-| Site JS modules (`apps/` + `core/` + `shared/`) | 143 | Info |
+| Site JS modules (`apps/` + `core/` + `shared/`) | 144 | Info |
 | Server modules (`christopia-server/src/`) | 12 | Info |
 | HTML script edges (first-party) | 24 | Info |
-| Static JS/MJS edges (site / server) | 276 (253 / 23) | Info |
+| Static JS/MJS edges (site / server) | 279 (256 / 23) | Info |
 | Dynamic JS/MJS edges (site / server) | 59 (58 / 1) | Info |
 | Web Worker edges | 2 | Info |
 | Module-relative CSS/vendor URL edges | 17 | Info |
@@ -139,7 +139,7 @@ flowchart LR
 | `apps/assistant` | apps | 8 | 17 | 5 | 0 | 2 | 12 |
 | `apps/computer-science` | apps | 9 | 16 | 5 | 1 | 0 | 28 |
 | `apps/desktop` | apps | 11 | 24 | 8 | 0 | 1 | 14 |
-| `apps/drive` | apps | 6 | 18 | 1 | 0 | 0 | 6 |
+| `apps/drive` | apps | 7 | 21 | 1 | 0 | 0 | 8 |
 | `apps/experiments` | apps | 7 | 25 | 0 | 0 | 0 | 10 |
 | `apps/home` | apps | 1 | 4 | 1 | 0 | 0 | 1 |
 | `apps/labs` | apps | 36 | 63 | 24 | 1 | 0 | 94 |
@@ -150,7 +150,7 @@ flowchart LR
 | `christopia-server/src` | server | 12 | 23 | 1 | 0 | 0 | 22 |
 | `core/networking` | core | 3 | 5 | 0 | 0 | 0 | 14 |
 | `core/offline` | core | 1 | 0 | 0 | 0 | 0 | 1 |
-| `core/security` | core | 2 | 4 | 0 | 0 | 0 | 4 |
+| `core/security` | core | 2 | 4 | 0 | 0 | 0 | 5 |
 | `core/shell` | core | 5 | 5 | 3 | 0 | 0 | 43 |
 | `core/storage` | core | 2 | 2 | 0 | 0 | 0 | 12 |
 | `shared/components` | shared | 3 | 0 | 0 | 0 | 0 | 20 |
@@ -210,7 +210,7 @@ flowchart LR
 | `apps/desktop` | `core/storage` | 0 | 1 | 0 | 0 | 1 |
 | `apps/desktop` | `shared/components` | 5 | 0 | 0 | 0 | 5 |
 | `apps/desktop` | `shared/contracts` | 7 | 0 | 0 | 0 | 7 |
-| `apps/drive` | `core/security` | 3 | 0 | 0 | 0 | 3 |
+| `apps/drive` | `core/security` | 4 | 0 | 0 | 0 | 4 |
 | `apps/drive` | `core/storage` | 1 | 0 | 0 | 0 | 1 |
 | `apps/drive` | `shared/components` | 3 | 0 | 0 | 0 | 3 |
 | `apps/drive` | `shared/contracts` | 5 | 0 | 0 | 0 | 5 |
@@ -281,7 +281,7 @@ flowchart LR
 | `apps/labs/cs.js` | 12 | 12 | 0 | 0 |
 | `apps/labs/math.js` | 12 | 12 | 0 | 0 |
 | `apps/desktop/desktop.js` | 12 | 9 | 3 | 0 |
-| `apps/drive/drive-ui.js` | 8 | 7 | 1 | 0 |
+| `apps/drive/drive-ui.js` | 9 | 8 | 1 | 0 |
 | `apps/experiments/experiment-editor.js` | 7 | 7 | 0 | 0 |
 | `apps/desktop/files.js` | 7 | 3 | 4 | 0 |
 | `apps/desktop/controls.js` | 6 | 6 | 0 | 0 |
@@ -292,7 +292,7 @@ flowchart LR
 
 ### Production Bundles (`bundles/`)
 
-Detected 65 bundle file(s) (51 JS, 14 CSS, 4043328 bytes / 3948.56 KiB total).
+Detected 65 bundle file(s) (51 JS, 14 CSS, 4221912 bytes / 4122.96 KiB total).
 
 | Bundle File | Type | Bytes | KiB |
 | --- | --- | ---: | ---: |
@@ -300,24 +300,24 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4043328 bytes / 3948.56 KiB total).
 | `bundles/chunks/arcade-draw-view.js` | `.js` | 55704 | 54.40 |
 | `bundles/chunks/arcade-puzzle-view.js` | `.js` | 83456 | 81.50 |
 | `bundles/chunks/arcade-simulation-view.js` | `.js` | 57411 | 56.07 |
-| `bundles/chunks/assistant-actions.js` | `.js` | 119848 | 117.04 |
+| `bundles/chunks/assistant-actions.js` | `.js` | 135847 | 132.66 |
 | `bundles/chunks/cs-documents.js` | `.js` | 48798 | 47.65 |
 | `bundles/chunks/desktop-command-palette.js` | `.js` | 4595 | 4.49 |
 | `bundles/chunks/desktop-named-layouts.js` | `.js` | 5772 | 5.64 |
 | `bundles/chunks/desktop-widgets.js` | `.js` | 30442 | 29.73 |
 | `bundles/chunks/drive-preview.js` | `.js` | 39945 | 39.01 |
-| `bundles/chunks/drive-store.js` | `.js` | 34324 | 33.52 |
-| `bundles/chunks/drive-sync.js` | `.js` | 50875 | 49.68 |
-| `bundles/chunks/drive-ui.js` | `.js` | 145081 | 141.68 |
-| `bundles/chunks/experiments.js` | `.js` | 346537 | 338.42 |
+| `bundles/chunks/drive-store.js` | `.js` | 50587 | 49.40 |
+| `bundles/chunks/drive-sync.js` | `.js` | 66874 | 65.31 |
+| `bundles/chunks/drive-ui.js` | `.js` | 227407 | 222.08 |
+| `bundles/chunks/experiments.js` | `.js` | 362536 | 354.04 |
 | `bundles/chunks/labs-cs-catalog.js` | `.js` | 11029 | 10.77 |
 | `bundles/chunks/labs-math-catalog.js` | `.js` | 7103 | 6.94 |
 | `bundles/chunks/math-documents.js` | `.js` | 37196 | 36.32 |
-| `bundles/chunks/media-gallery.js` | `.js` | 189456 | 185.02 |
+| `bundles/chunks/media-gallery.js` | `.js` | 205455 | 200.64 |
 | `bundles/chunks/media-music.js` | `.js` | 48378 | 47.24 |
 | `bundles/chunks/media-tv.js` | `.js` | 31236 | 30.50 |
 | `bundles/chunks/offline.js` | `.js` | 14023 | 13.69 |
-| `bundles/chunks/online-sharing.js` | `.js` | 142184 | 138.85 |
+| `bundles/chunks/online-sharing.js` | `.js` | 158183 | 154.48 |
 | `bundles/chunks/records.js` | `.js` | 23801 | 23.24 |
 | `bundles/chunks/services.js` | `.js` | 48797 | 47.65 |
 | `bundles/chunks/stickers.js` | `.js` | 1020 | 1.00 |

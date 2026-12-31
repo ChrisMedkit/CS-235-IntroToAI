@@ -5,11 +5,13 @@ import { isPlainObject } from "../../shared/utilities/guards.js";
 
 export const DRIVE_DB_NAME = "christopia-drive";
 export const DRIVE_DB_VERSION = 2;
+export const MAX_REVISIONS_PER_ITEM = 50;
 
 const ITEMS_STORE = "items";
 const REVISIONS_STORE = "revisions";
 const SYNC_META_STORE = "sync_meta";
 const ALLOWED_PATCH_KEYS = new Set(["name", "parentId", "record", "trashed"]);
+const utf8Encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
 
 /**
  * Error thrown by Drive store operations with a stable machine-readable `code`.
@@ -176,6 +178,136 @@ function safeCloneItem(row) {
   } catch {
     return null;
   }
+}
+
+function isValidStoredRevisionShape(entry) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  if (typeof entry.key !== "string" || entry.key.length === 0) return false;
+  if (typeof entry.itemId !== "string" || entry.itemId.length === 0) return false;
+  if (
+    typeof entry.revision !== "number" ||
+    !Number.isInteger(entry.revision) ||
+    entry.revision < 1
+  ) {
+    return false;
+  }
+  if (entry.key !== `${entry.itemId}:${entry.revision}`) return false;
+  if (typeof entry.name !== "string" || entry.name.trim().length === 0) return false;
+  if (
+    entry.parentId !== null &&
+    (typeof entry.parentId !== "string" || entry.parentId.length === 0)
+  ) {
+    return false;
+  }
+  if (entry.record !== null && !isPlainObject(entry.record)) return false;
+  if (typeof entry.createdAt !== "number" || !Number.isFinite(entry.createdAt)) return false;
+  if (typeof entry.updatedAt !== "number" || !Number.isFinite(entry.updatedAt)) return false;
+  return true;
+}
+
+function safeCloneRevision(row) {
+  if (!isValidStoredRevisionShape(row)) return null;
+  try {
+    return toPublicRevision(row);
+  } catch {
+    return null;
+  }
+}
+
+function estimateRowBytes(row) {
+  try {
+    const json = JSON.stringify(row);
+    if (typeof json !== "string") return 0;
+    return utf8Encoder ? utf8Encoder.encode(json).length : json.length;
+  } catch {
+    return 0;
+  }
+}
+
+function pruneItemRevisions(revisionsStore, runReq, itemId, currentRevision, onDone = null) {
+  const req = hasName(revisionsStore.indexNames, "itemId")
+    ? revisionsStore.index("itemId").getAll(itemId)
+    : revisionsStore.getAll();
+
+  runReq(req, (rows) => {
+    const matching = [];
+    for (const entry of rows ?? []) {
+      if (!entry || typeof entry !== "object" || entry.itemId !== itemId) continue;
+      matching.push(entry);
+    }
+    if (matching.length <= MAX_REVISIONS_PER_ITEM) {
+      onDone?.();
+      return;
+    }
+
+    const keepKeys = new Set();
+    const numericEntries = [];
+    for (const entry of matching) {
+      if (typeof entry.key !== "string" || entry.key.length === 0) continue;
+      if (entry.revision === 1 || entry.revision === currentRevision) {
+        keepKeys.add(entry.key);
+      }
+      if (typeof entry.revision === "number" && Number.isInteger(entry.revision) && entry.revision >= 1) {
+        numericEntries.push(entry);
+      }
+    }
+
+    numericEntries.sort((a, b) => b.revision - a.revision);
+    for (const entry of numericEntries) {
+      if (keepKeys.size >= MAX_REVISIONS_PER_ITEM) break;
+      keepKeys.add(entry.key);
+    }
+
+    const keysToDelete = [];
+    for (const entry of matching) {
+      if (typeof entry.key === "string" && entry.key.length > 0 && !keepKeys.has(entry.key)) {
+        keysToDelete.push(entry.key);
+      }
+    }
+
+    if (keysToDelete.length === 0) {
+      onDone?.();
+      return;
+    }
+
+    let remaining = keysToDelete.length;
+    const onDeleteDone = () => {
+      remaining -= 1;
+      if (remaining === 0) onDone?.();
+    };
+    for (const key of keysToDelete) {
+      runReq(revisionsStore.delete(key), onDeleteDone);
+    }
+  });
+}
+
+function wouldCreateCycle(itemId, candidateParent, byId) {
+  let cursor = candidateParent;
+  const visited = new Set([itemId]);
+  while (cursor) {
+    if (visited.has(cursor.id)) return true;
+    visited.add(cursor.id);
+    cursor = cursor.parentId !== null ? byId.get(cursor.parentId) : null;
+  }
+  return false;
+}
+
+function generateRevisionCopyName(baseName, targetRevision, parentId, items) {
+  const taken = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.name !== "string") {
+      continue;
+    }
+    if (item.trashed) continue;
+    if (item.parentId === parentId) taken.add(normalizeName(item.name));
+  }
+  const first = `${baseName} (rev ${targetRevision})`;
+  if (!taken.has(normalizeName(first))) return first;
+  for (let i = 2; i < 10000; i++) {
+    const candidate = `${baseName} (rev ${targetRevision} ${i})`;
+    if (!taken.has(normalizeName(candidate))) return candidate;
+  }
+  return `${baseName} (rev ${targetRevision} ${Date.now()})`;
 }
 
 function cloneItem(item) {
@@ -916,7 +1048,13 @@ export async function update(id, expectedRevision, patch) {
 
         for (const { item, cascadeParentId } of allUpdated) {
           runReq(itemsStore.put(item), onWriteDone);
-          runReq(revisionsStore.put(toRevisionRecord(item, cascadeParentId)), onWriteDone);
+          if (item.revision > MAX_REVISIONS_PER_ITEM) {
+            runReq(revisionsStore.put(toRevisionRecord(item, cascadeParentId)), () => {
+              pruneItemRevisions(revisionsStore, runReq, item.id, item.revision, onWriteDone);
+            });
+          } else {
+            runReq(revisionsStore.put(toRevisionRecord(item, cascadeParentId)), onWriteDone);
+          }
         }
       };
 
@@ -985,6 +1123,551 @@ export async function history(id) {
       }
       entries.sort((a, b) => a.revision - b.revision);
       setResult(entries);
+    });
+  });
+}
+
+/**
+ * Restore an item to a previous revision snapshot by writing a new monotonic revision.
+ * @param {string} id
+ * @param {number} expectedRevision
+ * @param {number} targetRevision
+ * @param {{restoreName?: boolean, restoreParent?: boolean}} [options]
+ * @returns {Promise<DriveItem>}
+ */
+export async function restoreRevision(
+  id,
+  expectedRevision,
+  targetRevision,
+  options = {},
+) {
+  if (typeof id !== "string" || id.length === 0) {
+    throw new DriveError("VALIDATION_ERROR", "Item id must be a non-empty string.");
+  }
+  if (typeof expectedRevision !== "number" || !Number.isInteger(expectedRevision)) {
+    throw new DriveError("VALIDATION_ERROR", "expectedRevision must be an integer.");
+  }
+  if (
+    typeof targetRevision !== "number" ||
+    !Number.isInteger(targetRevision) ||
+    targetRevision < 1
+  ) {
+    throw new DriveError("VALIDATION_ERROR", "targetRevision must be a positive integer.");
+  }
+  if (options !== undefined && !isPlainObject(options)) {
+    throw new DriveError("VALIDATION_ERROR", "restoreRevision() options must be a plain object.");
+  }
+  const { restoreName = true, restoreParent = false } = options ?? {};
+  if (typeof restoreName !== "boolean" || typeof restoreParent !== "boolean") {
+    throw new DriveError("VALIDATION_ERROR", "restoreName and restoreParent must be booleans.");
+  }
+
+  return runTransaction([ITEMS_STORE, REVISIONS_STORE], "readwrite", (tx, runReq, setResult) => {
+    const itemsStore = tx.objectStore(ITEMS_STORE);
+    const revisionsStore = tx.objectStore(REVISIONS_STORE);
+
+    let items = null;
+    let targetRev = null;
+    let readsRemaining = 2;
+
+    const onReadsDone = () => {
+      readsRemaining -= 1;
+      if (readsRemaining !== 0) return;
+
+      const byId = new Map();
+      for (const row of items) {
+        if (isValidStoredItemShape(row)) byId.set(row.id, row);
+      }
+
+      const existing = byId.get(id);
+      if (!existing) {
+        throw new DriveError("NOT_FOUND", `Item not found: ${id}`);
+      }
+      if (existing.revision !== expectedRevision) {
+        throw new DriveError(
+          "CONFLICT",
+          `Revision conflict for "${existing.name}": expected ${expectedRevision}, got ${existing.revision}.`,
+        );
+      }
+      if (existing.trashed) {
+        throw new DriveError(
+          "VALIDATION_ERROR",
+          `Cannot restore a revision of trashed item "${existing.name}". Restore it from Trash first.`,
+        );
+      }
+
+      if (
+        !targetRev ||
+        !isValidStoredRevisionShape(targetRev) ||
+        targetRev.itemId !== id ||
+        targetRev.revision !== targetRevision
+      ) {
+        throw new DriveError("NOT_FOUND", `Revision ${targetRevision} not found for item: ${id}`);
+      }
+
+      if ((existing.record === null) !== (targetRev.record === null)) {
+        throw new DriveError(
+          "VALIDATION_ERROR",
+          "Target revision kind does not match the current item kind.",
+        );
+      }
+
+      const nextRecord = validateRecord(targetRev.record);
+      const nextName = restoreName ? validateName(targetRev.name) : existing.name;
+
+      let nextParentId = existing.parentId;
+      if (restoreParent) {
+        if (targetRev.parentId === null) {
+          nextParentId = null;
+        } else {
+          const candidateParent = byId.get(targetRev.parentId);
+          const validParent =
+            candidateParent &&
+            candidateParent.record === null &&
+            !candidateParent.trashed &&
+            !wouldCreateCycle(existing.id, candidateParent, byId);
+          nextParentId = validParent ? targetRev.parentId : null;
+        }
+      }
+
+      const nextRevision = existing.revision + 1;
+      const now = Math.max(Date.now(), existing.updatedAt);
+      const updated = {
+        id: existing.id,
+        name: nextName,
+        parentId: nextParentId,
+        record: nextRecord,
+        trashed: false,
+        revision: nextRevision,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+      };
+
+      assertNoActiveDuplicate(items, updated, new Set([existing.id]));
+
+      let pendingWrites = 2;
+      const onWriteDone = () => {
+        pendingWrites -= 1;
+        if (pendingWrites === 0) setResult(cloneItem(updated));
+      };
+
+      runReq(itemsStore.put(updated), onWriteDone);
+      if (updated.revision > MAX_REVISIONS_PER_ITEM) {
+        runReq(revisionsStore.put(toRevisionRecord(updated, null)), () => {
+          pruneItemRevisions(revisionsStore, runReq, updated.id, updated.revision, onWriteDone);
+        });
+      } else {
+        runReq(revisionsStore.put(toRevisionRecord(updated, null)), onWriteDone);
+      }
+    };
+
+    runReq(itemsStore.getAll(), (rows) => {
+      items = rows ?? [];
+      onReadsDone();
+    });
+    runReq(revisionsStore.get(`${id}:${targetRevision}`), (row) => {
+      targetRev = row ?? null;
+      onReadsDone();
+    });
+  });
+}
+
+/**
+ * Restore a file's revision snapshot as a brand-new item at revision 1.
+ * @param {string} id
+ * @param {number} targetRevision
+ * @param {{name?: string, parentId?: string|null}} [options]
+ * @returns {Promise<DriveItem>}
+ */
+export async function restoreRevisionAsCopy(id, targetRevision, options = {}) {
+  if (typeof id !== "string" || id.length === 0) {
+    throw new DriveError("VALIDATION_ERROR", "Item id must be a non-empty string.");
+  }
+  if (
+    typeof targetRevision !== "number" ||
+    !Number.isInteger(targetRevision) ||
+    targetRevision < 1
+  ) {
+    throw new DriveError("VALIDATION_ERROR", "targetRevision must be a positive integer.");
+  }
+  if (options !== undefined && !isPlainObject(options)) {
+    throw new DriveError(
+      "VALIDATION_ERROR",
+      "restoreRevisionAsCopy() options must be a plain object.",
+    );
+  }
+  const hasExplicitName = options !== undefined && Object.hasOwn(options, "name") && options.name !== undefined;
+  const hasExplicitParent =
+    options !== undefined && Object.hasOwn(options, "parentId") && options.parentId !== undefined;
+  const explicitName = hasExplicitName ? validateName(options.name) : undefined;
+  const explicitParentId = hasExplicitParent ? validateParentId(options.parentId) : undefined;
+
+  return runTransaction([ITEMS_STORE, REVISIONS_STORE], "readwrite", (tx, runReq, setResult) => {
+    const itemsStore = tx.objectStore(ITEMS_STORE);
+    const revisionsStore = tx.objectStore(REVISIONS_STORE);
+
+    let items = null;
+    let targetRev = null;
+    let readsRemaining = 2;
+
+    const onReadsDone = () => {
+      readsRemaining -= 1;
+      if (readsRemaining !== 0) return;
+
+      if (
+        !targetRev ||
+        !isValidStoredRevisionShape(targetRev) ||
+        targetRev.itemId !== id ||
+        targetRev.revision !== targetRevision
+      ) {
+        throw new DriveError("NOT_FOUND", `Revision ${targetRevision} not found for item: ${id}`);
+      }
+      if (targetRev.record === null) {
+        throw new DriveError(
+          "VALIDATION_ERROR",
+          "Folder snapshots cannot be restored as a file copy.",
+        );
+      }
+
+      const cleanRecord = validateRecord(targetRev.record);
+      const byId = new Map();
+      for (const row of items) {
+        if (isValidStoredItemShape(row)) byId.set(row.id, row);
+      }
+
+      let resolvedParentId = null;
+      if (hasExplicitParent) {
+        resolvedParentId = explicitParentId;
+      } else {
+        const current = byId.get(id);
+        if (current && !current.trashed && current.parentId !== null) {
+          const parent = byId.get(current.parentId);
+          resolvedParentId = parent && parent.record === null && !parent.trashed ? current.parentId : null;
+        }
+      }
+
+      const resolvedName = hasExplicitName
+        ? explicitName
+        : generateRevisionCopyName(
+            validateName(targetRev.name),
+            targetRevision,
+            resolvedParentId,
+            items,
+          );
+
+      const created = prepareCreateItem(
+        items,
+        byId,
+        { name: resolvedName, parentId: resolvedParentId, record: cleanRecord },
+        Date.now(),
+      );
+
+      let pendingWrites = 2;
+      const onWriteDone = () => {
+        pendingWrites -= 1;
+        if (pendingWrites === 0) setResult(cloneItem(created));
+      };
+
+      runReq(itemsStore.put(created), onWriteDone);
+      runReq(revisionsStore.put(toRevisionRecord(created, null)), onWriteDone);
+    };
+
+    runReq(itemsStore.getAll(), (rows) => {
+      items = rows ?? [];
+      onReadsDone();
+    });
+    runReq(revisionsStore.get(`${id}:${targetRevision}`), (row) => {
+      targetRev = row ?? null;
+      onReadsDone();
+    });
+  });
+}
+
+/**
+ * Inspect Drive storage health across items and revisions without mutating storage.
+ * @returns {Promise<{activeCount: number, trashedCount: number, folderCount: number, fileCount: number, revisionCount: number, corruptItemCount: number, corruptRevisionCount: number, orphanedRevisionCount: number, approxBytes: number, latestUpdatedAt: number|null}>}
+ */
+export async function inspectHealth() {
+  return runTransaction([ITEMS_STORE, REVISIONS_STORE], "readonly", (tx, runReq, setResult) => {
+    const itemsStore = tx.objectStore(ITEMS_STORE);
+    const revisionsStore = tx.objectStore(REVISIONS_STORE);
+
+    let itemRows = null;
+    let revisionRows = null;
+    let readsRemaining = 2;
+
+    const onReadsDone = () => {
+      readsRemaining -= 1;
+      if (readsRemaining !== 0) return;
+
+      let activeCount = 0;
+      let trashedCount = 0;
+      let folderCount = 0;
+      let fileCount = 0;
+      let corruptItemCount = 0;
+      let approxBytes = 0;
+      let latestUpdatedAt = null;
+      const validItemIds = new Set();
+
+      for (const row of itemRows) {
+        approxBytes += estimateRowBytes(row);
+        const cloned = safeCloneItem(row);
+        if (!cloned) {
+          corruptItemCount += 1;
+          continue;
+        }
+        validItemIds.add(cloned.id);
+        if (cloned.trashed) {
+          trashedCount += 1;
+        } else {
+          activeCount += 1;
+          if (cloned.record === null) folderCount += 1;
+          else fileCount += 1;
+        }
+        if (latestUpdatedAt === null || cloned.updatedAt > latestUpdatedAt) {
+          latestUpdatedAt = cloned.updatedAt;
+        }
+      }
+
+      let revisionCount = 0;
+      let corruptRevisionCount = 0;
+      let orphanedRevisionCount = 0;
+
+      for (const row of revisionRows) {
+        approxBytes += estimateRowBytes(row);
+        const cloned = safeCloneRevision(row);
+        if (!cloned) {
+          corruptRevisionCount += 1;
+          continue;
+        }
+        revisionCount += 1;
+        if (!validItemIds.has(cloned.itemId)) {
+          orphanedRevisionCount += 1;
+        }
+      }
+
+      setResult({
+        activeCount,
+        trashedCount,
+        folderCount,
+        fileCount,
+        revisionCount,
+        corruptItemCount,
+        corruptRevisionCount,
+        orphanedRevisionCount,
+        approxBytes,
+        latestUpdatedAt,
+      });
+    };
+
+    runReq(itemsStore.getAll(), (rows) => {
+      itemRows = rows ?? [];
+      onReadsDone();
+    });
+    runReq(revisionsStore.getAll(), (rows) => {
+      revisionRows = rows ?? [];
+      onReadsDone();
+    });
+  });
+}
+
+/**
+ * Permanently delete trashed items and all of their revisions in a single atomic transaction.
+ * Fails closed with VALIDATION_ERROR if `ids` includes any active (non-trashed) item.
+ * @param {string[]|null} [ids]
+ * @returns {Promise<{purgedItemCount: number, purgedRevisionCount: number, purgedIds: string[]}>}
+ */
+export async function purgeTrashed(ids = null) {
+  let targetIds = null;
+  if (ids !== null) {
+    if (!Array.isArray(ids)) {
+      throw new DriveError("VALIDATION_ERROR", "purgeTrashed() ids must be null or an array of IDs.");
+    }
+    const seen = new Set();
+    targetIds = [];
+    for (const id of ids) {
+      if (typeof id !== "string" || id.length === 0) {
+        throw new DriveError("VALIDATION_ERROR", "purgeTrashed() ids must contain non-empty strings.");
+      }
+      if (!seen.has(id)) {
+        seen.add(id);
+        targetIds.push(id);
+      }
+    }
+  }
+
+  return runTransaction([ITEMS_STORE, REVISIONS_STORE], "readwrite", (tx, runReq, setResult) => {
+    const itemsStore = tx.objectStore(ITEMS_STORE);
+    const revisionsStore = tx.objectStore(REVISIONS_STORE);
+
+    let itemRows = null;
+    let revisionRows = null;
+    let readsRemaining = 2;
+
+    const onReadsDone = () => {
+      readsRemaining -= 1;
+      if (readsRemaining !== 0) return;
+
+      const rawById = new Map();
+      const validById = new Map();
+      for (const row of itemRows) {
+        if (row && typeof row === "object" && typeof row.id === "string" && row.id.length > 0) {
+          rawById.set(row.id, row);
+        }
+        const cloned = safeCloneItem(row);
+        if (cloned) validById.set(cloned.id, cloned);
+      }
+
+      const toPurge = [];
+      if (targetIds === null) {
+        for (const item of validById.values()) {
+          if (item.trashed) toPurge.push(item);
+        }
+      } else {
+        for (const id of targetIds) {
+          const raw = rawById.get(id);
+          if (raw && !raw.trashed) {
+            throw new DriveError(
+              "VALIDATION_ERROR",
+              `Cannot permanently delete active item "${typeof raw.name === "string" ? raw.name : id}". Move it to Trash first.`,
+            );
+          }
+          const valid = validById.get(id);
+          if (valid && valid.trashed) {
+            toPurge.push(valid);
+          }
+        }
+      }
+
+      const purgedIds = toPurge.map((item) => item.id);
+      const purgedIdSet = new Set(purgedIds);
+      const revKeysToDelete = [];
+      for (const row of revisionRows) {
+        if (
+          row &&
+          typeof row === "object" &&
+          purgedIdSet.has(row.itemId) &&
+          typeof row.key === "string" &&
+          row.key.length > 0
+        ) {
+          revKeysToDelete.push(row.key);
+        }
+      }
+
+      const totalDeletes = purgedIds.length + revKeysToDelete.length;
+      const summary = {
+        purgedItemCount: purgedIds.length,
+        purgedRevisionCount: revKeysToDelete.length,
+        purgedIds,
+      };
+      if (totalDeletes === 0) {
+        setResult(summary);
+        return;
+      }
+
+      let remaining = totalDeletes;
+      const onDeleteDone = () => {
+        remaining -= 1;
+        if (remaining === 0) setResult(summary);
+      };
+
+      for (const id of purgedIds) {
+        runReq(itemsStore.delete(id), onDeleteDone);
+      }
+      for (const key of revKeysToDelete) {
+        runReq(revisionsStore.delete(key), onDeleteDone);
+      }
+    };
+
+    runReq(itemsStore.getAll(), (rows) => {
+      itemRows = rows ?? [];
+      onReadsDone();
+    });
+    runReq(revisionsStore.getAll(), (rows) => {
+      revisionRows = rows ?? [];
+      onReadsDone();
+    });
+  });
+}
+
+/**
+ * Atomically delete corrupt item rows, corrupt revision rows, and orphaned revisions
+ * (revisions whose itemId does not belong to any valid stored item).
+ * @returns {Promise<{removedCorruptItems: number, removedCorruptRevisions: number, removedOrphanedRevisions: number}>}
+ */
+export async function purgeCorruptRows() {
+  return runTransaction([ITEMS_STORE, REVISIONS_STORE], "readwrite", (tx, runReq, setResult) => {
+    const itemsStore = tx.objectStore(ITEMS_STORE);
+    const revisionsStore = tx.objectStore(REVISIONS_STORE);
+
+    let itemRows = null;
+    let revisionRows = null;
+    let readsRemaining = 2;
+
+    const onReadsDone = () => {
+      readsRemaining -= 1;
+      if (readsRemaining !== 0) return;
+
+      const validItemIds = new Set();
+      const corruptItemKeys = [];
+      for (const row of itemRows) {
+        const cloned = safeCloneItem(row);
+        if (cloned) {
+          validItemIds.add(cloned.id);
+        } else if (row && typeof row === "object" && row.id !== undefined && row.id !== null) {
+          corruptItemKeys.push(row.id);
+        }
+      }
+
+      const corruptRevisionKeys = [];
+      const orphanedRevisionKeys = [];
+      for (const row of revisionRows) {
+        const cloned = safeCloneRevision(row);
+        if (!cloned) {
+          if (row && typeof row === "object" && row.key !== undefined && row.key !== null) {
+            corruptRevisionKeys.push(row.key);
+          }
+        } else if (!validItemIds.has(cloned.itemId)) {
+          orphanedRevisionKeys.push(row.key);
+        }
+      }
+
+      const summary = {
+        removedCorruptItems: corruptItemKeys.length,
+        removedCorruptRevisions: corruptRevisionKeys.length,
+        removedOrphanedRevisions: orphanedRevisionKeys.length,
+      };
+      const totalDeletes =
+        corruptItemKeys.length + corruptRevisionKeys.length + orphanedRevisionKeys.length;
+      if (totalDeletes === 0) {
+        setResult(summary);
+        return;
+      }
+
+      let remaining = totalDeletes;
+      const onDeleteDone = () => {
+        remaining -= 1;
+        if (remaining === 0) setResult(summary);
+      };
+
+      for (const id of corruptItemKeys) {
+        runReq(itemsStore.delete(id), onDeleteDone);
+      }
+      for (const key of corruptRevisionKeys) {
+        runReq(revisionsStore.delete(key), onDeleteDone);
+      }
+      for (const key of orphanedRevisionKeys) {
+        runReq(revisionsStore.delete(key), onDeleteDone);
+      }
+    };
+
+    runReq(itemsStore.getAll(), (rows) => {
+      itemRows = rows ?? [];
+      onReadsDone();
+    });
+    runReq(revisionsStore.getAll(), (rows) => {
+      revisionRows = rows ?? [];
+      onReadsDone();
     });
   });
 }
@@ -1298,7 +1981,13 @@ export async function applySyncedUpdate({ serverKey, remoteItem, serverRevision,
 
         for (const { item, cascadeParentId } of writes) {
           runReq(itemsStore.put(item), onWriteDone);
-          runReq(revisionsStore.put(toRevisionRecord(item, cascadeParentId)), onWriteDone);
+          if (item.revision > MAX_REVISIONS_PER_ITEM) {
+            runReq(revisionsStore.put(toRevisionRecord(item, cascadeParentId)), () => {
+              pruneItemRevisions(revisionsStore, runReq, item.id, item.revision, onWriteDone);
+            });
+          } else {
+            runReq(revisionsStore.put(toRevisionRecord(item, cascadeParentId)), onWriteDone);
+          }
         }
         runReq(metaStore.put(nextMeta), onWriteDone);
       };

@@ -9,6 +9,8 @@ import {
   create,
   update,
   history,
+  restoreRevision,
+  restoreRevisionAsCopy,
   getSyncMeta,
 } from "../core/storage/drive-store.js";
 import { syncDrive } from "../core/networking/drive-sync.js";
@@ -483,4 +485,55 @@ test("Drive rejects redirected responses before reading their content", async ()
       { code: "SYNC_HTTP_ERROR", message: /redirect/i });
     assert.equal(read, false);
   }
+});
+
+test("restoring a prior revision locally uploads a new monotonic revision cleanly during syncDrive", async () => {
+  const server = makeMockSyncServer();
+  globalThis.fetch = server.fetch;
+
+  const doc = await create({
+    name: "Lab Notes",
+    record: { version: 1, type: "note", data: { text: "initial version" } },
+  });
+  assert.deepEqual(
+    await syncDrive({ baseUrl: "https://drive.example.com", token: "secret-token" }),
+    { uploaded: 1, downloaded: 0, conflicts: 0 },
+  );
+
+  // Advance to rev 2 and sync.
+  const rev2 = await update(doc.id, 1, {
+    name: "Lab Notes (edited)",
+    record: { version: 1, type: "note", data: { text: "broken edit" } },
+  });
+  assert.deepEqual(
+    await syncDrive({ baseUrl: "https://drive.example.com", token: "secret-token" }),
+    { uploaded: 1, downloaded: 0, conflicts: 0 },
+  );
+  assert.equal(server.files.get(doc.id).revision, 2);
+
+  // Restore rev 1 locally -> produces monotonic local rev 3 with rev 1 content & name.
+  const restored = await restoreRevision(doc.id, rev2.revision, 1);
+  assert.equal(restored.revision, 3);
+  assert.equal(restored.name, "Lab Notes");
+  assert.equal(restored.record.data.text, "initial version");
+
+  // syncDrive uploads the restored monotonic revision with zero conflicts.
+  const syncRes = await syncDrive({ baseUrl: "https://drive.example.com", token: "secret-token" });
+  assert.deepEqual(syncRes, { uploaded: 1, downloaded: 0, conflicts: 0 });
+  assert.equal(server.files.get(doc.id).revision, 3);
+  assert.equal(server.files.get(doc.id).item.name, "Lab Notes");
+  assert.equal(server.files.get(doc.id).item.record.data.text, "initial version");
+
+  // Restoring rev 2 as an independent copy also uploads cleanly alongside the original.
+  const copy = await restoreRevisionAsCopy(doc.id, 2);
+  const copySync = await syncDrive({ baseUrl: "https://drive.example.com", token: "secret-token" });
+  assert.deepEqual(copySync, { uploaded: 1, downloaded: 0, conflicts: 0 });
+  assert.equal(server.files.size, 2);
+  assert.equal(server.files.get(copy.id).item.record.data.text, "broken edit");
+
+  // Subsequent sync is a clean no-op.
+  assert.deepEqual(
+    await syncDrive({ baseUrl: "https://drive.example.com", token: "secret-token" }),
+    { uploaded: 0, downloaded: 0, conflicts: 0 },
+  );
 });
