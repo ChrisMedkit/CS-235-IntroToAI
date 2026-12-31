@@ -4,6 +4,8 @@ export {
   THEMES,
   WALLPAPERS,
   TEXT_SIZES,
+  CLOCK_FORMATS,
+  MAX_QUICK_LAUNCH,
   defaultPreferences,
   sanitizePreferences,
   applyPreferencesAttributes,

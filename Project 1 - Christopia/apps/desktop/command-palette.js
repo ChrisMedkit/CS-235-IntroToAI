@@ -20,6 +20,15 @@ export function commandsFor(shell, controls, launchers) {
   for (let n = 1; n <= 4; n++) {
     add("Switch", "Desktop " + n, () => shell.switchWorkspace(n), "workspace");
   }
+  add("Window", "Cascade Windows", () => shell.cascadeWindows?.(), "arrange layout");
+  add("Window", "Tile Windows (Grid)", () => shell.tileWindows?.(undefined, "grid"), "arrange layout");
+  add("Window", "Tile Windows Side-by-Side", () => shell.tileWindows?.(undefined, "horizontal"), "arrange columns");
+  add("Window", "Tile Windows Stacked", () => shell.tileWindows?.(undefined, "vertical"), "arrange rows");
+  add("Window", "Restore Minimized Windows", () => shell.restoreAllMinimized?.(), "unminimize show");
+  add("Window", "Toggle Always on Top", () => {
+    const w = shell.active?.();
+    if (w) shell.pin?.(w);
+  }, "pin float top");
   add("Tools", "Drive", () => shell.openDrive(), "files");
   for (const [label, id] of [["Layouts","workspace-layouts"], ["Universe","universe-open"], ["Widgets","astra-widgets-open"]]) {
     add("Tools", label, () => launchers.getElementById(id)?.click());

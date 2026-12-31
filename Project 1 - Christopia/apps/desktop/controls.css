@@ -367,6 +367,8 @@ html[data-astra-contrast="high"] :is(
   .astra-theme-choice,
   .astra-wallpaper-choice,
   .astra-wallpaper-preview,
+  .astra-quick-launch-item,
+  .quick-launch-btn,
   .astra-folder-empty,
   .astra-sequence-window
 ) {
@@ -383,6 +385,8 @@ html[data-astra-contrast="high"] :is(a, a:visited, .icon-grid a, .icon-grid a:vi
 html[data-astra-contrast="high"] :is(
   button:hover,
   .button:hover,
+  .quick-launch-btn:hover,
+  .quick-launch-btn:focus-visible,
   .start-item:hover,
   .start-item:focus-visible,
   [aria-pressed="true"],
@@ -391,6 +395,10 @@ html[data-astra-contrast="high"] :is(
 ) {
   background: #005fcc !important;
   color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] .app-window[data-pinned="true"] {
+  border-color: #ffff00 !important;
 }
 
 html[data-astra-contrast="high"] :focus-visible,
@@ -884,6 +892,49 @@ html[data-astra-motion="reduce"] .sparkle {
   word-break: break-word;
 }
 
+/* ---------- Quick Launch & Taskbar Preferences ---------- */
+.astra-quick-launch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr));
+  gap: 6px;
+}
+
+.astra-quick-launch-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--bevel-in);
+  font: 11px/1.25 var(--font-ui);
+  cursor: pointer;
+}
+
+.astra-quick-launch-item input[type="checkbox"] {
+  position: static;
+  opacity: 1;
+  -webkit-appearance: auto;
+  appearance: auto;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+}
+
+.astra-quick-launch-item img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+.astra-quick-launch-item span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Bundled Apps Catalog ---------- */
 .astra-catalog-toolbar {
   display: flex;
@@ -1135,6 +1186,10 @@ html[data-astra-motion="reduce"] .sparkle {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .astra-quick-launch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  }
+
   .astra-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1234,7 +1289,8 @@ html[data-astra-motion="reduce"] .sparkle {
     padding: 4px 8px;
   }
 
-  .astra-dialog .field-row {
+  .astra-dialog .field-row,
+  .astra-quick-launch-item {
     align-items: center;
     min-height: 36px;
   }
@@ -1258,6 +1314,7 @@ html[data-astra-motion="reduce"] .sparkle {
   .astra-chooser-label,
   .astra-theme-choice-name,
   .astra-wallpaper-name,
+  .astra-quick-launch-item,
   .astra-catalog-tags,
   .astra-notify-meta,
   .astra-tm-table td::before
@@ -1289,4 +1346,20 @@ html[data-astra-motion="reduce"] .sparkle {
 
 :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .astra-wallpaper-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .astra-quick-launch-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr));
+}
+
+@media (min-width: 641px) and (pointer: fine) {
+  html[data-astra-taskbar="compact"] .astra-tray-btn {
+    height: auto;
+    min-height: 18px;
+    padding: 0 5px;
+    margin-right: 4px;
+  }
+  :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"])[data-astra-taskbar="compact"] .astra-tray-btn {
+    min-height: calc(18px * var(--astra-scale, 1));
+  }
 }

@@ -22,6 +22,27 @@ const SNAP_META = {
   "bottom-right": { label: "Snap bottom-right", rect: { x: 8, y: 7.25, width: 6.5, height: 5.25 } },
 };
 
+const ARRANGE_ACTIONS = [
+  {
+    id: "cascade",
+    label: "Cascade",
+    ariaLabel: "Cascade visible windows",
+    title: "Cascade visible windows (Alt+Shift+D)",
+  },
+  {
+    id: "tile",
+    label: "Tile",
+    ariaLabel: "Tile visible windows",
+    title: "Tile visible windows (Alt+Shift+G)",
+  },
+  {
+    id: "restore",
+    label: "Restore",
+    ariaLabel: "Restore minimized windows",
+    title: "Restore all minimized windows (Alt+Shift+R)",
+  },
+];
+
 function clampWorkspace(value) {
   const n = Number.parseInt(value, 10);
   return Number.isInteger(n) && n >= 1 && n <= WORKSPACE_COUNT ? n : 1;
@@ -220,14 +241,54 @@ export function installWorkspaceBar(shell, options = {}) {
   }
   snapGroup.addEventListener("keydown", (e) => handleGroupArrowNav(e, snapButtons), { signal });
 
-  bar.replaceChildren(switcher, moveWrap, snapGroup);
+  const arrangeGroup = doc.createElement("div");
+  arrangeGroup.className = "workspace-arrange-group";
+  arrangeGroup.setAttribute("role", "group");
+  arrangeGroup.setAttribute("aria-label", "Arrange windows");
+
+  const arrangeButtons = [];
+  const arrangeButtonsById = {};
+  for (const action of ARRANGE_ACTIONS) {
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "workspace-arrange-btn";
+    btn.setAttribute("data-workspace-arrange", action.id);
+    btn.setAttribute("aria-label", action.ariaLabel);
+    btn.title = action.title;
+    btn.textContent = action.label;
+    btn.addEventListener(
+      "click",
+      () => {
+        if (btn.disabled) return;
+        const ws = shell.workspace?.();
+        if (action.id === "cascade") shell.cascadeWindows?.(ws);
+        else if (action.id === "tile") shell.tileWindows?.(ws, "grid");
+        else if (action.id === "restore") shell.restoreAllMinimized?.(ws);
+        render();
+      },
+      { signal },
+    );
+    arrangeGroup.append(btn);
+    arrangeButtons.push(btn);
+    arrangeButtonsById[action.id] = btn;
+  }
+  arrangeGroup.addEventListener("keydown", (e) => handleGroupArrowNav(e, arrangeButtons), { signal });
+
+  bar.replaceChildren(switcher, moveWrap, snapGroup, arrangeGroup);
 
   function render() {
     const current = clampWorkspace(shell.workspace?.());
     const counts = new Array(WORKSPACE_COUNT).fill(0);
+    let visibleInCurrent = 0;
+    let minimizedInCurrent = 0;
     for (const appWin of getApps(shell)) {
       const ws = getWindowWorkspace(appWin, shell);
       counts[ws - 1] += 1;
+      if (ws === current) {
+        const isMinimized = Boolean(appWin?.hidden || appWin?.dataset?.minimized === "true");
+        if (isMinimized) minimizedInCurrent += 1;
+        else visibleInCurrent += 1;
+      }
     }
 
     for (let i = 0; i < WORKSPACE_COUNT; i++) {
@@ -252,6 +313,16 @@ export function installWorkspaceBar(shell, options = {}) {
     const snapAllowed = Boolean(shell.canSnap?.());
     for (const btn of snapButtons) {
       btn.disabled = !snapAllowed;
+    }
+
+    if (arrangeButtonsById.cascade) {
+      arrangeButtonsById.cascade.disabled = !snapAllowed || visibleInCurrent < 1;
+    }
+    if (arrangeButtonsById.tile) {
+      arrangeButtonsById.tile.disabled = !snapAllowed || visibleInCurrent < 1;
+    }
+    if (arrangeButtonsById.restore) {
+      arrangeButtonsById.restore.disabled = minimizedInCurrent < 1;
     }
   }
 

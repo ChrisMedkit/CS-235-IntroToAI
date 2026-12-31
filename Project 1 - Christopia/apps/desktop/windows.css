@@ -87,6 +87,34 @@ body:has(.desktop.has-many-apps) .taskbar {
     var(--shadow);
 }
 
+.app-window[data-pinned="true"] {
+  box-shadow:
+    var(--bevel-out),
+    0 0 0 2px var(--accent-strong, #0b5f8f),
+    var(--shadow);
+}
+
+.app-window[data-pinned="true"] > .title-bar {
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.55);
+}
+
+.app-window[data-pinned="true"]:not(:has(.app-pin-badge)) > .title-bar::before,
+.app-pin-badge {
+  flex: none;
+  padding: 1px 4px;
+  margin-right: 2px;
+  background: rgb(255 255 255 / 0.22);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  color: #ffffff;
+  font: 700 9px/1.1 var(--font-ui);
+  letter-spacing: 0.04em;
+}
+
+.app-window[data-pinned="true"]:not(:has(.app-pin-badge)) > .title-bar::before {
+  content: "PIN";
+  content: "PIN" / "";
+}
+
 .app-window.is-keyboard-mode > .title-bar {
   outline: 2px dashed #ffffff;
   outline-offset: -2px;
@@ -519,6 +547,28 @@ dialog.desktop-dialog .button-row {
   outline-offset: -2px;
 }
 
+@media (min-width: 641px) and (pointer: fine) {
+  html[data-astra-taskbar="compact"] .app-task-button {
+    height: auto;
+    min-height: 20px;
+    padding: 1px 6px;
+    gap: 4px;
+    flex-basis: 148px;
+    max-width: 168px;
+  }
+  html[data-astra-taskbar="compact"] .show-desktop-btn {
+    height: auto;
+    min-height: 18px;
+    padding: 1px 6px;
+  }
+  :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"])[data-astra-taskbar="compact"] .app-task-button {
+    min-height: calc(20px * var(--astra-scale));
+  }
+  :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"])[data-astra-taskbar="compact"] .show-desktop-btn {
+    min-height: calc(18px * var(--astra-scale));
+  }
+}
+
 /* ---------- Stacked narrow / phone layout & coarse touch targets ---------- */
 .desktop:not(.is-draggable) .desktop-window,
 .desktop:not(.is-draggable) .app-window {
@@ -599,6 +649,9 @@ dialog.desktop-dialog .button-row {
   .window-menu,
   dialog.desktop-dialog {
     border: 1px solid CanvasText;
+  }
+  .app-window[data-pinned="true"] {
+    border: 2px solid Highlight;
   }
   .app-window:focus-within,
   .app-control-btn:focus-visible,

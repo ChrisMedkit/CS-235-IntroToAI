@@ -31,7 +31,18 @@ export const TEXT_SIZES = {
   "x-large": "Extra Large (130%)",
 };
 
+export const CLOCK_FORMATS = {
+  auto: "System default",
+  "12h": "12-hour (AM/PM)",
+  "24h": "24-hour",
+};
+
+export const MAX_QUICK_LAUNCH = 8;
+
 const VALID_APP_IDS = new Set(TOOLS.map((tool) => tool.id));
+const VALID_WINDOW_APP_IDS = new Set(
+  TOOLS.filter((tool) => (tool.lifecycle?.launch ?? tool.launch) === "window").map((tool) => tool.id),
+);
 
 export function defaultPreferences() {
   return {
@@ -47,6 +58,10 @@ export function defaultPreferences() {
     shutdownSequence: false,
     notificationsEnabled: true,
     disabledApps: [],
+    quickLaunchApps: [],
+    clockFormat: "auto",
+    clockShowSeconds: false,
+    taskbarCompact: false,
   };
 }
 
@@ -60,6 +75,16 @@ export function sanitizePreferences(raw) {
   if (Array.isArray(raw.disabledApps)) {
     for (const id of raw.disabledApps) {
       if (typeof id === "string" && VALID_APP_IDS.has(id)) disabledSet.add(id);
+    }
+  }
+
+  const quickLaunchSet = new Set();
+  if (Array.isArray(raw.quickLaunchApps)) {
+    for (const id of raw.quickLaunchApps) {
+      if (typeof id === "string" && VALID_WINDOW_APP_IDS.has(id)) {
+        quickLaunchSet.add(id);
+        if (quickLaunchSet.size >= MAX_QUICK_LAUNCH) break;
+      }
     }
   }
 
@@ -88,6 +113,15 @@ export function sanitizePreferences(raw) {
         ? raw.notificationsEnabled
         : base.notificationsEnabled,
     disabledApps: [...disabledSet],
+    quickLaunchApps: [...quickLaunchSet],
+    clockFormat:
+      typeof raw.clockFormat === "string" && Object.hasOwn(CLOCK_FORMATS, raw.clockFormat)
+        ? raw.clockFormat
+        : base.clockFormat,
+    clockShowSeconds:
+      typeof raw.clockShowSeconds === "boolean" ? raw.clockShowSeconds : base.clockShowSeconds,
+    taskbarCompact:
+      typeof raw.taskbarCompact === "boolean" ? raw.taskbarCompact : base.taskbarCompact,
   };
 }
 
@@ -108,6 +142,8 @@ export function applyPreferencesAttributes(doc, prefs, systemReduced = false) {
   else delete html.dataset.astraFocus;
   if (clean.colorVisionAssist) html.dataset.astraColorAssist = "patterns";
   else delete html.dataset.astraColorAssist;
+  if (clean.taskbarCompact) html.dataset.astraTaskbar = "compact";
+  else delete html.dataset.astraTaskbar;
 }
 
 function getSafeStorage(storage) {

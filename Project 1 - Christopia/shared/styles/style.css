@@ -515,6 +515,8 @@ button:focus:not(:focus-visible) {
 /* ---------- Tools desktop (desktop.js) ---------- */
 .desktop {
   position: relative;
+  z-index: 4;
+  isolation: isolate;
   display: grid;
   gap: calc(var(--space) * 1.25);
 }
@@ -1342,6 +1344,60 @@ body {
   color: var(--accent);
   font-size: 13px;
 }
+.quick-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 2px;
+  padding-left: 5px;
+  border-left: 1px solid #808080;
+  box-shadow: inset 1px 0 #ffffff;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.quick-launch::-webkit-scrollbar {
+  display: none;
+}
+.quick-launch-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 2px;
+  background: transparent;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.quick-launch-btn:hover,
+.quick-launch-btn:focus-visible {
+  background: var(--gloss);
+  box-shadow: var(--bevel-out);
+}
+.quick-launch-btn:active {
+  background: var(--pressed);
+  box-shadow: var(--bevel-in);
+}
+.quick-launch-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.quick-launch-btn img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+.quick-launch-monogram {
+  font: 700 9px/1 var(--font-ui);
+  letter-spacing: 0;
+}
 .task-button {
   display: flex;
   align-items: center;
@@ -1567,6 +1623,15 @@ kbd {
     min-height: 36px;
     padding: 0 10px;
   }
+  .quick-launch {
+    max-width: calc(100vw - 140px);
+  }
+  .quick-launch-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+  }
   .task-button {
     height: auto;
     min-height: 36px;
@@ -1770,6 +1835,7 @@ html[data-astra-text-size="x-large"] {
   .regex-input input,
   .app-task-button,
   .show-desktop-btn,
+  .quick-launch-btn,
   table > thead > tr > *,
   table > tbody > tr > *
 ) {
@@ -1822,4 +1888,49 @@ html[data-astra-motion="reduce"] :is(.splash, .ticker-track, .chrome-title, .aut
 html[data-astra-motion="reduce"] .sparkle {
   animation: none !important;
   display: none !important;
+}
+
+@media (min-width: 641px) and (pointer: fine) {
+  html[data-astra-taskbar="compact"] body {
+    padding-bottom: 30px;
+  }
+  html[data-astra-taskbar="compact"] .taskbar {
+    height: auto;
+    min-height: 28px;
+    padding: 2px 4px;
+    gap: 3px;
+  }
+  html[data-astra-taskbar="compact"] .start-button {
+    height: auto;
+    min-height: 20px;
+    padding: 1px 6px;
+    gap: 3px;
+  }
+  html[data-astra-taskbar="compact"] .task-button {
+    height: auto;
+    min-height: 20px;
+    padding: 1px 8px;
+  }
+  html[data-astra-taskbar="compact"] .tray {
+    height: auto;
+    min-height: 20px;
+    padding: 1px 6px;
+  }
+  html[data-astra-taskbar="compact"] .quick-launch-btn {
+    width: 20px;
+    height: 20px;
+    padding: 1px;
+  }
+  html[data-astra-taskbar="compact"] .start-menu {
+    bottom: 28px;
+  }
+  :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"])[data-astra-taskbar="compact"] body {
+    padding-bottom: calc(30px * var(--astra-scale));
+  }
+  :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"])[data-astra-taskbar="compact"] .taskbar {
+    min-height: calc(28px * var(--astra-scale));
+  }
+  :is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"])[data-astra-taskbar="compact"] :is(.start-button, .task-button, .tray, .quick-launch-btn) {
+    min-height: calc(20px * var(--astra-scale));
+  }
 }

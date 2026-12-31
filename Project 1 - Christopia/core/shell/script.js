@@ -214,14 +214,24 @@ const clockState = {
   timerId: null,
   lastText: "",
   formatter: null,
+  format: "auto",
+  showSeconds: false,
 };
 
 const isPageHidden = () =>
   Boolean(document.hidden || document.visibilityState === "hidden");
 
+function buildClockFormatter() {
+  const opts = { hour: "numeric", minute: "2-digit" };
+  if (clockState.showSeconds) opts.second = "2-digit";
+  if (clockState.format === "12h") opts.hour12 = true;
+  else if (clockState.format === "24h") opts.hour12 = false;
+  return new Intl.DateTimeFormat([], opts);
+}
+
 function updateClock(clock) {
   const now = new Date();
-  clockState.formatter ??= new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+  clockState.formatter ??= buildClockFormatter();
   const nextText = clockState.formatter.format(now);
   if (nextText !== clockState.lastText) {
     clockState.lastText = nextText;
@@ -244,7 +254,89 @@ function startClock() {
   else scheduleNonVital(() => {
     if (clockState.timerId !== null && !isPageHidden()) updateClock(clockState.el);
   });
-  clockState.timerId = setInterval(() => updateClock(clockState.el), 15_000);
+  clockState.timerId = setInterval(
+    () => updateClock(clockState.el),
+    clockState.showSeconds ? 1_000 : 15_000,
+  );
+}
+
+function syncClockPreferences(prefs) {
+  const nextFormat = prefs?.clockFormat ?? "auto";
+  const nextShowSeconds = Boolean(prefs?.clockShowSeconds);
+  if (clockState.format === nextFormat && clockState.showSeconds === nextShowSeconds) return;
+  clockState.format = nextFormat;
+  clockState.showSeconds = nextShowSeconds;
+  clockState.formatter = null;
+  clockState.lastText = "";
+  const wasRunning = clockState.timerId !== null;
+  if (wasRunning) stopClock();
+  if (clockState.el && !isPageHidden()) updateClock(clockState.el);
+  if (wasRunning) startClock();
+}
+
+let taskbarEl = null;
+let startButtonEl = null;
+let quickLaunchEl = null;
+
+function renderQuickLaunch(prefs) {
+  if (quickLaunchEl) {
+    quickLaunchEl.remove?.();
+    quickLaunchEl = null;
+  }
+  if (!taskbarEl || !startButtonEl) return;
+  const stale = taskbarEl.querySelector?.(".quick-launch");
+  if (stale && typeof stale.remove === "function") stale.remove();
+
+  const ids = prefs?.quickLaunchApps;
+  if (!Array.isArray(ids) || ids.length === 0) return;
+
+  const disabled = new Set(Array.isArray(prefs.disabledApps) ? prefs.disabledApps : []);
+  const buttons = [];
+  for (const appId of ids) {
+    if (disabled.has(appId)) continue;
+    const tool = TOOLS.find((item) => item.id === appId);
+    if (!tool) continue;
+    const icon = tool.icon
+      ? el("img", {
+          src: root() + tool.icon,
+          alt: "",
+          width: 16,
+          height: 16,
+          decoding: "async",
+        })
+      : el("span", {
+          className: "quick-launch-monogram",
+          ariaHidden: "true",
+          textContent: tool.name.slice(0, 2).toUpperCase(),
+        });
+    const linkBtn = el(
+      "a",
+      {
+        className: "quick-launch-btn",
+        href: root() + tool.href,
+        title: tool.name,
+        ariaLabel: tool.name,
+      },
+      icon,
+    );
+    linkBtn.dataset.appId = tool.id;
+    buttons.push(linkBtn);
+  }
+  if (!buttons.length) return;
+
+  const group = el(
+    "div",
+    { className: "quick-launch", role: "group", ariaLabel: "Quick Launch" },
+    ...buttons,
+  );
+  if (typeof startButtonEl.after === "function") {
+    startButtonEl.after(group);
+  } else if (typeof taskbarEl.insertBefore === "function") {
+    taskbarEl.insertBefore(group, startButtonEl.nextSibling ?? null);
+  } else {
+    taskbarEl.append?.(group);
+  }
+  quickLaunchEl = group;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -333,6 +425,9 @@ function initTaskbar() {
   bar.setAttribute("role", "region");
   bar.setAttribute("aria-label", "Taskbar");
   document.body.append(menu, bar);
+  taskbarEl = bar;
+  startButtonEl = start;
+  renderQuickLaunch(loadPreferences());
 
   menu.querySelector(".random-page").addEventListener("click", () => {
     const path = (url) => new URL(url, location.href).pathname.replace(/\/$/, "/index.html");
@@ -498,6 +593,8 @@ function applyStandalonePreferences({ allowThemeSheet = true } = {}) {
   reducedMotion = Boolean(prefReducedMotion || systemReduced);
   applyPreferencesAttributes(document, prefs, systemReduced);
   syncSparkleListenerFn?.();
+  renderQuickLaunch(prefs);
+  syncClockPreferences(prefs);
 
   const needsThemeSheet =
     prefs.theme !== "glass-blue" ||
@@ -717,6 +814,7 @@ function bindLifecycle() {
   window.addEventListener("storage", (e) => {
     if (e.key === PREFS_KEY || e.key === null) applyStandalonePreferences();
   });
+  window.addEventListener("astra:preferences", () => applyStandalonePreferences());
 }
 
 function scheduleNonVital(fn) {
