@@ -57,13 +57,15 @@ function formatTimestamp(ms) {
 }
 
 export function initOnlineUi() {
-  const client = createOnlineClient();
   let sessionGen = 0;
   let stateSeq = 0;
   let currentState = null;
   let pendingJournalAction = null;
   let knownRemoteVaultRevision = null;
   let destroyed = false;
+  const client = createOnlineClient({
+    onAuthInvalidated: (info) => handleAuthInvalidated(info),
+  });
 
   // DOM references
   const connectForm = $("online-connect-form");
@@ -238,12 +240,15 @@ export function initOnlineUi() {
             refresh,
             notify,
             onOpenExperiment(id) {
-              if (destroyed || !id) return;
+              if (destroyed || !id || !client.isSignedIn()) return;
+              const myGen = sessionGen;
               if (experimentsTab) {
                 activateTab(experimentsTab);
               }
               void ensureExperiments().then((ctrl) => {
-                if (!destroyed) ctrl?.open?.(id);
+                if (!destroyed && myGen === sessionGen && client.isSignedIn()) {
+                  ctrl?.open?.(id);
+                }
               });
             },
           });
@@ -277,6 +282,13 @@ export function initOnlineUi() {
             notify,
             refresh,
             getBaseUrl: () => client.getBaseUrl(),
+            onAuthExpired(info) {
+              if (destroyed) return;
+              if (client.isSignedIn()) {
+                client.disconnect();
+                handleAuthInvalidated(info);
+              }
+            },
           });
           if (currentState) experimentsCtrl.render?.(currentState);
           else experimentsCtrl.clear?.();
@@ -333,9 +345,12 @@ export function initOnlineUi() {
     reportUsernameInput.value = "";
     reportReasonInput.value = "";
 
+    loginUsernameInput.value = "";
     loginPasswordInput.value = "";
+    regUsernameInput.value = "";
     regPasswordInput.value = "";
     regCodeInput.value = "";
+    recUsernameInput.value = "";
     recCodeInput.value = "";
     recPasswordInput.value = "";
 
@@ -366,6 +381,23 @@ export function initOnlineUi() {
 
     sharingCtrl?.clear?.();
     experimentsCtrl?.clear?.();
+  }
+
+  function handleAuthInvalidated(info = {}) {
+    if (destroyed) return;
+    sessionGen += 1;
+    stateSeq += 1;
+    scrubPrivateState();
+    const accountTab = $("tab-account");
+    if (accountTab && tabs.includes(accountTab)) {
+      activateTab(accountTab);
+    }
+    const msg =
+      info?.code === "account_suspended"
+        ? "Your account has been suspended. Private state was cleared — sign in or contact a moderator."
+        : "Your session expired or was revoked. Private state was cleared — sign in again to continue.";
+    showError(msg);
+    notify(msg);
   }
 
   function renderProfileSummary(user) {
@@ -787,10 +819,10 @@ export function initOnlineUi() {
     hideRecoveryBanner();
     const username = loginUsernameInput.value.trim();
     const password = loginPasswordInput.value;
+    loginPasswordInput.value = "";
     try {
       await client.request("login", { username, password });
       if (destroyed || myGen !== sessionGen) return;
-      loginPasswordInput.value = "";
       notify(`Signed in as @${username}.`);
       await refresh();
     } catch (err) {
@@ -809,11 +841,11 @@ export function initOnlineUi() {
     const username = regUsernameInput.value.trim();
     const password = regPasswordInput.value;
     const code = regCodeInput.value.trim();
+    regPasswordInput.value = "";
+    regCodeInput.value = "";
     try {
       const res = await client.request("register", { username, password, code });
       if (destroyed || myGen !== sessionGen) return;
-      regPasswordInput.value = "";
-      regCodeInput.value = "";
       if (res?.recoveryCode) {
         showRecoveryBanner(res.recoveryCode);
       }
@@ -834,11 +866,11 @@ export function initOnlineUi() {
     const username = recUsernameInput.value.trim();
     const recoveryCode = recCodeInput.value.trim();
     const password = recPasswordInput.value;
+    recCodeInput.value = "";
+    recPasswordInput.value = "";
     try {
       const res = await client.request("recover", { username, recoveryCode, password });
       if (destroyed || myGen !== sessionGen) return;
-      recCodeInput.value = "";
-      recPasswordInput.value = "";
       if (res?.recoveryCode) {
         showRecoveryBanner(res.recoveryCode);
       }
@@ -954,19 +986,22 @@ export function initOnlineUi() {
 
   journalCheckBtn.addEventListener("click", async () => {
     if (!client.isSignedIn() || !journalOptIn.checked) return;
+    const myGen = sessionGen;
     try {
       await checkRemoteJournalStatus();
     } catch (err) {
-      if (err?.name !== "AbortError") showError(err);
+      if (err?.name === "AbortError" || destroyed || myGen !== sessionGen) return;
+      showError(err);
     }
   });
 
   journalUploadBtn.addEventListener("click", async () => {
     if (!client.isSignedIn() || !journalOptIn.checked) return;
+    const myGen = sessionGen;
     clearError();
     try {
       const rev = await checkRemoteJournalStatus();
-      if (rev === null) return;
+      if (rev === null || destroyed || myGen !== sessionGen) return;
       pendingJournalAction = { type: "upload", expectedRevision: rev };
       journalConfirmText.textContent =
         rev > 0
@@ -974,7 +1009,8 @@ export function initOnlineUi() {
           : "Confirm initial upload of your encrypted local journal vault (revision 0)? Only ciphertext is sent.";
       journalConfirmBox.hidden = false;
     } catch (err) {
-      if (err?.name !== "AbortError") showError(err);
+      if (err?.name === "AbortError" || destroyed || myGen !== sessionGen) return;
+      showError(err);
     }
   });
 
@@ -1041,12 +1077,23 @@ export function initOnlineUi() {
     return true;
   }
 
+  function handlePageHide() {
+    if (destroyed) return;
+    sessionGen += 1;
+    stateSeq += 1;
+    client.disconnect();
+    scrubPrivateState();
+  }
+
   function christopiaClose() {
     destroyed = true;
     sessionGen += 1;
     stateSeq += 1;
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", syncExperimentsLifecycle);
+    }
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("pagehide", handlePageHide);
     }
     client.disconnect();
     scrubPrivateState();
@@ -1057,6 +1104,9 @@ export function initOnlineUi() {
 
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", syncExperimentsLifecycle);
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", handlePageHide);
   }
 
   // Initialize default server URL cleanly

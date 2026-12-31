@@ -38,18 +38,98 @@ export function getSameOriginDoc(win) {
   }
 }
 
+const FRAME_LOAD_TIMEOUT_MS = 15_000;
+
+/**
+ * Wait for an iframe to finish loading, failing fast on error, window detachment, or timeout.
+ * @param {HTMLIFrameElement} frame
+ * @param {{ win?: Element | null, timeoutMs?: number }} [options]
+ * @returns {Promise<void>}
+ */
+export function waitForFrameLoad(frame, { win = null, timeoutMs = FRAME_LOAD_TIMEOUT_MS } = {}) {
+  if (!frame || typeof frame.addEventListener !== "function") {
+    return Promise.reject(new Error("Window frame is missing."));
+  }
+  if (win?.isConnected === false || frame.isConnected === false) {
+    return Promise.reject(new Error("Window was closed before frame finished loading."));
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    let pollTimer = null;
+
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      frame.removeEventListener?.("load", onLoad);
+      frame.removeEventListener?.("error", onError);
+      if (typeof document !== "undefined" && document?.removeEventListener) {
+        document.removeEventListener("astra:change", onCheckDetached);
+      }
+    };
+
+    const fail = (message) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(message));
+    };
+
+    const onLoad = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (win?.isConnected === false || frame.isConnected === false) {
+        reject(new Error("Window was closed before frame finished loading."));
+        return;
+      }
+      resolve();
+    };
+
+    const onError = () => {
+      fail("Window frame failed to load.");
+    };
+
+    const onCheckDetached = () => {
+      if (win?.isConnected === false || frame.isConnected === false) {
+        fail("Window was closed before frame finished loading.");
+      }
+    };
+
+    frame.addEventListener("load", onLoad, { once: true });
+    frame.addEventListener("error", onError, { once: true });
+    if (typeof document !== "undefined" && document?.addEventListener) {
+      document.addEventListener("astra:change", onCheckDetached);
+    }
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => fail("Timed out waiting for window frame to load."), timeoutMs);
+    }
+    pollTimer = setInterval(onCheckDetached, 100);
+  });
+}
+
 export async function waitForWindowDoc(win) {
   if (!win || !isAllowedApp(win.dataset?.appId)) {
     throw new Error("This window is not eligible for document operations.");
   }
+  if (win.isConnected === false) {
+    throw new Error("Window was closed.");
+  }
   if (win.ready && typeof win.ready.then === "function") {
     await win.ready;
+    if (win.isConnected === false) {
+      throw new Error("Window was closed.");
+    }
   } else {
     const frame = win.querySelector("iframe.app-frame");
     if (frame && frame.contentDocument?.readyState !== "complete") {
-      await new Promise((resolve) => {
-        frame.addEventListener("load", resolve, { once: true });
-      });
+      await waitForFrameLoad(frame, { win });
     }
   }
   return getSameOriginDoc(win);

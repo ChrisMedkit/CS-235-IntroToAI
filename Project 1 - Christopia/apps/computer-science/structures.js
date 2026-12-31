@@ -643,6 +643,21 @@ function init() {
     },
     { signal },
   );
+  win?.addEventListener?.(
+    "pagehide",
+    (e) => {
+      if (!e.persisted) close();
+      else suspend();
+    },
+    { signal },
+  );
+  win?.addEventListener?.(
+    "pageshow",
+    (e) => {
+      if (e.persisted) resume();
+    },
+    { signal },
+  );
   registerCSAdapter("structures", { read: readState, write: writeState }, hostWindow());
   renderOps(kind());
   draw(kind());

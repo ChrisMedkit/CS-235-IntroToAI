@@ -277,7 +277,17 @@ export function mount({
   const undoStack = [];
 
   // Cooperative multiplayer state (strictly memory-only, never persisted)
-  const client = createOnlineClient({ fetchImpl });
+  const client = createOnlineClient({
+    fetchImpl,
+    onAuthInvalidated: (info) => {
+      if (destroyed) return;
+      handleAuthInvalidated(
+        info?.code === "account_suspended"
+          ? "Account suspended. Auth and co-op state cleared."
+          : "Session expired or signed out. Auth state cleared.",
+      );
+    },
+  });
   let sessionGen = 0;
   let matchGen = 0;
   let pollTimer = null;
@@ -778,12 +788,15 @@ export function mount({
     inFlightMutation = false;
   }
 
-  function scrubAllAuthAndCoopState() {
+  function scrubAllAuthAndCoopState({ clearUser = true } = {}) {
     sessionGen += 1;
     clearCoopMatchState();
     currentUser = null;
     friends = [];
     passInput.value = "";
+    if (clearUser) {
+      userInput.value = "";
+    }
   }
 
   function handleFriendshipRevoked(message = "Friendship revoked or unavailable; co-op board cleared.") {
@@ -794,6 +807,7 @@ export function mount({
   }
 
   function handleAuthInvalidated(message = "Session expired or signed out. Auth state cleared.") {
+    if (destroyed) return;
     client.disconnect();
     scrubAllAuthAndCoopState();
     statusKind = "error";
@@ -1004,7 +1018,9 @@ export function mount({
       render();
       return null;
     } finally {
-      inFlightMutation = false;
+      if (mySessionGen === sessionGen && myMatchGen === matchGen) {
+        inFlightMutation = false;
+      }
     }
   }
 
@@ -1025,6 +1041,7 @@ export function mount({
     const rawUrl = urlInput.value.trim() || DEFAULT_ONLINE_BASE_URL;
     const username = userInput.value.trim();
     const password = passInput.value;
+    passInput.value = "";
 
     try {
       serverUrl = validateOnlineBaseUrl(rawUrl);
@@ -1050,7 +1067,6 @@ export function mount({
     try {
       client.connect(serverUrl);
       await client.request("login", { username, password });
-      passInput.value = "";
       if (destroyed || mySessionGen !== sessionGen) return;
 
       const state = await client.request("state", {});
@@ -1062,10 +1078,9 @@ export function mount({
       safeNotify(`Signed in as @${currentUser}. Select a reciprocal friend to play.`);
       render();
     } catch (err) {
-      passInput.value = "";
       if (err?.name === "AbortError" || destroyed || mySessionGen !== sessionGen) return;
       client.disconnect();
-      scrubAllAuthAndCoopState();
+      scrubAllAuthAndCoopState({ clearUser: false });
       statusKind = "error";
       safeNotify(err?.message || "Sign in failed.");
       render();
@@ -1075,14 +1090,18 @@ export function mount({
   async function handleLogout() {
     if (destroyed) return;
     stopPolling();
+    const logoutPromise = client.request("logout", {});
+    scrubAllAuthAndCoopState();
+    const mySessionGen = sessionGen;
+    statusKind = "normal";
+    safeNotify("Signed out. Auth and co-op state cleared.");
+    render();
     try {
-      await client.request("logout", {});
+      await logoutPromise;
     } catch {
       // online-client.js drops memory token immediately on logout.
     }
-    scrubAllAuthAndCoopState();
-    statusKind = "normal";
-    safeNotify("Signed out. Auth and co-op state cleared.");
+    if (destroyed || mySessionGen !== sessionGen || client.isSignedIn()) return;
     render();
   }
 

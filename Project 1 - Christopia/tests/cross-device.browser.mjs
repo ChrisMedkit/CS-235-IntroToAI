@@ -289,7 +289,7 @@ async function main() {
         const { uploadVault, isValidVault } = await import("/core/networking/online-client.js");
 
         const salt = crypto.getRandomValues(new Uint8Array(16));
-        const iterations = 1000;
+        const iterations = 100_000;
         const key = await deriveKey(passphrase, salt, iterations);
         const vault = {
           salt: toBase64(salt),

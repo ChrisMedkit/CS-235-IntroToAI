@@ -514,7 +514,11 @@ function initSounds() {
 function initHitCounter() {
   let hits = 0;
   try {
-    hits = Number(localStorage.getItem(HITS_KEY) || 0) + 1;
+    const raw = localStorage.getItem(HITS_KEY);
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+    const prev = Number.isSafeInteger(parsed) && parsed >= 0 && parsed < Number.MAX_SAFE_INTEGER ? parsed : 0;
+    hits = prev + 1;
     localStorage.setItem(HITS_KEY, String(hits));
   } catch {
     return; // storage blocked: leave 000000
@@ -550,15 +554,19 @@ function syncIdleState() {
   }
 }
 
+const SHELL_PAGEHIDE_SYM = Symbol.for("christopia.shellPagehide");
+
 function bindLifecycle() {
   if (lifecycleBound) return;
   lifecycleBound = true;
+  window[SHELL_PAGEHIDE_SYM] = true;
   document.addEventListener("visibilitychange", syncIdleState);
   window.addEventListener("pagehide", () => {
     document.documentElement.classList?.toggle?.("is-idle", true);
     stopClock();
     suspendAudio();
     clearSparkles();
+    window.__christopiaOffline?.pruneDisconnected?.();
   });
   window.addEventListener("pageshow", () => {
     syncIdleState();

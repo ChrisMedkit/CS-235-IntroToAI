@@ -266,17 +266,65 @@ export function markdownShortcut(prefix) {
  * @returns {{page: object, children: any[]}[]}
  */
 export function buildPageTree(pages) {
-  const live = pages.filter((p) => !p.trashed);
+  const live = Array.isArray(pages)
+    ? pages.filter((p) => p && typeof p === "object" && typeof p.id === "string" && !p.trashed)
+    : [];
   const ids = new Set(live.map((p) => p.id));
-  const byOrder = (a, b) => a.order - b.order;
-  const childrenOf = (id) =>
-    live
-      .filter((p) =>
-        id === null ? p.parentId === null || !ids.has(p.parentId) : p.parentId === id,
-      )
-      .sort(byOrder)
-      .map((page) => ({ page, children: childrenOf(page.id) }));
-  return childrenOf(null);
+  const byOrder = (a, b) =>
+    (Number.isFinite(a.order) ? a.order : 0) - (Number.isFinite(b.order) ? b.order : 0);
+  const childrenByParent = new Map();
+  const roots = [];
+
+  for (const page of live) {
+    if (page.parentId === null || page.parentId === undefined || !ids.has(page.parentId)) {
+      roots.push(page);
+    } else {
+      let bucket = childrenByParent.get(page.parentId);
+      if (!bucket) {
+        bucket = [];
+        childrenByParent.set(page.parentId, bucket);
+      }
+      bucket.push(page);
+    }
+  }
+  roots.sort(byOrder);
+  for (const bucket of childrenByParent.values()) bucket.sort(byOrder);
+
+  const visited = new Set();
+  const expandRoot = (rootPage) => {
+    const rootNode = { page: rootPage, children: [] };
+    visited.add(rootPage.id);
+    const stack = [rootNode];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      const childPages = childrenByParent.get(node.page.id);
+      if (!childPages) continue;
+      const childNodes = [];
+      for (const child of childPages) {
+        if (visited.has(child.id)) continue;
+        visited.add(child.id);
+        const childNode = { page: child, children: [] };
+        node.children.push(childNode);
+        childNodes.push(childNode);
+      }
+      for (let i = childNodes.length - 1; i >= 0; i--) {
+        stack.push(childNodes[i]);
+      }
+    }
+    return rootNode;
+  };
+
+  const tree = [];
+  for (const root of roots) {
+    if (visited.has(root.id)) continue;
+    tree.push(expandRoot(root));
+  }
+  const remaining = live.filter((p) => !visited.has(p.id)).sort(byOrder);
+  for (const page of remaining) {
+    if (visited.has(page.id)) continue;
+    tree.push(expandRoot(page));
+  }
+  return tree;
 }
 
 /**

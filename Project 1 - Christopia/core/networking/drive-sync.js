@@ -18,6 +18,25 @@ import {
 
 let syncQueue = Promise.resolve();
 
+const MAX_RECORD_DEPTH = 32;
+const MAX_RECORD_NODES = 10_000;
+const FORBIDDEN_TYPES = new Set(["journal", "forum", "events", "friends", "guestbook", "online"]);
+
+function createAbortError(message = "Drive sync aborted.") {
+  if (typeof DOMException === "function") {
+    return new DOMException(message, "AbortError");
+  }
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+}
+
 function validateAndNormalizeBaseUrl(baseUrl) {
   if (typeof baseUrl !== "string" || baseUrl.trim().length === 0) {
     throw new DriveError("VALIDATION_ERROR", "Sync baseUrl must be a non-empty URL string.");
@@ -53,7 +72,46 @@ function validateToken(token) {
   });
 }
 
-function validateUntrustedJson(value, seen) {
+/**
+ * Build a durable sync metadata key scoped by normalized baseUrl and optional accountScope.
+ * When `accountScope` is omitted or empty, returns the normalized `baseUrl` for backward compatibility.
+ * @param {string} baseUrl
+ * @param {string} [accountScope]
+ * @returns {string}
+ */
+export function buildSyncServerKey(baseUrl, accountScope = "") {
+  const normalizedBaseUrl = validateAndNormalizeBaseUrl(baseUrl);
+  if (accountScope === undefined || accountScope === null || accountScope === "") {
+    return normalizedBaseUrl;
+  }
+  if (
+    typeof accountScope !== "string" ||
+    /[\0\r\n]/.test(accountScope) ||
+    accountScope.trim().length === 0 ||
+    accountScope.trim().length > 128
+  ) {
+    throw new DriveError(
+      "VALIDATION_ERROR",
+      "Sync accountScope must be a safe non-empty string (<= 128 chars).",
+    );
+  }
+  return `${normalizedBaseUrl}#scope:${encodeURIComponent(accountScope.trim())}`;
+}
+
+function validateUntrustedJson(value, seen, depth = 0, counter = { nodes: 0 }) {
+  if (depth > MAX_RECORD_DEPTH) {
+    throw new DriveError(
+      "VALIDATION_ERROR",
+      `Untrusted record exceeds maximum nesting depth (${MAX_RECORD_DEPTH}).`,
+    );
+  }
+  counter.nodes += 1;
+  if (counter.nodes > MAX_RECORD_NODES) {
+    throw new DriveError(
+      "VALIDATION_ERROR",
+      `Untrusted record exceeds maximum node count (${MAX_RECORD_NODES}).`,
+    );
+  }
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
@@ -70,7 +128,7 @@ function validateUntrustedJson(value, seen) {
       if (entry === undefined) {
         throw new DriveError("VALIDATION_ERROR", "Untrusted record array contains undefined.");
       }
-      return validateUntrustedJson(entry, seen);
+      return validateUntrustedJson(entry, seen, depth + 1, counter);
     });
     seen.delete(value);
     return copy;
@@ -91,7 +149,7 @@ function validateUntrustedJson(value, seen) {
     if (entry === undefined) {
       throw new DriveError("VALIDATION_ERROR", "Untrusted record contains undefined property.");
     }
-    out[key] = validateUntrustedJson(entry, seen);
+    out[key] = validateUntrustedJson(entry, seen, depth + 1, counter);
   }
   seen.delete(value);
   return out;
@@ -129,7 +187,28 @@ function validateServerEntry(entry) {
   if (item.record !== null && !isPlainObject(item.record)) {
     throw new DriveError("VALIDATION_ERROR", "Server item.record must be null or a plain object.");
   }
-  const cleanRecord = item.record === null ? null : validateUntrustedJson(item.record, new Set());
+  const cleanRecord =
+    item.record === null ? null : validateUntrustedJson(item.record, new Set(), 0, { nodes: 0 });
+  if (cleanRecord !== null) {
+    if (typeof cleanRecord.type === "string" && FORBIDDEN_TYPES.has(cleanRecord.type.trim().toLowerCase())) {
+      throw new DriveError(
+        "VALIDATION_ERROR",
+        `Server item.record type "${cleanRecord.type}" is not allowed in Drive sync.`,
+      );
+    }
+    const recordAppId =
+      typeof cleanRecord.appId === "string"
+        ? cleanRecord.appId
+        : cleanRecord.data && isPlainObject(cleanRecord.data) && typeof cleanRecord.data.appId === "string"
+          ? cleanRecord.data.appId
+          : "";
+    if (recordAppId && FORBIDDEN_TYPES.has(recordAppId.trim().toLowerCase())) {
+      throw new DriveError(
+        "VALIDATION_ERROR",
+        `Server item.record appId "${recordAppId}" is not allowed in Drive sync.`,
+      );
+    }
+  }
   if (typeof item.trashed !== "boolean") {
     throw new DriveError("VALIDATION_ERROR", "Server item.trashed must be a boolean.");
   }
@@ -223,7 +302,8 @@ function topologicalSort(items, getItem = (x) => x) {
   return ordered;
 }
 
-async function requestJson(url, { method, token, body }) {
+async function requestJson(url, { method, token, body, signal }) {
+  throwIfAborted(signal);
   const fetchFn = globalThis.fetch;
   if (typeof fetchFn !== "function") {
     throw new DriveError("SYNC_UNAVAILABLE", "fetch is unavailable in this environment.");
@@ -239,6 +319,9 @@ async function requestJson(url, { method, token, body }) {
     credentials: "omit",
     headers,
   };
+  if (signal) {
+    init.signal = signal;
+  }
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
@@ -248,8 +331,12 @@ async function requestJson(url, { method, token, body }) {
   try {
     res = await fetchFn(url, init);
   } catch (err) {
+    if (signal?.aborted || err?.name === "AbortError") {
+      throw err?.name === "AbortError" ? err : createAbortError();
+    }
     throw new DriveError("SYNC_NETWORK_ERROR", "Drive sync network request failed.", { cause: err });
   }
+  throwIfAborted(signal);
 
   if (res.redirected || (res.status >= 300 && res.status < 400)) {
     throw new DriveError("SYNC_HTTP_ERROR", "Drive sync redirects are not allowed.");
@@ -268,13 +355,17 @@ async function requestJson(url, { method, token, body }) {
   try {
     data = await res.json();
   } catch (err) {
+    if (signal?.aborted || err?.name === "AbortError") {
+      throw err?.name === "AbortError" ? err : createAbortError();
+    }
     throw new DriveError("VALIDATION_ERROR", "Drive sync server returned invalid JSON.", { cause: err });
   }
+  throwIfAborted(signal);
   return { status: res.status, data };
 }
 
-async function fetchRemoteFiles(baseUrl, token) {
-  const { data } = await requestJson(`${baseUrl}/files`, { method: "GET", token });
+async function fetchRemoteFiles(baseUrl, token, signal) {
+  const { data } = await requestJson(`${baseUrl}/files`, { method: "GET", token, signal });
   if (!isPlainObject(data) || !Array.isArray(data.files)) {
     throw new DriveError("VALIDATION_ERROR", "GET /files must return { files: [...] }.");
   }
@@ -291,11 +382,12 @@ async function fetchRemoteFiles(baseUrl, token) {
   return entries;
 }
 
-async function putRemoteFile(baseUrl, token, id, payload) {
+async function putRemoteFile(baseUrl, token, id, payload, signal) {
   const res = await requestJson(`${baseUrl}/files/${encodeURIComponent(id)}`, {
     method: "PUT",
     token,
     body: payload,
+    signal,
   });
   if (res.status === 409) {
     return { conflict: true, entry: null };
@@ -307,7 +399,16 @@ async function putRemoteFile(baseUrl, token, id, payload) {
   return { conflict: false, entry: validated };
 }
 
-async function uploadItemWithDurableMutation({ baseUrl, token, serverKey, meta, item, expectedRevision }) {
+async function uploadItemWithDurableMutation({
+  baseUrl,
+  token,
+  serverKey,
+  meta,
+  item,
+  expectedRevision,
+  signal,
+}) {
+  throwIfAborted(signal);
   const mutationId = generateMutationId();
   meta.pendingMutations[item.id] = {
     itemId: item.id,
@@ -317,12 +418,20 @@ async function uploadItemWithDurableMutation({ baseUrl, token, serverKey, meta, 
     item,
   };
   await putSyncMeta(serverKey, meta);
+  throwIfAborted(signal);
 
-  const result = await putRemoteFile(baseUrl, token, item.id, {
-    expectedRevision,
-    mutationId,
-    item,
-  });
+  const result = await putRemoteFile(
+    baseUrl,
+    token,
+    item.id,
+    {
+      expectedRevision,
+      mutationId,
+      item,
+    },
+    signal,
+  );
+  throwIfAborted(signal);
 
   if (result.conflict) {
     delete meta.pendingMutations[item.id];
@@ -339,22 +448,43 @@ async function uploadItemWithDurableMutation({ baseUrl, token, serverKey, meta, 
   return { conflict: false, entry: result.entry };
 }
 
-async function runSyncOnce(baseUrl, token) {
-  const serverKey = baseUrl;
+function recordAppliedItems(localById, applied) {
+  if (Array.isArray(applied.affectedItems)) {
+    for (const mutated of applied.affectedItems) {
+      localById.set(mutated.id, mutated);
+    }
+    return;
+  }
+  if (applied.item) localById.set(applied.item.id, applied.item);
+  if (applied.conflictItem) localById.set(applied.conflictItem.id, applied.conflictItem);
+}
+
+async function runSyncOnce(baseUrl, token, { signal, accountScope = "" } = {}) {
+  throwIfAborted(signal);
+  const serverKey = buildSyncServerKey(baseUrl, accountScope);
   let uploaded = 0;
   let downloaded = 0;
   let conflicts = 0;
 
   let meta = await getSyncMeta(serverKey);
+  throwIfAborted(signal);
 
   // 1. Replay any unacknowledged mutations from prior interrupted/lost-ack runs.
   const pendingList = topologicalSort(Object.values(meta.pendingMutations), (p) => p.item);
   for (const pending of pendingList) {
-    const res = await putRemoteFile(baseUrl, token, pending.itemId, {
-      expectedRevision: pending.expectedRevision,
-      mutationId: pending.mutationId,
-      item: pending.item,
-    });
+    throwIfAborted(signal);
+    const res = await putRemoteFile(
+      baseUrl,
+      token,
+      pending.itemId,
+      {
+        expectedRevision: pending.expectedRevision,
+        mutationId: pending.mutationId,
+        item: pending.item,
+      },
+      signal,
+    );
+    throwIfAborted(signal);
     if (res.conflict) {
       delete meta.pendingMutations[pending.itemId];
       await putSyncMeta(serverKey, meta);
@@ -370,13 +500,16 @@ async function runSyncOnce(baseUrl, token) {
   }
 
   // 2. Fetch and validate remote state, then reconcile downloads and divergent edits.
-  let remoteEntries = await fetchRemoteFiles(baseUrl, token);
+  throwIfAborted(signal);
+  let remoteEntries = await fetchRemoteFiles(baseUrl, token, signal);
   const orderedRemote = topologicalSort(remoteEntries, (e) => e.item);
+  throwIfAborted(signal);
   let localItems = await list();
   let localById = new Map(localItems.map((i) => [i.id, i]));
 
   let didApplyRemote = false;
   for (const remoteEntry of orderedRemote) {
+    throwIfAborted(signal);
     const { id, revision: serverRev, item: remoteItem } = remoteEntry;
     const localItem = localById.get(id) ?? null;
     const synced = meta.items[id] ?? null;
@@ -388,6 +521,7 @@ async function runSyncOnce(baseUrl, token) {
         serverRevision: serverRev,
       });
       meta = applied.meta;
+      recordAppliedItems(localById, applied);
       downloaded += 1;
       conflicts += applied.renamedCount;
       didApplyRemote = true;
@@ -415,6 +549,7 @@ async function runSyncOnce(baseUrl, token) {
         serverRevision: serverRev,
       });
       meta = applied.meta;
+      recordAppliedItems(localById, applied);
       downloaded += 1;
       conflicts += applied.renamedCount;
       didApplyRemote = true;
@@ -429,20 +564,24 @@ async function runSyncOnce(baseUrl, token) {
       conflictCopy: localItem,
     });
     meta = applied.meta;
+    recordAppliedItems(localById, applied);
     conflicts += 1 + applied.renamedCount;
     downloaded += 1;
     didApplyRemote = true;
   }
 
   if (didApplyRemote) {
+    throwIfAborted(signal);
     localItems = await list();
     localById = new Map(localItems.map((i) => [i.id, i]));
+    throwIfAborted(signal);
     meta = await getSyncMeta(serverKey);
   }
 
   // 3. Upload local creates, edits, and any newly generated conflict copies in parent-first order.
   const orderedLocal = topologicalSort(localItems);
   for (const localItem of orderedLocal) {
+    throwIfAborted(signal);
     const synced = meta.items[localItem.id] ?? null;
     const needsUpload = !synced || localItem.revision !== synced.lastSyncedLocalRevision;
     if (!needsUpload) continue;
@@ -455,6 +594,7 @@ async function runSyncOnce(baseUrl, token) {
       meta,
       item: localItem,
       expectedRevision,
+      signal,
     });
 
     if (!uploadRes.conflict) {
@@ -463,7 +603,8 @@ async function runSyncOnce(baseUrl, token) {
     }
 
     // Handle 409 stale revision from concurrent edit between GET and PUT.
-    remoteEntries = await fetchRemoteFiles(baseUrl, token);
+    throwIfAborted(signal);
+    remoteEntries = await fetchRemoteFiles(baseUrl, token, signal);
     const latestRemote = remoteEntries.find((e) => e.id === localItem.id) ?? null;
     if (!latestRemote) {
       // Unexpected 409 without server record; retry as create if absent.
@@ -474,6 +615,7 @@ async function runSyncOnce(baseUrl, token) {
         meta,
         item: localItem,
         expectedRevision: 0,
+        signal,
       });
       if (!retryRes.conflict) {
         uploaded += 1;
@@ -491,6 +633,7 @@ async function runSyncOnce(baseUrl, token) {
       continue;
     }
 
+    throwIfAborted(signal);
     const applied = await applySyncedUpdate({
       serverKey,
       remoteItem: latestRemote.item,
@@ -498,6 +641,7 @@ async function runSyncOnce(baseUrl, token) {
       conflictCopy: localItem,
     });
     meta = applied.meta;
+    recordAppliedItems(localById, applied);
     conflicts += 1 + applied.renamedCount;
     downloaded += 1;
 
@@ -509,6 +653,7 @@ async function runSyncOnce(baseUrl, token) {
         meta,
         item: applied.conflictItem,
         expectedRevision: 0,
+        signal,
       });
       if (!conflictUpload.conflict) {
         uploaded += 1;
@@ -521,7 +666,7 @@ async function runSyncOnce(baseUrl, token) {
 
 /**
  * Opt-in async Drive synchronization.
- * @param {{baseUrl: string, token: string}} options
+ * @param {{baseUrl: string, token: string, signal?: AbortSignal, accountScope?: string}} options
  * @returns {Promise<{uploaded: number, downloaded: number, conflicts: number}>}
  */
 export async function syncDrive(options) {
@@ -530,8 +675,12 @@ export async function syncDrive(options) {
   }
   const baseUrl = validateAndNormalizeBaseUrl(options.baseUrl);
   const token = validateToken(options.token);
+  const signal = options.signal;
+  const accountScope = options.accountScope ?? "";
+  buildSyncServerKey(baseUrl, accountScope);
+  throwIfAborted(signal);
 
-  const run = syncQueue.then(() => runSyncOnce(baseUrl, token));
+  const run = syncQueue.then(() => runSyncOnce(baseUrl, token, { signal, accountScope }));
   syncQueue = run.catch(() => {});
   return run;
 }

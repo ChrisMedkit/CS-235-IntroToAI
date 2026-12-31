@@ -11,18 +11,19 @@ const $ = (id) => document.getElementById(id);
 const root = document.body.dataset.root ?? "";
 const MAX_ENTRIES = 200;
 
-/** Only http(s) links: a typo like "javascript:..." or "sam.com" must never become a link. */
+/** Only https:// links: a typo like "javascript:..." or "sam.com" must never become a link. */
 function webUrl(text) {
   try {
     const url = new URL(text);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+    return url.protocol === "https:" ? url.href : null;
   } catch {
     return null;
   }
 }
 
 // Links to other people's sites: new visitors stay safe, and search engines know we didn't write them.
-const outLink = (href, ...children) => el("a", { href, rel: "noopener ugc" }, ...children);
+const outLink = (href, ...children) =>
+  el("a", { href, rel: "noopener noreferrer ugc" }, ...children);
 
 /* ---------------- Friends wall ---------------- */
 

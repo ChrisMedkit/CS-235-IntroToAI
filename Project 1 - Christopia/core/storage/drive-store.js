@@ -153,6 +153,31 @@ function normalizeName(name) {
   return name.trim().toLowerCase();
 }
 
+function isValidStoredItemShape(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+  if (typeof item.id !== "string" || item.id.length === 0) return false;
+  if (typeof item.name !== "string" || item.name.trim().length === 0) return false;
+  if (item.parentId !== null && (typeof item.parentId !== "string" || item.parentId.length === 0)) {
+    return false;
+  }
+  if (item.record !== null && !isPlainObject(item.record)) return false;
+  if (typeof item.revision !== "number" || !Number.isInteger(item.revision) || item.revision < 1) {
+    return false;
+  }
+  if (typeof item.createdAt !== "number" || !Number.isFinite(item.createdAt)) return false;
+  if (typeof item.updatedAt !== "number" || !Number.isFinite(item.updatedAt)) return false;
+  return true;
+}
+
+function safeCloneItem(row) {
+  if (!isValidStoredItemShape(row)) return null;
+  try {
+    return cloneItem(row);
+  } catch {
+    return null;
+  }
+}
+
 function cloneItem(item) {
   return {
     id: item.id,
@@ -459,6 +484,9 @@ function assertNoActiveDuplicate(items, candidate, excludedIds) {
   if (candidate.trashed) return;
   const targetName = normalizeName(candidate.name);
   for (const item of items) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.name !== "string") {
+      continue;
+    }
     if (excludedIds.has(item.id) || item.trashed) continue;
     if (item.parentId === candidate.parentId && normalizeName(item.name) === targetName) {
       throw new DriveError(
@@ -472,7 +500,8 @@ function assertNoActiveDuplicate(items, candidate, excludedIds) {
 function collectDescendants(items, rootId) {
   const childrenByParent = new Map();
   for (const item of items) {
-    if (item.parentId === null) continue;
+    if (!item || typeof item !== "object" || typeof item.id !== "string") continue;
+    if (item.parentId === null || typeof item.parentId !== "string") continue;
     let group = childrenByParent.get(item.parentId);
     if (!group) {
       group = [];
@@ -503,9 +532,12 @@ export async function list() {
   return runTransaction([ITEMS_STORE], "readonly", (tx, runReq, setResult) => {
     const store = tx.objectStore(ITEMS_STORE);
     runReq(store.getAll(), (rows) => {
-      const items = (rows ?? [])
-        .map(cloneItem)
-        .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+      const items = [];
+      for (const row of rows ?? []) {
+        const cloned = safeCloneItem(row);
+        if (cloned) items.push(cloned);
+      }
+      items.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
       setResult(items);
     });
   });
@@ -521,7 +553,7 @@ export async function get(id) {
   return runTransaction([ITEMS_STORE], "readonly", (tx, runReq, setResult) => {
     const store = tx.objectStore(ITEMS_STORE);
     runReq(store.get(id), (row) => {
-      setResult(row ? cloneItem(row) : null);
+      setResult(row ? safeCloneItem(row) : null);
     });
   });
 }
@@ -942,10 +974,16 @@ export async function history(id) {
       ? store.index("itemId").getAll(id)
       : store.getAll();
     runReq(req, (rows) => {
-      const entries = (rows ?? [])
-        .filter((entry) => entry.itemId === id)
-        .sort((a, b) => a.revision - b.revision)
-        .map(toPublicRevision);
+      const entries = [];
+      for (const entry of rows ?? []) {
+        if (!entry || typeof entry !== "object" || entry.itemId !== id) continue;
+        try {
+          entries.push(toPublicRevision(entry));
+        } catch {
+          // Skip corrupted revision entry rather than aborting history read.
+        }
+      }
+      entries.sort((a, b) => a.revision - b.revision);
       setResult(entries);
     });
   });
@@ -963,9 +1001,10 @@ function defaultSyncMeta(serverKey) {
 function cloneSyncMeta(meta, serverKey) {
   if (!meta || typeof meta !== "object") return defaultSyncMeta(serverKey);
   const items = {};
-  if (meta.items && typeof meta.items === "object") {
+  if (meta.items && typeof meta.items === "object" && !Array.isArray(meta.items)) {
     for (const [id, entry] of Object.entries(meta.items)) {
-      if (!entry || typeof entry !== "object") continue;
+      if (id === "__proto__" || id === "constructor" || id === "prototype") continue;
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
       items[id] = {
         lastSyncedServerRevision: Number(entry.lastSyncedServerRevision) || 0,
         lastSyncedLocalRevision: Number(entry.lastSyncedLocalRevision) || 0,
@@ -973,15 +1012,22 @@ function cloneSyncMeta(meta, serverKey) {
     }
   }
   const pendingMutations = {};
-  if (meta.pendingMutations && typeof meta.pendingMutations === "object") {
+  if (
+    meta.pendingMutations &&
+    typeof meta.pendingMutations === "object" &&
+    !Array.isArray(meta.pendingMutations)
+  ) {
     for (const [id, entry] of Object.entries(meta.pendingMutations)) {
-      if (!entry || typeof entry !== "object" || !entry.item) continue;
+      if (id === "__proto__" || id === "constructor" || id === "prototype") continue;
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) || !entry.item) continue;
+      const clonedItem = safeCloneItem(entry.item);
+      if (!clonedItem) continue;
       pendingMutations[id] = {
         itemId: String(entry.itemId ?? id),
         mutationId: String(entry.mutationId ?? ""),
         expectedRevision: Number(entry.expectedRevision) || 0,
         localRevision: Number(entry.localRevision) || 0,
-        item: cloneItem(entry.item),
+        item: clonedItem,
       };
     }
   }
@@ -996,6 +1042,9 @@ function cloneSyncMeta(meta, serverKey) {
 function generateConflictName(baseName, parentId, items, excludedIds) {
   const taken = new Set();
   for (const item of items) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.name !== "string") {
+      continue;
+    }
     if (excludedIds.has(item.id) || item.trashed) continue;
     if (item.parentId === parentId) taken.add(normalizeName(item.name));
   }
@@ -1102,7 +1151,8 @@ export async function applySyncedUpdate({ serverKey, remoteItem, serverRevision,
         readsRemaining -= 1;
         if (readsRemaining !== 0) return;
 
-        const byId = new Map(items.map((item) => [item.id, item]));
+        const validItems = items.filter((item) => isValidStoredItemShape(item));
+        const byId = new Map(validItems.map((item) => [item.id, item]));
         const existing = byId.get(remoteItem.id) ?? null;
 
         if (existing) {
@@ -1119,7 +1169,7 @@ export async function applySyncedUpdate({ serverKey, remoteItem, serverRevision,
 
         const writes = [];
         let createdConflict = null;
-        let workingItems = items.slice();
+        let workingItems = validItems.slice();
 
         if (conflictCopy) {
           let conflictId = generateId();
@@ -1240,6 +1290,7 @@ export async function applySyncedUpdate({ serverKey, remoteItem, serverRevision,
               item: cloneItem(appliedTarget),
               conflictItem: createdConflict ? cloneItem(createdConflict) : null,
               renamedCount,
+              affectedItems: writes.map(({ item }) => cloneItem(item)),
               meta: cloneSyncMeta(nextMeta, serverKey),
             });
           }

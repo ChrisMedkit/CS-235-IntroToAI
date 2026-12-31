@@ -5,9 +5,11 @@ import { isPathInside, REPO_ROOT, resolveDataDir } from "./config.mjs";
 import { acquireOnlineLock, ONLINE_FILENAME, ONLINE_LOCK_FILENAME, validateOnlineDb } from "./online.mjs";
 import {
   acquireDataDirLock,
+  assertJsonDepth,
   atomicWriteJson,
   atomicWriteRaw,
   canonicalize,
+  hasForbiddenPrototypeKey,
   isPlainObject,
   LOCK_FILENAME,
   STATE_FILENAME,
@@ -16,6 +18,7 @@ import {
 
 export const BACKUP_FORMAT_V1 = "christopia-backup-v1";
 export const BACKUP_FORMAT = "christopia-backup-v2";
+export const MAX_BACKUP_FILE_BYTES = 64 * 1024 * 1024; // 64 MiB
 
 function hashCanonical(value) {
   const canonical = JSON.stringify(canonicalize(value));
@@ -183,6 +186,9 @@ async function readOptionalOnlineDb(onlinePath) {
     }
     throw err;
   }
+  if (!assertJsonDepth(raw, 48)) {
+    throw new Error("Invalid online state: exceeds maximum JSON nesting depth.");
+  }
   return sanitizeOnlineDb(JSON.parse(raw));
 }
 
@@ -213,6 +219,9 @@ async function restoreSnapshotFile(filePath, snapshot) {
 function parseAndVerifyBackupEnvelope(envelope) {
   if (!isPlainObject(envelope)) {
     throw new Error(`Invalid backup format: expected ${BACKUP_FORMAT} or ${BACKUP_FORMAT_V1}.`);
+  }
+  if (hasForbiddenPrototypeKey(envelope, 0, 64)) {
+    throw new Error("Invalid backup: contains disallowed property keys or exceeds maximum nesting depth.");
   }
   if (envelope.format !== BACKUP_FORMAT && envelope.format !== BACKUP_FORMAT_V1) {
     throw new Error(`Invalid backup format: expected ${BACKUP_FORMAT} or ${BACKUP_FORMAT_V1}.`);
@@ -269,7 +278,19 @@ async function readAndVerifyBackup(inFile, action = "backup verification") {
   }
 
   const resolvedIn = path.resolve(inFile);
+  const st = await fs.stat(resolvedIn);
+  if (!st.isFile()) {
+    throw new Error(`Invalid backup "${resolvedIn}": input path must be a regular file.`);
+  }
+  if (st.size > MAX_BACKUP_FILE_BYTES) {
+    throw new Error(
+      `Invalid backup "${resolvedIn}": file size (${st.size} bytes) exceeds maximum (${MAX_BACKUP_FILE_BYTES} bytes).`
+    );
+  }
   const raw = await fs.readFile(resolvedIn, "utf8");
+  if (!assertJsonDepth(raw, 64)) {
+    throw new Error("Invalid backup: exceeds maximum JSON nesting depth.");
+  }
   let parsed;
   try {
     parsed = JSON.parse(raw);
@@ -334,6 +355,9 @@ export async function createBackup({ dataDir, outFile }) {
     const releaseOnlineLock = await acquireOnlineLock(resolvedDataDir);
     try {
       const rawState = await fs.readFile(statePath, "utf8");
+      if (!assertJsonDepth(rawState, 48)) {
+        throw new Error("Invalid state: exceeds maximum JSON nesting depth.");
+      }
       const state = validateState(JSON.parse(rawState));
       const online = await readOptionalOnlineDb(onlinePath);
 

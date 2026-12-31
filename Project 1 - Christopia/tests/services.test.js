@@ -248,7 +248,7 @@ test("disconnect clears operational info and auth and cancels stale responses", 
   assert.equal(finalSnap.lastBackupAt, null);
 });
 
-test("Drive sync is opt-in and retries after reconnect only while opted in", async () => {
+test("Drive sync is opt-in, disconnect clears opt-in/retry flags, and explicit re-opt-in syncs cleanly", async () => {
   const fetchImpl = async (url) => {
     if (url.endsWith("/health")) return jsonResponse({ ok: true });
     if (url.endsWith("/status")) {
@@ -283,12 +283,23 @@ test("Drive sync is opt-in and retries after reconnect only while opted in", asy
   controller.setDriveOptIn(true);
   await assert.rejects(() => controller.syncDriveNow(), /Network lost/);
   assert.equal(syncCalls, 1);
+  assert.equal(controller.getSnapshot().driveOptIn, true);
   assert.equal(controller.getSnapshot().drivePendingRetry, true);
 
-  // Disconnect, then reconnect while still opted in -> retries syncDriveImpl!
-  controller.disconnect();
+  // Explicit disconnect() resets driveOptIn and drivePendingRetry so reconnect never implicitly uploads.
+  const disconnected = controller.disconnect();
+  assert.equal(disconnected.driveOptIn, false);
+  assert.equal(disconnected.drivePendingRetry, false);
   shouldFailSync = false;
   await controller.connect({ baseUrl: "http://127.0.0.1:8787", token: "tok-1" });
+  assert.equal(syncCalls, 1, "reconnect after disconnect must not implicitly upload Drive files");
+  assert.equal(controller.getSnapshot().driveOptIn, false);
+  assert.equal(controller.getSnapshot().drivePendingRetry, false);
+
+  // Explicitly re-opting in after reconnect syncs cleanly.
+  controller.setDriveOptIn(true);
+  const syncOutcome = await controller.syncDriveNow();
+  assert.equal(syncOutcome.cancelled, false);
   assert.equal(syncCalls, 2);
   assert.equal(controller.getSnapshot().drivePendingRetry, false);
   assert.deepEqual(controller.getSnapshot().driveSyncResult, {
@@ -297,13 +308,20 @@ test("Drive sync is opt-in and retries after reconnect only while opted in", asy
     conflicts: 0,
   });
 
-  // Fail again, then opt out before reconnecting -> must NOT retry on reconnect.
-  shouldFailSync = true;
-  await assert.rejects(() => controller.syncDriveNow(), /Network lost/);
-  assert.equal(syncCalls, 3);
+  // Pending retry while disconnected (without disconnect() clearing opt-in) retries on connect unless opted out.
   controller.disconnect();
+  controller.setDriveOptIn(true);
+  await assert.rejects(() => controller.syncDriveNow(), /Server disconnected/);
+  assert.equal(controller.getSnapshot().drivePendingRetry, true);
+  await controller.connect({ baseUrl: "http://127.0.0.1:8787", token: "tok-1" });
+  assert.equal(syncCalls, 3);
+  assert.equal(controller.getSnapshot().drivePendingRetry, false);
+
+  // Opting out before connect suppresses pending retry.
+  controller.disconnect();
+  controller.setDriveOptIn(true);
+  await assert.rejects(() => controller.syncDriveNow(), /Server disconnected/);
   controller.setDriveOptIn(false);
-  shouldFailSync = false;
   await controller.connect({ baseUrl: "http://127.0.0.1:8787", token: "tok-1" });
   assert.equal(syncCalls, 3, "must not retry after reconnect when opted out");
 });

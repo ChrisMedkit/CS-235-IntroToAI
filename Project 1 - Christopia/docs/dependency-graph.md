@@ -103,6 +103,7 @@ flowchart LR
   srv_server_mjs --> srv_config_mjs
   srv_server_mjs --> srv_http_mjs
   srv_server_mjs --> srv_store_mjs
+  srv_social_mjs --> srv_store_mjs
   srv_store_mjs --> srv_config_mjs
 ```
 
@@ -116,7 +117,7 @@ flowchart LR
 | Site JS modules (`apps/` + `core/` + `shared/`) | 143 | Info |
 | Server modules (`christopia-server/src/`) | 12 | Info |
 | HTML script edges (first-party) | 24 | Info |
-| Static JS/MJS edges (site / server) | 275 (253 / 22) | Info |
+| Static JS/MJS edges (site / server) | 276 (253 / 23) | Info |
 | Dynamic JS/MJS edges (site / server) | 59 (58 / 1) | Info |
 | Web Worker edges | 2 | Info |
 | Module-relative CSS/vendor URL edges | 17 | Info |
@@ -146,7 +147,7 @@ flowchart LR
 | `apps/media` | apps | 6 | 6 | 3 | 0 | 2 | 6 |
 | `apps/social` | apps | 12 | 26 | 2 | 0 | 6 | 18 |
 | `apps/universe` | apps | 6 | 7 | 2 | 0 | 3 | 6 |
-| `christopia-server/src` | server | 12 | 22 | 1 | 0 | 0 | 21 |
+| `christopia-server/src` | server | 12 | 23 | 1 | 0 | 0 | 22 |
 | `core/networking` | core | 3 | 5 | 0 | 0 | 0 | 14 |
 | `core/offline` | core | 1 | 0 | 0 | 0 | 0 | 1 |
 | `core/security` | core | 2 | 4 | 0 | 0 | 0 | 4 |
@@ -268,9 +269,9 @@ flowchart LR
 | `apps/labs/math/helpers.js` | 11 | 11 | 0 | 0 | 0 |
 | `shared/contracts/records.js` | 11 | 10 | 1 | 0 | 0 |
 | `apps/computer-science/cs-lib.js` | 8 | 8 | 0 | 0 | 0 |
+| `christopia-server/src/store.mjs` | 8 | 8 | 0 | 0 | 0 |
 | `core/networking/vendor-loader.js` | 8 | 8 | 0 | 0 | 0 |
 | `shared/utilities/utils.js` | 8 | 8 | 0 | 0 | 0 |
-| `apps/computer-science/cs-documents.js` | 8 | 2 | 6 | 0 | 0 |
 
 ### Top Fan-Out Hubs
 
@@ -291,61 +292,61 @@ flowchart LR
 
 ### Production Bundles (`bundles/`)
 
-Detected 65 bundle file(s) (51 JS, 14 CSS, 3975860 bytes / 3882.68 KiB total).
+Detected 65 bundle file(s) (51 JS, 14 CSS, 4043328 bytes / 3948.56 KiB total).
 
 | Bundle File | Type | Bytes | KiB |
 | --- | --- | ---: | ---: |
 | `bundles/chunks/arcade-adventure-view.js` | `.js` | 56482 | 55.16 |
-| `bundles/chunks/arcade-draw-view.js` | `.js` | 53255 | 52.01 |
-| `bundles/chunks/arcade-puzzle-view.js` | `.js` | 83296 | 81.34 |
+| `bundles/chunks/arcade-draw-view.js` | `.js` | 55704 | 54.40 |
+| `bundles/chunks/arcade-puzzle-view.js` | `.js` | 83456 | 81.50 |
 | `bundles/chunks/arcade-simulation-view.js` | `.js` | 57411 | 56.07 |
-| `bundles/chunks/assistant-actions.js` | `.js` | 117921 | 115.16 |
-| `bundles/chunks/cs-documents.js` | `.js` | 48638 | 47.50 |
+| `bundles/chunks/assistant-actions.js` | `.js` | 119848 | 117.04 |
+| `bundles/chunks/cs-documents.js` | `.js` | 48798 | 47.65 |
 | `bundles/chunks/desktop-command-palette.js` | `.js` | 4595 | 4.49 |
 | `bundles/chunks/desktop-named-layouts.js` | `.js` | 5772 | 5.64 |
 | `bundles/chunks/desktop-widgets.js` | `.js` | 30442 | 29.73 |
-| `bundles/chunks/drive-preview.js` | `.js` | 39785 | 38.85 |
-| `bundles/chunks/drive-store.js` | `.js` | 32458 | 31.70 |
-| `bundles/chunks/drive-sync.js` | `.js` | 45491 | 44.42 |
-| `bundles/chunks/drive-ui.js` | `.js` | 143215 | 139.86 |
-| `bundles/chunks/experiments.js` | `.js` | 340714 | 332.73 |
+| `bundles/chunks/drive-preview.js` | `.js` | 39945 | 39.01 |
+| `bundles/chunks/drive-store.js` | `.js` | 34324 | 33.52 |
+| `bundles/chunks/drive-sync.js` | `.js` | 50875 | 49.68 |
+| `bundles/chunks/drive-ui.js` | `.js` | 145081 | 141.68 |
+| `bundles/chunks/experiments.js` | `.js` | 346537 | 338.42 |
 | `bundles/chunks/labs-cs-catalog.js` | `.js` | 11029 | 10.77 |
 | `bundles/chunks/labs-math-catalog.js` | `.js` | 7103 | 6.94 |
-| `bundles/chunks/math-documents.js` | `.js` | 37036 | 36.17 |
-| `bundles/chunks/media-gallery.js` | `.js` | 181074 | 176.83 |
+| `bundles/chunks/math-documents.js` | `.js` | 37196 | 36.32 |
+| `bundles/chunks/media-gallery.js` | `.js` | 189456 | 185.02 |
 | `bundles/chunks/media-music.js` | `.js` | 48378 | 47.24 |
-| `bundles/chunks/media-tv.js` | `.js` | 31262 | 30.53 |
-| `bundles/chunks/offline.js` | `.js` | 13292 | 12.98 |
-| `bundles/chunks/online-sharing.js` | `.js` | 137688 | 134.46 |
-| `bundles/chunks/records.js` | `.js` | 23641 | 23.09 |
-| `bundles/chunks/services.js` | `.js` | 47281 | 46.17 |
+| `bundles/chunks/media-tv.js` | `.js` | 31236 | 30.50 |
+| `bundles/chunks/offline.js` | `.js` | 14023 | 13.69 |
+| `bundles/chunks/online-sharing.js` | `.js` | 142184 | 138.85 |
+| `bundles/chunks/records.js` | `.js` | 23801 | 23.24 |
+| `bundles/chunks/services.js` | `.js` | 48797 | 47.65 |
 | `bundles/chunks/stickers.js` | `.js` | 1020 | 1.00 |
-| `bundles/chunks/study-coach.js` | `.js` | 41754 | 40.78 |
+| `bundles/chunks/study-coach.js` | `.js` | 41969 | 40.99 |
 | `bundles/chunks/study-plan.js` | `.js` | 48426 | 47.29 |
 | `bundles/chunks/universe-expedition.js` | `.js` | 27168 | 26.53 |
 | `bundles/chunks/universe-scene.js` | `.js` | 58018 | 56.66 |
-| `bundles/chunks/universe.js` | `.js` | 32164 | 31.41 |
-| `bundles/pages/arcade.js` | `.js` | 67481 | 65.90 |
-| `bundles/pages/assistant.js` | `.js` | 90670 | 88.54 |
-| `bundles/pages/cs-big-o.js` | `.js` | 62693 | 61.22 |
-| `bundles/pages/cs-data-structures.js` | `.js` | 52446 | 51.22 |
-| `bundles/pages/cs-graphs.js` | `.js` | 47981 | 46.86 |
-| `bundles/pages/cs-lab.js` | `.js` | 61352 | 59.91 |
-| `bundles/pages/cs-regex.js` | `.js` | 47217 | 46.11 |
-| `bundles/pages/cs-sorting.js` | `.js` | 44389 | 43.35 |
-| `bundles/pages/math-lab.js` | `.js` | 57538 | 56.19 |
-| `bundles/pages/math-latex.js` | `.js` | 25837 | 25.23 |
-| `bundles/pages/math-matrix.js` | `.js` | 30776 | 30.05 |
-| `bundles/pages/math-plotter.js` | `.js` | 50395 | 49.21 |
-| `bundles/pages/math-scanner.js` | `.js` | 36336 | 35.48 |
-| `bundles/pages/media.js` | `.js` | 34268 | 33.46 |
-| `bundles/pages/shell.js` | `.js` | 18944 | 18.50 |
-| `bundles/pages/social-events.js` | `.js` | 40155 | 39.21 |
-| `bundles/pages/social-forum.js` | `.js` | 42899 | 41.89 |
-| `bundles/pages/social-friends.js` | `.js` | 38161 | 37.27 |
-| `bundles/pages/social-journal.js` | `.js` | 79218 | 77.36 |
-| `bundles/pages/social-online.js` | `.js` | 69688 | 68.05 |
-| `bundles/pages/tools.js` | `.js` | 238847 | 233.25 |
+| `bundles/chunks/universe.js` | `.js` | 32324 | 31.57 |
+| `bundles/pages/arcade.js` | `.js` | 69272 | 67.65 |
+| `bundles/pages/assistant.js` | `.js` | 92111 | 89.95 |
+| `bundles/pages/cs-big-o.js` | `.js` | 63038 | 61.56 |
+| `bundles/pages/cs-data-structures.js` | `.js` | 52962 | 51.72 |
+| `bundles/pages/cs-graphs.js` | `.js` | 48497 | 47.36 |
+| `bundles/pages/cs-lab.js` | `.js` | 61697 | 60.25 |
+| `bundles/pages/cs-regex.js` | `.js` | 47562 | 46.45 |
+| `bundles/pages/cs-sorting.js` | `.js` | 44905 | 43.85 |
+| `bundles/pages/math-lab.js` | `.js` | 57883 | 56.53 |
+| `bundles/pages/math-latex.js` | `.js` | 26266 | 25.65 |
+| `bundles/pages/math-matrix.js` | `.js` | 31121 | 30.39 |
+| `bundles/pages/math-plotter.js` | `.js` | 50740 | 49.55 |
+| `bundles/pages/math-scanner.js` | `.js` | 36767 | 35.91 |
+| `bundles/pages/media.js` | `.js` | 34613 | 33.80 |
+| `bundles/pages/shell.js` | `.js` | 19289 | 18.84 |
+| `bundles/pages/social-events.js` | `.js` | 41933 | 40.95 |
+| `bundles/pages/social-forum.js` | `.js` | 44677 | 43.63 |
+| `bundles/pages/social-friends.js` | `.js` | 39926 | 38.99 |
+| `bundles/pages/social-journal.js` | `.js` | 86644 | 84.61 |
+| `bundles/pages/social-online.js` | `.js` | 73350 | 71.63 |
+| `bundles/pages/tools.js` | `.js` | 245917 | 240.15 |
 | `bundles/styles/arcade.css` | `.css` | 70114 | 68.47 |
 | `bundles/styles/assistant.css` | `.css` | 65845 | 64.30 |
 | `bundles/styles/base.css` | `.css` | 52525 | 51.29 |

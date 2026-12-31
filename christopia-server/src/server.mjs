@@ -1,3 +1,5 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.mjs";
 import { createAppServer } from "./http.mjs";
 import { Store } from "./store.mjs";
@@ -52,12 +54,11 @@ export async function startServer(overrides = {}) {
   };
 }
 
-const isMain = import.meta.url === `file://${process.argv[1]}`;
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
   startServer()
     .then(({ url, config, close }) => {
-      console.log(`christopia-server listening on ${url} (dataDir: ${config.dataDir})`);
       let closing = false;
       const shutdown = async () => {
         if (closing) return;
@@ -70,6 +71,7 @@ if (isMain) {
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);
+      console.log(`christopia-server listening on ${url} (dataDir: ${config.dataDir})`);
     })
     .catch((err) => {
       console.error(`Failed to start christopia-server: ${err.message}`);

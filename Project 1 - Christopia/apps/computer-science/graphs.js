@@ -430,6 +430,21 @@ function init() {
   $("graph-clear-all").addEventListener("click", clearAll, { signal });
   $("graph-maze").addEventListener("click", randomMaze, { signal });
   $("graph-algorithm").addEventListener("change", clearPath, { signal });
+  win?.addEventListener?.(
+    "pagehide",
+    (e) => {
+      if (!e.persisted) close();
+      else suspend();
+    },
+    { signal },
+  );
+  win?.addEventListener?.(
+    "pageshow",
+    (e) => {
+      if (e.persisted) resume();
+    },
+    { signal },
+  );
   registerCSAdapter("graphs", { read: readState, write: writeState }, hostWindow());
   $("graph-status").textContent = "Draw walls (drag), then press Run.";
 }

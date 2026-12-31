@@ -9,8 +9,9 @@ export const OCR_RECONNECTED_MSG =
   "Back online: bundled English OCR is ready to scan (works offline too).";
 
 const FILTER_IDS = new Set(["forum-search", "forum-filter", "forum-sort", "page-search"]);
-const NON_DRAFT_INPUT_TYPES = new Set(["button", "submit", "reset", "image", "hidden"]);
+const NON_DRAFT_INPUT_TYPES = new Set(["button", "submit", "reset", "image", "hidden", "password"]);
 const MANAGED_OCR_MESSAGES = new Set([OCR_ONLINE_MSG, OCR_OFFLINE_MSG, OCR_RECONNECTED_MSG]);
+const SHELL_PAGEHIDE_SYM = Symbol.for("christopia.shellPagehide");
 
 /** Resolve the Service Worker script URL and subpath scope from this module's location. */
 export function getOfflinePaths(moduleUrl = import.meta.url) {
@@ -20,14 +21,21 @@ export function getOfflinePaths(moduleUrl = import.meta.url) {
   };
 }
 
+function isPrivateVaultNode(node) {
+  const el = typeof node?.closest === "function" ? node : node?.parentElement;
+  return Boolean(el?.closest?.("#journal-app, [data-private-vault]"));
+}
+
 function findEditableRoot(node) {
-  const el = node?.nodeType === 1 ? node : node?.parentElement;
+  const el = typeof node?.closest === "function" ? node : node?.parentElement;
   const match = el?.closest?.("[contenteditable]");
-  return match?.isContentEditable ? match : null;
+  if (!match?.isContentEditable || isPrivateVaultNode(match)) return null;
+  return match;
 }
 
 function isTrackableControl(node) {
   if (!node || node.disabled || node.readOnly) return false;
+  if (isPrivateVaultNode(node)) return false;
   const tag = node.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") return !FILTER_IDS.has(node.id);
   if (tag === "INPUT") {
@@ -87,6 +95,10 @@ export function inspectDocumentDrafts(doc, dirtyControls, initialValues) {
 
   if (dirtyControls) {
     for (const node of dirtyControls) {
+      if (!node.isConnected || isPrivateVaultNode(node)) {
+        dirtyControls.delete(node);
+        continue;
+      }
       if (node.ownerDocument === doc && controlDiffersFromDefault(node, initialValues)) {
         return true;
       }
@@ -142,7 +154,7 @@ function initBrowserOffline() {
   }
 
   function recordInitial(node) {
-    if (!node || initialValues.has(node)) return;
+    if (!node || initialValues.has(node) || !isTrackableControl(node)) return;
     if (node.tagName === "SELECT") initialValues.set(node, node.selectedIndex);
     else if (node.isContentEditable) initialValues.set(node, node.textContent);
   }
@@ -165,7 +177,7 @@ function initBrowserOffline() {
   const recordTargetInitial = (e) => {
     const editableRoot = findEditableRoot(e.target);
     if (editableRoot) recordInitial(editableRoot);
-    else if (e.target?.tagName === "SELECT") recordInitial(e.target);
+    else if (e.target?.tagName === "SELECT" && isTrackableControl(e.target)) recordInitial(e.target);
   };
   document.addEventListener("focusin", recordTargetInitial, true);
   document.addEventListener("pointerdown", recordTargetInitial, true);
@@ -374,8 +386,19 @@ function initBrowserOffline() {
     if (journalApp) observer.observe(journalApp, { attributes: true, attributeFilter: ["hidden"] });
   }
 
+  function pruneDisconnected() {
+    for (const node of dirtyControls) {
+      if (!node.isConnected || isPrivateVaultNode(node)) {
+        dirtyControls.delete(node);
+      }
+    }
+  }
+
   window.addEventListener("online", renderTrayStatus);
   window.addEventListener("offline", renderTrayStatus);
+  if (!window[SHELL_PAGEHIDE_SYM]) {
+    window.addEventListener("pagehide", pruneDisconnected);
+  }
 
   let initialized = false;
   let trayObserver = null;
@@ -424,6 +447,7 @@ function initBrowserOffline() {
 
   window.__christopiaOffline = {
     hasOpenDrafts,
+    pruneDisconnected,
     applyPendingUpdate,
     checkForUpdate: async () => (await readyRegistration)?.update() ?? null,
     getRegistration: () => readyRegistration,

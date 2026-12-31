@@ -7,7 +7,18 @@ export const STATE_VERSION = 1;
 export const STATE_FILENAME = "state.json";
 export const LOCK_FILENAME = ".christopia.lock";
 
-const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
+export const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
+export const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
+export const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+export const FORBIDDEN_PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+export const RESERVED_USERNAMES = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "tostring",
+  "valueof",
+  "hasownproperty",
+]);
 const RESERVED_OBJECT_KEYS = new Set([
   "__proto__",
   "constructor",
@@ -16,6 +27,7 @@ const RESERVED_OBJECT_KEYS = new Set([
   "valueOf",
   "hasOwnProperty",
 ]);
+const RECLAIM_LOCK_STALE_MS = 5000;
 
 export class StoreError extends Error {
   /**
@@ -51,6 +63,9 @@ export function createEmptyState() {
 export function validateState(data) {
   if (!isPlainObject(data)) {
     throw new Error("Invalid state: root must be an object.");
+  }
+  if (hasForbiddenPrototypeKey(data, 0, 48)) {
+    throw new Error("Invalid state: contains disallowed property keys or exceeds maximum nesting depth.");
   }
   if (data.version !== STATE_VERSION) {
     throw new Error(`Unsupported state version: ${String(data.version)}.`);
@@ -140,36 +155,84 @@ export function isPlainObject(value) {
   return proto === Object.prototype || proto === null;
 }
 
-export function hasForbiddenPrototypeKey(value, depth = 0) {
-  if (depth > 32 || value === null || typeof value !== "object") return false;
+export function assertJsonDepth(text, maxDepth = 32) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === 92 /* \ */) {
+        escaped = true;
+      } else if (ch === 34 /* " */) {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === 34 /* " */) {
+      inString = true;
+    } else if (ch === 123 /* { */ || ch === 91 /* [ */) {
+      depth += 1;
+      if (depth > maxDepth) {
+        return false;
+      }
+    } else if (ch === 125 /* } */ || ch === 93 /* ] */) {
+      if (depth > 0) depth -= 1;
+    }
+  }
+  return true;
+}
+
+export function hasForbiddenPrototypeKey(value, depth = 0, maxDepth = 32) {
+  if (value === null || typeof value !== "object") return false;
+  if (depth > maxDepth) return true;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
-      if (hasForbiddenPrototypeKey(value[i], depth + 1)) return true;
+      if (hasForbiddenPrototypeKey(value[i], depth + 1, maxDepth)) return true;
     }
     return false;
   }
-  for (const key of Object.keys(value)) {
-    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (FORBIDDEN_PROTOTYPE_KEYS.has(key)) {
       return true;
     }
-    if (hasForbiddenPrototypeKey(value[key], depth + 1)) return true;
+    if (hasForbiddenPrototypeKey(value[key], depth + 1, maxDepth)) return true;
   }
   return false;
 }
 
 /**
  * Recursively sort object keys for deterministic canonical JSON hashing.
+ * Throws on excessive nesting depth or forbidden prototype keys, and uses null-prototype objects.
  * @param {unknown} value
+ * @param {number} [depth]
+ * @param {number} [maxDepth]
  * @returns {unknown}
  */
-export function canonicalize(value) {
+export function canonicalize(value, depth = 0, maxDepth = 64) {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (depth > maxDepth) {
+    throw new Error(`Maximum canonicalization depth (${maxDepth}) exceeded.`);
+  }
   if (Array.isArray(value)) {
-    return value.map(canonicalize);
+    return value.map((item) => canonicalize(item, depth + 1, maxDepth));
   }
   if (isPlainObject(value)) {
-    const out = {};
-    for (const key of Object.keys(value).sort()) {
-      out[key] = canonicalize(value[key]);
+    const out = Object.create(null);
+    for (const key of Object.getOwnPropertyNames(value).sort()) {
+      if (FORBIDDEN_PROTOTYPE_KEYS.has(key)) {
+        throw new Error(`Forbidden prototype key "${key}" in canonicalized object.`);
+      }
+      Object.defineProperty(out, key, {
+        value: canonicalize(value[key], depth + 1, maxDepth),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
     return out;
   }
@@ -228,24 +291,49 @@ async function createLockFile(lockPath, payload) {
   try {
     await fh.writeFile(payload, "utf8");
     await fh.sync();
-  } finally {
-    await fh.close();
+  } catch (err) {
+    await fh.close().catch(() => {});
+    await fs.rm(lockPath, { force: true }).catch(() => {});
+    throw err;
+  }
+  await fh.close();
+}
+
+async function tryAcquireReclaimLock(reclaimPath) {
+  const payload = JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n";
+  try {
+    await createLockFile(reclaimPath, payload);
+    return true;
+  } catch (err) {
+    if (err?.code !== "EEXIST") {
+      return false;
+    }
+    try {
+      const st = await fs.stat(reclaimPath);
+      const raw = await fs.readFile(reclaimPath, "utf8");
+      const meta = raw ? JSON.parse(raw) : null;
+      const deadOrStale =
+        (st.size === 0 && Date.now() - st.mtimeMs >= RECLAIM_LOCK_STALE_MS) ||
+        (meta && !isProcessAlive(meta.pid)) ||
+        Date.now() - st.mtimeMs >= RECLAIM_LOCK_STALE_MS * 2;
+      if (deadOrStale) {
+        await fs.rm(reclaimPath, { force: true }).catch(() => {});
+        await createLockFile(reclaimPath, payload);
+        return true;
+      }
+    } catch {
+      // Another process is actively reclaiming or just released it.
+    }
+    return false;
   }
 }
 
-/**
- * Acquire exclusive ownership of `dataDir` via an atomic lock file.
- * Reclaims stale locks whose PID is no longer alive, and refuses live or unreadable locks
- * with actionable recovery instructions.
- * @param {string} dataDir
- * @param {string} owner
- * @returns {Promise<() => Promise<void>>}
- */
-export async function acquireDataDirLock(dataDir, owner) {
+async function acquireDataDirLockHandle(dataDir, owner) {
   const resolvedDir = path.resolve(dataDir);
   await fs.mkdir(resolvedDir, { recursive: true, mode: 0o700 });
 
   const lockPath = path.join(resolvedDir, LOCK_FILENAME);
+  const reclaimPath = `${lockPath}.reclaim.lock`;
   const token = crypto.randomUUID();
   const payload =
     JSON.stringify(
@@ -269,8 +357,10 @@ export async function acquireDataDirLock(dataDir, owner) {
       }
     }
 
+    let st = null;
     let meta = null;
     try {
+      st = await fs.stat(lockPath);
       const raw = await fs.readFile(lockPath, "utf8");
       const parsed = JSON.parse(raw);
       if (isPlainObject(parsed)) {
@@ -294,8 +384,29 @@ export async function acquireDataDirLock(dataDir, owner) {
         );
       }
 
-      if (allowStaleReclaim) {
-        await fs.rm(lockPath, { force: true });
+      if (allowStaleReclaim && st) {
+        if (await tryAcquireReclaimLock(reclaimPath)) {
+          try {
+            const st2 = await fs.stat(lockPath).catch(() => null);
+            if (
+              st2 &&
+              st2.dev === st.dev &&
+              st2.ino === st.ino &&
+              st2.size === st.size &&
+              st2.mtimeMs === st.mtimeMs
+            ) {
+              const raw2 = await fs.readFile(lockPath, "utf8").catch(() => "");
+              const meta2 = raw2 ? JSON.parse(raw2) : null;
+              if (meta2 && meta2.token === meta.token && !isProcessAlive(meta2.pid)) {
+                await fs.rm(lockPath, { force: true });
+              }
+            }
+          } catch {
+            // Lock changed or unreadable; let next tryAcquire handle or reject.
+          } finally {
+            await fs.rm(reclaimPath, { force: true }).catch(() => {});
+          }
+        }
         return tryAcquire(false);
       }
     }
@@ -309,24 +420,54 @@ export async function acquireDataDirLock(dataDir, owner) {
   await tryAcquire(true);
 
   let released = false;
-  return async () => {
-    if (released) {
-      return;
-    }
-    released = true;
-    try {
-      const raw = await fs.readFile(lockPath, "utf8");
-      const parsed = JSON.parse(raw);
-      if (isPlainObject(parsed) && parsed.token !== token) {
+  return {
+    async assertOwned() {
+      if (released) {
+        throw new StoreError("lock_lost", 503, "Store data directory lock has been released.");
+      }
+      let parsed;
+      try {
+        const raw = await fs.readFile(lockPath, "utf8");
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new StoreError("lock_lost", 503, "Store data directory lock file is missing or unreadable.");
+      }
+      if (!isPlainObject(parsed) || parsed.token !== token) {
+        throw new StoreError("lock_lost", 503, "Store data directory lock ownership was lost.");
+      }
+    },
+    async release() {
+      if (released) {
         return;
       }
-    } catch (err) {
-      if (err && err.code === "ENOENT") {
-        return;
+      released = true;
+      try {
+        const raw = await fs.readFile(lockPath, "utf8");
+        const parsed = JSON.parse(raw);
+        if (isPlainObject(parsed) && parsed.token !== token) {
+          return;
+        }
+      } catch (err) {
+        if (err && err.code === "ENOENT") {
+          return;
+        }
       }
-    }
-    await fs.rm(lockPath, { force: true });
+      await fs.rm(lockPath, { force: true });
+    },
   };
+}
+
+/**
+ * Acquire exclusive ownership of `dataDir` via an atomic lock file.
+ * Reclaims stale locks whose PID is no longer alive, and refuses live or unreadable locks
+ * with actionable recovery instructions.
+ * @param {string} dataDir
+ * @param {string} owner
+ * @returns {Promise<() => Promise<void>>}
+ */
+export async function acquireDataDirLock(dataDir, owner) {
+  const handle = await acquireDataDirLockHandle(dataDir, owner);
+  return handle.release;
 }
 
 export class Store {
@@ -335,7 +476,7 @@ export class Store {
   #limits;
   #state;
   #queue;
-  #lockRelease;
+  #lockHandle;
 
   /**
    * @param {string} dataDir
@@ -347,7 +488,7 @@ export class Store {
     this.#limits = limits;
     this.#state = createEmptyState();
     this.#queue = Promise.resolve();
-    this.#lockRelease = null;
+    this.#lockHandle = null;
   }
 
   get dataDir() {
@@ -364,15 +505,25 @@ export class Store {
     return next;
   }
 
+  async #assertLockOwned() {
+    if (!this.#lockHandle) {
+      throw new StoreError("lock_lost", 503, "Store is not initialized or has already been closed.");
+    }
+    await this.#lockHandle.assertOwned();
+  }
+
   async init() {
     return this.#withLock(async () => {
-      if (!this.#lockRelease) {
-        this.#lockRelease = await acquireDataDirLock(this.#dataDir, "server");
+      if (!this.#lockHandle) {
+        this.#lockHandle = await acquireDataDirLockHandle(this.#dataDir, "server");
       }
       try {
         await fs.mkdir(this.#dataDir, { recursive: true, mode: 0o700 });
         try {
           const raw = await fs.readFile(this.#statePath, "utf8");
+          if (!assertJsonDepth(raw, 48)) {
+            throw new Error("Invalid state: exceeds maximum JSON nesting depth.");
+          }
           this.#state = validateState(JSON.parse(raw));
         } catch (err) {
           if (err && err.code === "ENOENT") {
@@ -383,10 +534,10 @@ export class Store {
           }
         }
       } catch (err) {
-        const release = this.#lockRelease;
-        this.#lockRelease = null;
-        if (release) {
-          await release().catch(() => {});
+        const handle = this.#lockHandle;
+        this.#lockHandle = null;
+        if (handle) {
+          await handle.release().catch(() => {});
         }
         throw err;
       }
@@ -395,10 +546,10 @@ export class Store {
 
   async close() {
     return this.#withLock(async () => {
-      const release = this.#lockRelease;
-      this.#lockRelease = null;
-      if (release) {
-        await release();
+      const handle = this.#lockHandle;
+      this.#lockHandle = null;
+      if (handle) {
+        await handle.release();
       }
     });
   }
@@ -436,6 +587,8 @@ export class Store {
       typeof id !== "string" ||
       id.length === 0 ||
       id.length > this.#limits.maxFileIdLength ||
+      id === "." ||
+      id === ".." ||
       !SAFE_ID_RE.test(id) ||
       RESERVED_OBJECT_KEYS.has(id)
     ) {
@@ -451,12 +604,13 @@ export class Store {
     if (
       typeof mutationId !== "string" ||
       mutationId.trim().length === 0 ||
-      mutationId.length > this.#limits.maxMutationIdLength
+      mutationId.length > this.#limits.maxMutationIdLength ||
+      CONTROL_CHAR_RE.test(mutationId)
     ) {
       throw new StoreError(
         "invalid_mutation_id",
         400,
-        `mutationId must be a non-empty string of at most ${this.#limits.maxMutationIdLength} characters.`
+        `mutationId must be a non-empty string without control characters of at most ${this.#limits.maxMutationIdLength} characters.`
       );
     }
     if (!isPlainObject(item) || hasForbiddenPrototypeKey(item)) {
@@ -475,6 +629,7 @@ export class Store {
     const payloadHash = hashMutationPayload(expectedRevision, item);
 
     return this.#withLock(async () => {
+      await this.#assertLockOwned();
       const existingIdem = Object.hasOwn(this.#state.idempotency, idempotencyKey)
         ? this.#state.idempotency[idempotencyKey]
         : null;
@@ -571,6 +726,7 @@ export class Store {
     };
 
     return this.#withLock(async () => {
+      await this.#assertLockOwned();
       this.#state.jobs.push(job);
       if (this.#state.jobs.length > this.#limits.maxJobsHistory) {
         this.#state.jobs = this.#state.jobs.slice(-this.#limits.maxJobsHistory);

@@ -148,6 +148,9 @@ export async function load(name, fallback, options = {}) {
  */
 export async function save(name, value, options = {}) {
   const serialized = JSON.stringify(value);
+  if (typeof serialized !== "string") {
+    throw new TypeError(`Cannot save non-JSON-serializable value for "${name}".`);
+  }
   const hasExpected = options && Object.hasOwn(options, "expectedRevision") && options.expectedRevision !== undefined;
   let prevSeq = 0;
 

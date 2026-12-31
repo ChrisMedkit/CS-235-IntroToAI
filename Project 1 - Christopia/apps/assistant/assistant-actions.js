@@ -218,6 +218,11 @@ export function initAssistantActions(options) {
       activeFrameCleanup();
       activeFrameCleanup = null;
     }
+    try {
+      activeFrame?.contentWindow?.christopiaClose?.();
+    } catch {
+      /* ignore cross-origin or unloading frame cleanup errors */
+    }
     activeFrame = null;
     iframePanel.replaceChildren();
     iframePanel.hidden = true;

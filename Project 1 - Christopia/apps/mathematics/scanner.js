@@ -393,6 +393,20 @@ if (typeof document !== "undefined") {
 
 if (typeof window !== "undefined") {
   window.christopiaClose = cleanup;
-  window.addEventListener("pagehide", cleanup, { ...opts, once: true });
-  window.addEventListener("unload", cleanup, { ...opts, once: true });
+  window.addEventListener(
+    "pagehide",
+    (e) => {
+      if (!e?.persisted) {
+        cleanup();
+      } else {
+        stopCamera();
+        if (activeWorker) {
+          const worker = activeWorker;
+          activeWorker = null;
+          Promise.resolve(worker.terminate?.()).catch(() => {});
+        }
+      }
+    },
+    opts,
+  );
 }

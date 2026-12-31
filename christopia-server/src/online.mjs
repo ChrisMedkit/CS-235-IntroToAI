@@ -6,37 +6,68 @@ import { resolveDataDir } from "./config.mjs";
 import { applyArcade, clearArcadePair } from "./arcade.mjs";
 import { applyExperiments, clearExperimentsPair } from "./experiments.mjs";
 import { applySocial, readSocial } from "./social.mjs";
-import { atomicWriteJson, isPlainObject } from "./store.mjs";
+import {
+  assertJsonDepth,
+  atomicWriteJson,
+  CONTROL_CHAR_RE,
+  hasForbiddenPrototypeKey,
+  isPlainObject,
+  RESERVED_USERNAMES,
+  USERNAME_RE,
+} from "./store.mjs";
 
 const scryptAsync = promisify(crypto.scrypt);
 
 export const ONLINE_STATE_VERSION = 1;
 export const ONLINE_FILENAME = "online.json";
 export const ONLINE_LOCK_FILENAME = ".christopia-online.lock";
-
-const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
-const RESERVED_USERNAMES = new Set([
-  "__proto__",
-  "constructor",
-  "prototype",
-  "tostring",
-  "valueof",
-  "hasownproperty",
+export const ONLINE_ACTIONS = new Set([
+  "register",
+  "login",
+  "recover",
+  "logout",
+  "logoutAll",
+  "me",
+  "profile",
+  "invite",
+  "accept",
+  "revoke",
+  "block",
+  "unblock",
+  "report",
+  "moderate",
+  "state",
+  "social",
+  "arcade",
+  "experiments",
 ]);
+
+const SCRYPT_SALT_RE = /^[0-9a-f]{32}$/i;
+const SCRYPT_HASH_RE = /^[0-9a-f]{128}$/i;
 const INVITE_CODE_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 const LAST_ACTIVE_PERSIST_INTERVAL_MS = 60_000;
 const MAX_RATE_BUCKETS = 4096;
 const PRIVACY_VALUES = new Set(["public", "friends", "private"]);
 const ROLE_VALUES = new Set(["user", "moderator"]);
 const MAX_AWAY_MESSAGE_LENGTH = 160;
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+const MULTILINE_CONTROL_CHAR_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const ONLINE_PRESENCE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const LOCK_RETRY_TIMEOUT_MS = 5000;
 const LOCK_RETRY_DELAY_MS = 25;
+const ZERO_BYTE_LOCK_GRACE_MS = 5000;
+const RECLAIM_LOCK_STALE_MS = 5000;
 const MAX_REPORTS = 500;
+const MAX_REPORTS_PER_REPORTER = 50;
 const MAX_SESSIONS_PER_USER = 10;
+
+const DUMMY_SCRYPT_HASH = (() => {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const secret = crypto.randomBytes(32).toString("hex");
+  const derived = crypto.scryptSync(secret, salt, 64);
+  return `scrypt$${salt}$${Buffer.from(derived).toString("hex")}`;
+})();
 
 const DEFAULT_RATE_LIMITS = Object.freeze({
   authWindowMs: 60_000,
@@ -80,6 +111,9 @@ export function validateOnlineDb(data) {
   if (!isPlainObject(data)) {
     throw new Error("Invalid online state: root must be an object.");
   }
+  if (hasForbiddenPrototypeKey(data, 0, 48)) {
+    throw new Error("Invalid online state: contains disallowed property keys or exceeds maximum nesting depth.");
+  }
   if (data.version !== ONLINE_STATE_VERSION) {
     throw new Error(`Unsupported online state version: ${String(data.version)}.`);
   }
@@ -104,13 +138,21 @@ function sha256Hex(value) {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function isValidScryptStoredHash(stored) {
+  if (typeof stored !== "string") {
+    return false;
+  }
+  const parts = stored.split("$");
+  return parts.length === 3 && parts[0] === "scrypt" && SCRYPT_SALT_RE.test(parts[1]) && SCRYPT_HASH_RE.test(parts[2]);
+}
+
 async function hashSecret(secret) {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = await scryptAsync(secret, salt, 64);
   return `scrypt$${salt}$${Buffer.from(derived).toString("hex")}`;
 }
 
-async function verifySecret(secret, stored) {
+export async function verifySecret(secret, stored) {
   if (typeof secret !== "string" || typeof stored !== "string") {
     return false;
   }
@@ -119,12 +161,15 @@ async function verifySecret(secret, stored) {
     return false;
   }
   const [, salt, hexHash] = parts;
-  if (!salt || !hexHash) {
+  if (!SCRYPT_SALT_RE.test(salt) || !SCRYPT_HASH_RE.test(hexHash)) {
     return false;
   }
   const expected = Buffer.from(hexHash, "hex");
-  const actual = Buffer.from(await scryptAsync(secret, salt, expected.length));
-  if (actual.length !== expected.length) {
+  if (expected.length !== 64) {
+    return false;
+  }
+  const actual = Buffer.from(await scryptAsync(secret, salt, 64));
+  if (actual.length !== 64 || expected.length !== 64) {
     return false;
   }
   return crypto.timingSafeEqual(actual, expected);
@@ -157,7 +202,33 @@ function validatePassword(raw) {
   if (typeof raw !== "string" || raw.length < 8 || raw.length > 128) {
     throw new OnlineError(400, "invalid_password", "Password must be a string between 8 and 128 characters.");
   }
+  if (raw.trim().length === 0 || CONTROL_CHAR_RE.test(raw)) {
+    throw new OnlineError(
+      400,
+      "invalid_password",
+      "Password must not be whitespace-only or contain control characters."
+    );
+  }
   return raw;
+}
+
+function hasControlCharsInValue(value, depth = 0) {
+  if (depth > 16) return true;
+  if (typeof value === "string") {
+    return CONTROL_CHAR_RE.test(value);
+  }
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasControlCharsInValue(item, depth + 1));
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (CONTROL_CHAR_RE.test(key) || hasControlCharsInValue(value[key], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function computeBadges(user, db) {
@@ -307,9 +378,52 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function writeExclusiveLockFile(filePath, payload) {
+  const fh = await fs.open(filePath, "wx", 0o600);
+  try {
+    await fh.writeFile(payload, "utf8");
+    await fh.sync();
+  } catch (err) {
+    await fh.close().catch(() => {});
+    await fs.rm(filePath, { force: true }).catch(() => {});
+    throw err;
+  }
+  await fh.close();
+}
+
+async function tryAcquireOnlineReclaimLock(reclaimPath) {
+  const payload = JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n";
+  try {
+    await writeExclusiveLockFile(reclaimPath, payload);
+    return true;
+  } catch (err) {
+    if (err?.code !== "EEXIST") {
+      return false;
+    }
+    try {
+      const st = await fs.stat(reclaimPath);
+      const raw = await fs.readFile(reclaimPath, "utf8");
+      const meta = raw ? JSON.parse(raw) : null;
+      const stale =
+        (st.size === 0 && Date.now() - st.mtimeMs >= RECLAIM_LOCK_STALE_MS) ||
+        (meta && !isProcessAlive(meta.pid)) ||
+        Date.now() - st.mtimeMs >= RECLAIM_LOCK_STALE_MS * 2;
+      if (stale) {
+        await fs.rm(reclaimPath, { force: true }).catch(() => {});
+        await writeExclusiveLockFile(reclaimPath, payload);
+        return true;
+      }
+    } catch {
+      // Another process is actively reclaiming or just released it.
+    }
+    return false;
+  }
+}
+
 /**
  * Acquire a short-lived exclusive file lock for `online.json` operations.
- * Reclaims stale locks from dead PIDs and waits briefly for concurrent local CLI/server writes.
+ * Reclaims stale locks from dead PIDs or persistently 0-byte locks using an atomic
+ * `.reclaim.lock` guard, and waits briefly for concurrent local CLI/server writes.
  * @param {string} dataDir
  * @returns {Promise<() => Promise<void>>}
  */
@@ -317,6 +431,7 @@ export async function acquireOnlineLock(dataDir) {
   const resolvedDir = path.resolve(dataDir);
   await fs.mkdir(resolvedDir, { recursive: true, mode: 0o700 });
   const lockPath = path.join(resolvedDir, ONLINE_LOCK_FILENAME);
+  const reclaimPath = `${lockPath}.reclaim.lock`;
   const lockToken = crypto.randomUUID();
   const payload = JSON.stringify({ pid: process.pid, token: lockToken, acquiredAt: Date.now() }) + "\n";
 
@@ -324,13 +439,11 @@ export async function acquireOnlineLock(dataDir) {
 
   while (true) {
     try {
-      const fh = await fs.open(lockPath, "wx", 0o600);
-      try {
-        await fh.writeFile(payload, "utf8");
-      } finally {
-        await fh.close();
-      }
+      await writeExclusiveLockFile(lockPath, payload);
+      let released = false;
       return async () => {
+        if (released) return;
+        released = true;
         try {
           const raw = await fs.readFile(lockPath, "utf8");
           const parsed = JSON.parse(raw);
@@ -349,11 +462,49 @@ export async function acquireOnlineLock(dataDir) {
 
     let reclaimed = false;
     try {
-      const raw = await fs.readFile(lockPath, "utf8");
-      const meta = JSON.parse(raw);
-      if (meta && !isProcessAlive(meta.pid)) {
-        await fs.rm(lockPath, { force: true });
-        reclaimed = true;
+      const st = await fs.stat(lockPath);
+      const isZeroByteStale = st.size === 0 && Date.now() - st.mtimeMs >= ZERO_BYTE_LOCK_GRACE_MS;
+      let meta = null;
+      if (st.size > 0) {
+        const raw = await fs.readFile(lockPath, "utf8");
+        const parsed = JSON.parse(raw);
+        if (isPlainObject(parsed)) {
+          meta = parsed;
+        }
+      }
+      const isDeadPid = Boolean(meta && Number.isInteger(meta.pid) && !isProcessAlive(meta.pid));
+
+      if ((isZeroByteStale || isDeadPid) && (await tryAcquireOnlineReclaimLock(reclaimPath))) {
+        try {
+          const st2 = await fs.stat(lockPath).catch(() => null);
+          if (
+            st2 &&
+            st2.dev === st.dev &&
+            st2.ino === st.ino &&
+            st2.size === st.size &&
+            st2.mtimeMs === st.mtimeMs
+          ) {
+            if (isZeroByteStale) {
+              if (st2.size === 0 && Date.now() - st2.mtimeMs >= ZERO_BYTE_LOCK_GRACE_MS) {
+                await fs.unlink(lockPath).catch((err) => {
+                  if (err?.code !== "ENOENT") throw err;
+                });
+                reclaimed = true;
+              }
+            } else if (isDeadPid) {
+              const raw2 = await fs.readFile(lockPath, "utf8").catch(() => "");
+              const meta2 = raw2 ? JSON.parse(raw2) : null;
+              if (meta2 && meta2.token === meta.token && !isProcessAlive(meta2.pid)) {
+                await fs.unlink(lockPath).catch((err) => {
+                  if (err?.code !== "ENOENT") throw err;
+                });
+                reclaimed = true;
+              }
+            }
+          }
+        } finally {
+          await fs.rm(reclaimPath, { force: true }).catch(() => {});
+        }
       }
     } catch {
       // Lock may have just been released or is being written.
@@ -373,6 +524,9 @@ export async function loadOnlineDb(dataDir) {
   const filePath = path.join(dataDir, ONLINE_FILENAME);
   try {
     const raw = await fs.readFile(filePath, "utf8");
+    if (!assertJsonDepth(raw, 48)) {
+      throw new Error("Invalid online state: exceeds maximum JSON nesting depth.");
+    }
     const parsed = JSON.parse(raw);
     return validateOnlineDb(parsed);
   } catch (err) {
@@ -390,40 +544,57 @@ export async function saveOnlineDb(dataDir, db) {
 
 function createRateLimiter(limits) {
   const buckets = new Map();
-  const maxWindowMs = Math.max(limits.authWindowMs || 60_000, limits.actionWindowMs || 60_000);
 
   function pruneBuckets(nowMs) {
-    const cutoff = nowMs - maxWindowMs;
-    for (const [k, entries] of buckets) {
-      while (entries.length > 0 && entries[0] <= cutoff) {
-        entries.shift();
+    for (const [k, bucket] of buckets) {
+      const cutoff = nowMs - bucket.windowMs;
+      while (bucket.entries.length > 0 && bucket.entries[0] <= cutoff) {
+        bucket.entries.shift();
       }
-      if (entries.length === 0) buckets.delete(k);
+      if (bucket.entries.length === 0) {
+        buckets.delete(k);
+      }
     }
-    while (buckets.size >= MAX_RATE_BUCKETS) {
-      const oldestKey = buckets.keys().next().value;
-      if (oldestKey === undefined) break;
-      buckets.delete(oldestKey);
+    if (buckets.size < MAX_RATE_BUCKETS) {
+      return;
+    }
+    // Never evict active non-expired blocked buckets; only evict non-blocked buckets oldest-first.
+    for (const [k, bucket] of buckets) {
+      if (buckets.size < MAX_RATE_BUCKETS) {
+        break;
+      }
+      if (bucket.entries.length < bucket.maxCount) {
+        buckets.delete(k);
+      }
     }
   }
 
   return function checkLimit(key, windowMs, maxCount, nowMs) {
-    let entries = buckets.get(key);
-    if (!entries) {
+    let bucket = buckets.get(key);
+    if (!bucket) {
       if (buckets.size >= MAX_RATE_BUCKETS) {
         pruneBuckets(nowMs);
       }
-      entries = [];
-      buckets.set(key, entries);
+      if (buckets.size >= MAX_RATE_BUCKETS) {
+        throw new OnlineError(429, "rate_limited", "Rate limit exceeded. Please try again later.");
+      }
+      bucket = { entries: [], windowMs, maxCount };
+      buckets.set(key, bucket);
+    } else {
+      buckets.delete(key);
+      bucket.windowMs = windowMs;
+      bucket.maxCount = maxCount;
+      buckets.set(key, bucket);
     }
+
     const cutoff = nowMs - windowMs;
-    while (entries.length > 0 && entries[0] <= cutoff) {
-      entries.shift();
+    while (bucket.entries.length > 0 && bucket.entries[0] <= cutoff) {
+      bucket.entries.shift();
     }
-    if (entries.length >= maxCount) {
+    if (bucket.entries.length >= maxCount) {
       throw new OnlineError(429, "rate_limited", "Rate limit exceeded. Please try again later.");
     }
-    entries.push(nowMs);
+    bucket.entries.push(nowMs);
   };
 }
 
@@ -596,38 +767,45 @@ export function createOnline(options = {}) {
 
   async function withOnlineDb(readOnly, fn) {
     if (readOnly) {
-      const sig = await statOnlineFileSig();
-      if (!cachedDb || sig !== cachedFileSig) {
-        cachedDb = await loadOnlineDb(resolvedDataDir);
-        cachedFileSig = sig;
-        recordPersistedPresence(cachedDb);
-      }
-      const result = await fn(cachedDb);
-      if (!result.dirty) {
-        return result.response;
-      }
-      // Read action triggered a persistence-worthy state change (e.g. session prune or presence sync):
-      // persist atomically under the file lock.
-      const release = await acquireOnlineLock(resolvedDataDir);
       try {
-        const latestSig = await statOnlineFileSig();
-        if (latestSig !== cachedFileSig) {
+        const sig = await statOnlineFileSig();
+        if (!cachedDb || sig !== cachedFileSig) {
           cachedDb = await loadOnlineDb(resolvedDataDir);
-          cachedFileSig = latestSig;
-          const retryResult = await fn(cachedDb);
-          if (retryResult.dirty) {
-            await saveOnlineDb(resolvedDataDir, cachedDb);
-            cachedFileSig = await statOnlineFileSig();
-            recordPersistedPresence(cachedDb);
-          }
-          return retryResult.response;
+          cachedFileSig = sig;
+          recordPersistedPresence(cachedDb);
         }
-        await saveOnlineDb(resolvedDataDir, cachedDb);
-        cachedFileSig = await statOnlineFileSig();
-        recordPersistedPresence(cachedDb);
-        return result.response;
-      } finally {
-        await release();
+        const result = await fn(cachedDb, { isRetry: false });
+        if (!result.dirty) {
+          return result.response;
+        }
+        // Read action triggered a persistence-worthy state change (e.g. session prune or presence sync):
+        // persist atomically under the file lock.
+        const release = await acquireOnlineLock(resolvedDataDir);
+        try {
+          const latestSig = await statOnlineFileSig();
+          if (latestSig !== cachedFileSig) {
+            cachedDb = await loadOnlineDb(resolvedDataDir);
+            cachedFileSig = latestSig;
+            recordPersistedPresence(cachedDb);
+            const retryResult = await fn(cachedDb, { isRetry: true });
+            if (retryResult.dirty) {
+              await saveOnlineDb(resolvedDataDir, cachedDb);
+              cachedFileSig = await statOnlineFileSig();
+              recordPersistedPresence(cachedDb);
+            }
+            return retryResult.response;
+          }
+          await saveOnlineDb(resolvedDataDir, cachedDb);
+          cachedFileSig = await statOnlineFileSig();
+          recordPersistedPresence(cachedDb);
+          return result.response;
+        } finally {
+          await release();
+        }
+      } catch (err) {
+        cachedDb = null;
+        cachedFileSig = null;
+        throw err;
       }
     }
 
@@ -639,7 +817,7 @@ export function createOnline(options = {}) {
         cachedFileSig = sig;
         recordPersistedPresence(cachedDb);
       }
-      const result = await fn(cachedDb);
+      const result = await fn(cachedDb, { isRetry: false });
       if (result.dirty) {
         await saveOnlineDb(resolvedDataDir, cachedDb);
         cachedFileSig = await statOnlineFileSig();
@@ -666,7 +844,7 @@ export function createOnline(options = {}) {
       const actPreview = typeof action === "string" ? action.trim() : "";
       const readOnlyHint = isReadOnlyAction(actPreview, isPlainObject(body) ? body : {});
       return await enqueue(() =>
-        withOnlineDb(readOnlyHint, async (db) => {
+        withOnlineDb(readOnlyHint, async (db, { isRetry = false } = {}) => {
           const nowMs = nowFn();
           const prunedSessions = pruneExpiredSessions(db, nowMs);
           const payload = requireBodyObject(body);
@@ -684,7 +862,9 @@ export function createOnline(options = {}) {
                 "Online invitations are disabled. Set CHRISTOPIA_ONLINE_INVITES=1 to enable."
               );
             }
-            checkLimit("register:global", limits.authWindowMs, limits.authMax, nowMs);
+            if (!isRetry) {
+              checkLimit("register:global", limits.authWindowMs, limits.authMax, nowMs);
+            }
 
             const username = normalizeUsername(payload.username);
             const password = validatePassword(payload.password);
@@ -694,11 +874,11 @@ export function createOnline(options = {}) {
             }
 
             const codeHash = sha256Hex(rawCode);
-            const inviteRecord = db.inviteCodes[codeHash];
+            const inviteRecord = Object.hasOwn(db.inviteCodes, codeHash) ? db.inviteCodes[codeHash] : null;
             if (!inviteRecord || inviteRecord.usedAt !== null) {
               throw new OnlineError(403, "invalid_invite_code", "Signup code is invalid or already used.");
             }
-            if (db.users[username]) {
+            if (Object.hasOwn(db.users, username)) {
               throw new OnlineError(409, "username_taken", `Username "${username}" is already registered.`);
             }
 
@@ -747,11 +927,18 @@ export function createOnline(options = {}) {
 
           if (act === "login") {
             const username = normalizeUsername(payload.username);
-            checkLimit(`login:${username}`, limits.authWindowMs, limits.authMax, nowMs);
+            const user = Object.hasOwn(db.users, username) ? db.users[username] : null;
+            if (!isRetry) {
+              checkLimit(user ? `login:${username}` : "login:__unknown__", limits.authWindowMs, limits.authMax, nowMs);
+            }
 
             const password = typeof payload.password === "string" ? payload.password : "";
-            const user = db.users[username];
-            if (!user || !(await verifySecret(password, user.passwordHash))) {
+            const storedHash =
+              user && typeof user.passwordHash === "string" && isValidScryptStoredHash(user.passwordHash)
+                ? user.passwordHash
+                : null;
+            const verified = await verifySecret(password, storedHash ?? DUMMY_SCRYPT_HASH);
+            if (!user || !storedHash || !verified) {
               throw new OnlineError(401, "invalid_credentials", "Invalid username or password.");
             }
             if (user.suspended) {
@@ -775,14 +962,29 @@ export function createOnline(options = {}) {
 
           if (act === "recover") {
             const username = normalizeUsername(payload.username);
-            checkLimit(`recover:${username}`, limits.authWindowMs, limits.authMax, nowMs);
+            const user = Object.hasOwn(db.users, username) ? db.users[username] : null;
+            if (!isRetry) {
+              checkLimit(
+                user ? `recover:${username}` : "recover:__unknown__",
+                limits.authWindowMs,
+                limits.authMax,
+                nowMs
+              );
+            }
 
             const recoveryCode = typeof payload.recoveryCode === "string" ? payload.recoveryCode.trim() : "";
             const newPassword = validatePassword(payload.password);
 
-            const user = db.users[username];
-            if (!user || !user.recoveryCodeHash || !(await verifySecret(recoveryCode, user.recoveryCodeHash))) {
+            const storedHash =
+              user && typeof user.recoveryCodeHash === "string" && isValidScryptStoredHash(user.recoveryCodeHash)
+                ? user.recoveryCodeHash
+                : null;
+            const verified = await verifySecret(recoveryCode, storedHash ?? DUMMY_SCRYPT_HASH);
+            if (!user || !storedHash || !verified) {
               throw new OnlineError(401, "invalid_recovery_code", "Invalid username or recovery code.");
+            }
+            if (user.suspended) {
+              throw new OnlineError(403, "account_suspended", "Account is suspended.");
             }
 
             const nextRecoveryCode = generateRecoveryCode();
@@ -804,7 +1006,9 @@ export function createOnline(options = {}) {
 
           // All remaining actions require a valid session token.
           const { tokenHash, user } = requireAuth(db, token, nowMs);
-          checkLimit(`action:${user.username}`, limits.actionWindowMs, limits.actionMax, nowMs);
+          if (!isRetry) {
+            checkLimit(`action:${user.username}`, limits.actionWindowMs, limits.actionMax, nowMs);
+          }
           user.lastActiveAt = nowMs;
           const prevPersistedAt = persistedLastActive.get(user.username) ?? 0;
           const readNeedsFlush = prunedSessions || nowMs - prevPersistedAt >= LAST_ACTIVE_PERSIST_INTERVAL_MS;
@@ -837,6 +1041,13 @@ export function createOnline(options = {}) {
               if (typeof payload.displayName !== "string") {
                 throw new OnlineError(400, "invalid_profile", "displayName must be a string.");
               }
+              if (CONTROL_CHAR_RE.test(payload.displayName)) {
+                throw new OnlineError(
+                  400,
+                  "invalid_profile",
+                  "displayName must not contain control characters."
+                );
+              }
               const trimmed = payload.displayName.trim();
               if (!trimmed || trimmed.length > 48) {
                 throw new OnlineError(400, "invalid_profile", "displayName must be 1-48 characters.");
@@ -847,6 +1058,9 @@ export function createOnline(options = {}) {
               if (typeof payload.bio !== "string" || payload.bio.length > 280) {
                 throw new OnlineError(400, "invalid_profile", "bio must be a string up to 280 characters.");
               }
+              if (MULTILINE_CONTROL_CHAR_RE.test(payload.bio)) {
+                throw new OnlineError(400, "invalid_profile", "bio must not contain control characters.");
+              }
               user.bio = payload.bio;
             }
             if ("decoration" in payload) {
@@ -854,12 +1068,33 @@ export function createOnline(options = {}) {
                 if (payload.decoration.length > 64) {
                   throw new OnlineError(400, "invalid_profile", "decoration string must be <= 64 characters.");
                 }
+                if (CONTROL_CHAR_RE.test(payload.decoration)) {
+                  throw new OnlineError(
+                    400,
+                    "invalid_profile",
+                    "decoration string must not contain control characters."
+                  );
+                }
                 user.decoration = payload.decoration;
               } else if (isPlainObject(payload.decoration)) {
+                if (hasForbiddenPrototypeKey(payload.decoration, 0, 16)) {
+                  throw new OnlineError(
+                    400,
+                    "invalid_profile",
+                    "decoration object contains disallowed property keys or excessive depth."
+                  );
+                }
+                if (hasControlCharsInValue(payload.decoration)) {
+                  throw new OnlineError(
+                    400,
+                    "invalid_profile",
+                    "decoration object must not contain control characters."
+                  );
+                }
                 if (Buffer.byteLength(JSON.stringify(payload.decoration), "utf8") > 512) {
                   throw new OnlineError(400, "invalid_profile", "decoration object exceeds 512 bytes.");
                 }
-                user.decoration = payload.decoration;
+                user.decoration = structuredClone(payload.decoration);
               } else {
                 throw new OnlineError(400, "invalid_profile", "decoration must be a string or plain object.");
               }
@@ -915,9 +1150,12 @@ export function createOnline(options = {}) {
             if (targetName === user.username) {
               throw new OnlineError(400, "invalid_target", "Cannot invite yourself.");
             }
-            const target = db.users[targetName];
+            const target = Object.hasOwn(db.users, targetName) ? db.users[targetName] : null;
             if (!target) {
               throw new OnlineError(404, "user_not_found", `User "${targetName}" not found.`);
+            }
+            if (target.suspended) {
+              throw new OnlineError(403, "account_suspended", "Cannot invite a suspended user.");
             }
             if (isBlockedBetween(db, user.username, targetName)) {
               throw new OnlineError(403, "blocked", "Cannot invite a blocked user.");
@@ -947,6 +1185,13 @@ export function createOnline(options = {}) {
             const targetName = normalizeUsername(payload.username);
             if (!db.incoming[user.username]?.[targetName]) {
               throw new OnlineError(404, "invite_not_found", `No incoming invitation from "${targetName}".`);
+            }
+            const target = Object.hasOwn(db.users, targetName) ? db.users[targetName] : null;
+            if (!target) {
+              throw new OnlineError(404, "user_not_found", `User "${targetName}" not found.`);
+            }
+            if (target.suspended) {
+              throw new OnlineError(403, "account_suspended", "Cannot accept invitation from a suspended user.");
             }
             if (isBlockedBetween(db, user.username, targetName)) {
               throw new OnlineError(403, "blocked", "Cannot accept invitation from a blocked user.");
@@ -992,7 +1237,7 @@ export function createOnline(options = {}) {
             if (targetName === user.username) {
               throw new OnlineError(400, "invalid_target", "Cannot block yourself.");
             }
-            if (!db.users[targetName]) {
+            if (!Object.hasOwn(db.users, targetName)) {
               throw new OnlineError(404, "user_not_found", `User "${targetName}" not found.`);
             }
 
@@ -1025,7 +1270,7 @@ export function createOnline(options = {}) {
             if (targetName === user.username) {
               throw new OnlineError(400, "invalid_target", "Cannot report yourself.");
             }
-            if (!db.users[targetName]) {
+            if (!Object.hasOwn(db.users, targetName)) {
               throw new OnlineError(404, "user_not_found", `User "${targetName}" not found.`);
             }
             let reason = "";
@@ -1033,7 +1278,43 @@ export function createOnline(options = {}) {
               if (typeof payload.reason !== "string" || payload.reason.length > 500) {
                 throw new OnlineError(400, "invalid_reason", "reason must be a string up to 500 characters.");
               }
+              if (CONTROL_CHAR_RE.test(payload.reason)) {
+                throw new OnlineError(400, "invalid_reason", "reason must not contain control characters.");
+              }
               reason = payload.reason.trim();
+            }
+
+            let reporterCount = 0;
+            for (const r of db.reports) {
+              if (r && r.reporter === user.username) {
+                reporterCount += 1;
+              }
+            }
+            while (reporterCount >= MAX_REPORTS_PER_REPORTER) {
+              const oldestOwnIdx = db.reports.findIndex((r) => r && r.reporter === user.username);
+              if (oldestOwnIdx === -1) break;
+              db.reports.splice(oldestOwnIdx, 1);
+              reporterCount -= 1;
+            }
+            while (db.reports.length >= MAX_REPORTS) {
+              const counts = new Map();
+              for (const r of db.reports) {
+                if (r && typeof r.reporter === "string") {
+                  counts.set(r.reporter, (counts.get(r.reporter) ?? 0) + 1);
+                }
+              }
+              let topReporter = null;
+              let topCount = -1;
+              for (const [rep, count] of counts) {
+                if (count > topCount) {
+                  topCount = count;
+                  topReporter = rep;
+                }
+              }
+              const evictIdx = topReporter
+                ? db.reports.findIndex((r) => r && r.reporter === topReporter)
+                : 0;
+              db.reports.splice(evictIdx >= 0 ? evictIdx : 0, 1);
             }
 
             const reportRecord = {
@@ -1044,9 +1325,6 @@ export function createOnline(options = {}) {
               createdAt: nowMs,
             };
             db.reports.push(reportRecord);
-            if (db.reports.length > MAX_REPORTS) {
-              db.reports.splice(0, db.reports.length - MAX_REPORTS);
-            }
 
             return {
               dirty: true,
@@ -1062,7 +1340,7 @@ export function createOnline(options = {}) {
             if (targetName === user.username) {
               throw new OnlineError(400, "invalid_target", "Cannot moderate your own account.");
             }
-            const target = db.users[targetName];
+            const target = Object.hasOwn(db.users, targetName) ? db.users[targetName] : null;
             if (!target) {
               throw new OnlineError(404, "user_not_found", `User "${targetName}" not found.`);
             }

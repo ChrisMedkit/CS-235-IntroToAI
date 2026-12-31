@@ -102,5 +102,18 @@ document.addEventListener(
   { signal: ac.signal },
 );
 
-window.addEventListener("pagehide", cleanup, { once: true });
-window.addEventListener("unload", cleanup, { once: true });
+if (typeof window !== "undefined") {
+  window.christopiaClose = cleanup;
+  window.addEventListener(
+    "pagehide",
+    (e) => {
+      if (!e?.persisted) {
+        cleanup();
+      } else {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+    { signal: ac.signal },
+  );
+}

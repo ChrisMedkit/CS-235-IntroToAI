@@ -20,7 +20,6 @@ import { localChoices } from "../../core/networking/online-client.js";
 import { parseExperimentMessage } from "../../apps/experiments/experiment-records.js";
 
 const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const HTTP_URL_RE = /^https?:\/\/\S+$/i;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 const NAMED_COLOR_RE = /^[a-zA-Z]{1,20}$/;
 
@@ -41,7 +40,7 @@ const STROKE_SWATCHES = ["#0b6fa4", "#000000", "#c41e3a", "#1f7a3f", "#8a4fff", 
 export function sanitizeImageSrc(value) {
   if (typeof value !== "string") return "";
   const trimmed = value.trim();
-  if (DATA_IMAGE_RE.test(trimmed) || HTTP_URL_RE.test(trimmed)) {
+  if (DATA_IMAGE_RE.test(trimmed)) {
     return trimmed;
   }
   return "";
@@ -246,6 +245,8 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
   }
 
   let destroyed = false;
+  let clearGen = 0;
+  let currentUsername = "";
   let lastState = null;
   let drafts = createInitialDrafts();
   const inFlightKeys = new Set();
@@ -262,9 +263,14 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
     }
   }
 
-  async function safeRefresh() {
-    if (destroyed || typeof refresh !== "function") return;
-    await refresh();
+  async function safeRefresh(expectedGen = clearGen) {
+    if (destroyed || expectedGen !== clearGen || typeof refresh !== "function") return;
+    try {
+      await refresh();
+    } catch (err) {
+      if (err?.name === "AbortError" || destroyed || expectedGen !== clearGen) return;
+      throw err;
+    }
   }
 
   function scrubDrafts() {
@@ -297,6 +303,7 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
 
   async function submitCreate({ draftObj, flightKey, payload, resetDraft, successMessage }) {
     if (destroyed || inFlightKeys.has(flightKey)) return;
+    const myGen = clearGen;
     const mutationId = ensureMutationId(draftObj, payload);
     const body = { ...payload, mutationId };
 
@@ -306,15 +313,17 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
 
     try {
       const res = await client.request("social", body);
-      if (destroyed) return;
+      if (destroyed || myGen !== clearGen) return;
       resetDraft();
       inFlightKeys.delete(flightKey);
       safeNotify(successMessage);
-      await safeRefresh();
+      await safeRefresh(myGen);
       return res;
     } catch (err) {
-      inFlightKeys.delete(flightKey);
-      if (destroyed) return;
+      if (myGen === clearGen) {
+        inFlightKeys.delete(flightKey);
+      }
+      if (destroyed || myGen !== clearGen || err?.name === "AbortError") return;
       const msg = err?.message || "Could not send item. You can retry safely.";
       draftObj.error = msg;
       safeNotify(msg);
@@ -325,18 +334,21 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
 
   async function submitRemove(item) {
     if (destroyed || !item?.id || pendingRemovals.has(item.id)) return;
+    const myGen = clearGen;
     pendingRemovals.add(item.id);
     renderCurrent();
 
     try {
       await client.request("social", { op: "remove", id: item.id });
-      if (destroyed) return;
+      if (destroyed || myGen !== clearGen) return;
       pendingRemovals.delete(item.id);
       safeNotify(`Removed ${item.kind || "item"}.`);
-      await safeRefresh();
+      await safeRefresh(myGen);
     } catch (err) {
-      pendingRemovals.delete(item.id);
-      if (destroyed) return;
+      if (myGen === clearGen) {
+        pendingRemovals.delete(item.id);
+      }
+      if (destroyed || myGen !== clearGen || err?.name === "AbortError") return;
       const msg = err?.message || "Could not remove item.";
       safeNotify(msg);
       renderCurrent();
@@ -346,18 +358,21 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
   async function submitRsvp(item, response) {
     if (destroyed || !item?.id || pendingRsvps.has(item.id)) return;
     if (!RSVP_OPTIONS.some((opt) => opt.value === response)) return;
+    const myGen = clearGen;
     pendingRsvps.add(item.id);
     renderCurrent();
 
     try {
       await client.request("social", { op: "rsvp", id: item.id, response });
-      if (destroyed) return;
+      if (destroyed || myGen !== clearGen) return;
       pendingRsvps.delete(item.id);
       safeNotify(`RSVP updated: ${response}.`);
-      await safeRefresh();
+      await safeRefresh(myGen);
     } catch (err) {
-      pendingRsvps.delete(item.id);
-      if (destroyed) return;
+      if (myGen === clearGen) {
+        pendingRsvps.delete(item.id);
+      }
+      if (destroyed || myGen !== clearGen || err?.name === "AbortError") return;
       const msg = err?.message || "Could not update RSVP.";
       safeNotify(msg);
       renderCurrent();
@@ -1093,13 +1108,14 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
       async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
+        const myGen = clearGen;
         drafts.photo.encoding = true;
         drafts.photo.error = "";
         renderSharingMount(lastState);
 
         try {
           const encoded = await reencodePhotoViaCanvas(file);
-          if (destroyed) return;
+          if (destroyed || myGen !== clearGen) return;
           drafts.photo.dataUrl = encoded.dataUrl;
           drafts.photo.width = encoded.width;
           drafts.photo.height = encoded.height;
@@ -1110,7 +1126,7 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
           safeNotify("Photo re-encoded via canvas; location metadata stripped.");
           renderSharingMount(lastState);
         } catch (err) {
-          if (destroyed) return;
+          if (destroyed || myGen !== clearGen || err?.name === "AbortError") return;
           drafts.photo.encoding = false;
           drafts.photo.error = err?.message || "Failed to re-encode photo.";
           safeNotify(drafts.photo.error);
@@ -1683,12 +1699,13 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
       "click",
       async () => {
         if (mig.loading || destroyed) return;
+        const myGen = clearGen;
         mig.loading = true;
         mig.error = "";
         renderSharingMount(lastState);
         try {
           const choices = await localChoices();
-          if (destroyed) return;
+          if (destroyed || myGen !== clearGen) return;
           mig.choices = Array.isArray(choices) ? choices : [];
           mig.loaded = true;
           mig.loading = false;
@@ -1699,7 +1716,7 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
           safeNotify(`Loaded ${mig.choices.length} local migration choice(s). Journals untouched.`);
           renderSharingMount(lastState);
         } catch (err) {
-          if (destroyed) return;
+          if (destroyed || myGen !== clearGen || err?.name === "AbortError") return;
           mig.loading = false;
           mig.error = err?.message || "Could not read local choices.";
           safeNotify(mig.error);
@@ -1932,11 +1949,19 @@ export function createSharing({ client, messages, sharing, refresh, notify, onOp
 
   function render(state) {
     if (destroyed) return;
+    const nextUsername = typeof state?.user?.username === "string" ? state.user.username : "";
+    if (nextUsername !== currentUsername) {
+      clearGen += 1;
+      scrubDrafts();
+      currentUsername = nextUsername;
+    }
     lastState = state || {};
     renderCurrent();
   }
 
   function clear() {
+    clearGen += 1;
+    currentUsername = "";
     listenerController.abort();
     listenerController = new AbortController();
     lastState = null;

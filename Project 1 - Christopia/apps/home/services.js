@@ -214,6 +214,7 @@ export function createServicesController({
     try {
       const res = await fetchImpl(url, {
         ...init,
+        credentials: "omit",
         redirect: "error",
         cache: "no-store",
         signal: controller.signal,
@@ -230,6 +231,10 @@ export function createServicesController({
     }
   }
 
+  function isAuthError(err) {
+    return err?.status === 401 || err?.code === "SYNC_AUTH_ERROR";
+  }
+
   function abortAllInFlight() {
     for (const controller of activeControllers) {
       try {
@@ -242,10 +247,10 @@ export function createServicesController({
   }
 
   /**
-   * Explicit disconnect: clears auth token, baseUrl, all operational info,
-   * and aborts/invalidates any in-flight responses.
+   * Explicit disconnect: clears auth token, baseUrl, opt-in/retry flags, all operational info,
+   * and aborts/invalidates any in-flight responses or Drive syncs.
    */
-  function disconnect() {
+  function disconnect({ serverError: nextServerError = "", driveSyncError: nextDriveSyncError = "" } = {}) {
     connectionGen += 1;
     abortAllInFlight();
     token = "";
@@ -257,10 +262,12 @@ export function createServicesController({
     jobs = [];
     lastBackupAt = null;
     lastJobResult = null;
-    serverError = "";
+    serverError = nextServerError;
+    driveOptIn = false;
     driveSyncing = false;
+    drivePendingRetry = false;
     driveSyncResult = null;
-    driveSyncError = "";
+    driveSyncError = nextDriveSyncError;
     notify();
     return getSnapshot();
   }
@@ -310,7 +317,12 @@ export function createServicesController({
       myGen,
     );
     if (cancelled) return { cancelled: true };
-    if (res.status === 401) throw new Error("Authentication failed (401 Unauthorized).");
+    if (res.status === 401) {
+      const err = new Error("Authentication failed (401 Unauthorized).");
+      err.status = 401;
+      err.code = "SYNC_AUTH_ERROR";
+      throw err;
+    }
     if (res.status === 403) throw new Error("Origin rejected by server (403 Forbidden).");
     if (!res.ok) throw new Error(`Status request failed (HTTP ${res.status}).`);
     const status = validateStatusPayload(await res.json());
@@ -416,6 +428,10 @@ export function createServicesController({
       if (myGen !== connectionGen || err?.name === "AbortError") {
         return { cancelled: true };
       }
+      if (isAuthError(err)) {
+        disconnect({ serverError: err?.message || "Authentication failed (401 Unauthorized)." });
+        throw err;
+      }
       serverError = err?.message || "Failed to refresh status.";
       notify();
       throw err;
@@ -453,7 +469,12 @@ export function createServicesController({
         myGen,
       );
       if (cancelled) return { cancelled: true };
-      if (res.status === 401) throw new Error("Authentication failed (401 Unauthorized).");
+      if (res.status === 401) {
+        const err = new Error("Authentication failed (401 Unauthorized).");
+        err.status = 401;
+        err.code = "SYNC_AUTH_ERROR";
+        throw err;
+      }
       if (res.status === 413) throw new Error("Job payload exceeds server limit (413).");
       if (!res.ok) throw new Error(`Job submission failed (HTTP ${res.status}).`);
 
@@ -463,25 +484,31 @@ export function createServicesController({
       lastJobResult = job;
       serverError = "";
       // Refresh status to include updated metrics and bounded job history.
-      await fetchAuthenticatedStatus(baseUrl, token, myGen)
-        .then((outcome) => {
-          if (!outcome.cancelled && myGen === connectionGen) {
-            metrics = outcome.status.metrics;
-            jobs = outcome.status.jobs;
-            lastBackupAt = outcome.status.lastBackupAt;
-          }
-        })
-        .catch(() => {
-          if (myGen === connectionGen) {
-            jobs = [...jobs, job].slice(-MAX_JOBS_SHOWN);
-          }
-        });
+      try {
+        const outcome = await fetchAuthenticatedStatus(baseUrl, token, myGen);
+        if (!outcome.cancelled && myGen === connectionGen) {
+          metrics = outcome.status.metrics;
+          jobs = outcome.status.jobs;
+          lastBackupAt = outcome.status.lastBackupAt;
+        }
+      } catch (statusErr) {
+        if (isAuthError(statusErr)) {
+          throw statusErr;
+        }
+        if (myGen === connectionGen) {
+          jobs = [...jobs, job].slice(-MAX_JOBS_SHOWN);
+        }
+      }
       if (myGen !== connectionGen) return { cancelled: true };
       notify();
       return { cancelled: false, job };
     } catch (err) {
       if (myGen !== connectionGen || err?.name === "AbortError") {
         return { cancelled: true };
+      }
+      if (isAuthError(err)) {
+        disconnect({ serverError: err?.message || "Authentication failed (401 Unauthorized)." });
+        throw err;
       }
       serverError = err?.message || "Job submission failed.";
       notify();
@@ -515,15 +542,17 @@ export function createServicesController({
     }
 
     const myGen = connectionGen;
+    const syncController = new AbortController();
+    activeControllers.add(syncController);
     driveSyncing = true;
     driveSyncError = "";
     notify();
 
     try {
       const syncFn = syncDriveImpl ?? (await loadSyncDrive());
-      if (myGen !== connectionGen) return { cancelled: true };
-      const raw = await syncFn({ baseUrl, token });
-      if (myGen !== connectionGen) return { cancelled: true };
+      if (myGen !== connectionGen || syncController.signal.aborted) return { cancelled: true };
+      const raw = await syncFn({ baseUrl, token, signal: syncController.signal });
+      if (myGen !== connectionGen || syncController.signal.aborted) return { cancelled: true };
       if (
         !isPlainObject(raw) ||
         typeof raw.uploaded !== "number" ||
@@ -546,12 +575,21 @@ export function createServicesController({
       notify();
       return { cancelled: false, result: { ...driveSyncResult } };
     } catch (err) {
-      if (myGen !== connectionGen) return { cancelled: true };
+      if (myGen !== connectionGen || syncController.signal.aborted || err?.name === "AbortError") {
+        return { cancelled: true };
+      }
+      if (isAuthError(err)) {
+        const msg = err?.message || "Authentication failed (401 Unauthorized).";
+        disconnect({ serverError: msg, driveSyncError: msg });
+        throw err;
+      }
       driveSyncing = false;
       drivePendingRetry = driveOptIn;
       driveSyncError = err?.message || "Drive sync failed.";
       notify();
       throw err;
+    } finally {
+      activeControllers.delete(syncController);
     }
   }
 
@@ -737,8 +775,11 @@ export function initServicesRack({
 
     connectForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const submittedUrl = urlInput.value;
+      const submittedToken = tokenInput.value;
+      tokenInput.value = "";
       try {
-        await controller.connect({ baseUrl: urlInput.value, token: tokenInput.value });
+        await controller.connect({ baseUrl: submittedUrl, token: submittedToken });
       } catch {
         /* error surfaced in snapshot */
       }
@@ -1095,6 +1136,13 @@ export function initServicesRack({
 
     const onlineCount = snap.connected ? 1 : 0;
     summaryEl.textContent = `${onlineCount} online · 1 local-first · 1 read-only · 3 launchers`;
+  }
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", () => {
+      if (refs.tokenInput) refs.tokenInput.value = "";
+      controller.disconnect();
+    });
   }
 
   render(controller.getSnapshot());

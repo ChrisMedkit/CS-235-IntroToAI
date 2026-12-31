@@ -4,19 +4,21 @@ import {
   MATH_LAB_IDS as MATH_LAB_ID_LIST,
   CS_LAB_IDS as CS_LAB_ID_LIST,
 } from "../../Project 1 - Christopia/shared/contracts/ids.js";
-import { isPlainObject } from "./store.mjs";
+import { CONTROL_CHAR_RE, isPlainObject, RESERVED_USERNAMES, USERNAME_RE } from "./store.mjs";
 
-const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const LAB_INPUT_CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
 
 export const MAX_TITLE_LEN = 120;
 export const MAX_ID_LEN = 128;
 export const MAX_MUTATION_ID_LEN = 128;
 export const MAX_EXPERIMENTS = 500;
+export const MAX_EXPERIMENTS_PER_OWNER = MAX_EXPERIMENTS;
+export const MAX_GLOBAL_EXPERIMENTS = 2000;
 export const MAX_HISTORY_PER_EXPERIMENT = 50;
 export const MAX_IDEMPOTENCY_PER_EXPERIMENT = 64;
 export const MAX_CREATE_IDEMPOTENCY = 256;
+export const MAX_CREATE_IDEMPOTENCY_PER_USER = MAX_CREATE_IDEMPOTENCY;
+export const MAX_GLOBAL_CREATE_IDEMPOTENCY = 4096;
 export const PRESENCE_TTL_MS = 5 * 60 * 1000;
 
 const ALLOWED_RECORD_TYPES = new Set(["matrix", "note", "experiment"]);
@@ -46,7 +48,7 @@ function normalizeUsername(value, label) {
     throw new ExperimentsError(400, "invalid_username", `${label} must be a valid username.`);
   }
   const normalized = value.trim().toLowerCase();
-  if (!USERNAME_RE.test(normalized)) {
+  if (!USERNAME_RE.test(normalized) || RESERVED_USERNAMES.has(normalized)) {
     throw new ExperimentsError(400, "invalid_username", `${label} must be a valid username.`);
   }
   return normalized;
@@ -236,8 +238,8 @@ function ensureExperimentsStore(db) {
   return db.experiments;
 }
 
-function evictOldestIdempotencyEntry(map, maxEntries) {
-  const keys = Object.keys(map);
+function evictOldestIdempotencyEntry(map, maxEntries, keyFilter = null) {
+  const keys = keyFilter ? Object.keys(map).filter(keyFilter) : Object.keys(map);
   while (keys.length >= maxEntries) {
     let oldestKey = keys[0];
     let oldestAt = Infinity;
@@ -254,33 +256,113 @@ function evictOldestIdempotencyEntry(map, maxEntries) {
   }
 }
 
-function evictOldestExperimentIfNeeded(store) {
-  const keys = Object.keys(store.items);
-  while (keys.length >= MAX_EXPERIMENTS) {
-    let oldestKey = keys[0];
-    let oldestUpdatedAt = Infinity;
-    for (const k of keys) {
-      const updatedAt = typeof store.items[k]?.updatedAt === "number" ? store.items[k].updatedAt : 0;
-      if (updatedAt < oldestUpdatedAt) {
-        oldestUpdatedAt = updatedAt;
+function evictOldestCreateIdempotencyForUser(store, username) {
+  const prefix = `${username}:`;
+  evictOldestIdempotencyEntry(store.createIdempotency, MAX_CREATE_IDEMPOTENCY_PER_USER, (k) =>
+    k.startsWith(prefix)
+  );
+
+  // Guard global size without letting one user wipe another user's isolated quota.
+  while (Object.keys(store.createIdempotency).length >= MAX_GLOBAL_CREATE_IDEMPOTENCY) {
+    const counts = new Map();
+    for (const k of Object.keys(store.createIdempotency)) {
+      const sep = k.indexOf(":");
+      const owner = sep === -1 ? "" : k.slice(0, sep);
+      counts.set(owner, (counts.get(owner) ?? 0) + 1);
+    }
+    let topOwner = username;
+    let topCount = -1;
+    for (const [owner, count] of counts) {
+      if (count > topCount) {
+        topCount = count;
+        topOwner = owner;
+      }
+    }
+    const targetPrefix = `${topOwner}:`;
+    const candidates = Object.keys(store.createIdempotency).filter((k) => k.startsWith(targetPrefix));
+    if (candidates.length === 0) break;
+    let oldestKey = candidates[0];
+    let oldestAt = Infinity;
+    for (const k of candidates) {
+      const at = typeof store.createIdempotency[k]?.at === "number" ? store.createIdempotency[k].at : 0;
+      if (at < oldestAt) {
+        oldestAt = at;
         oldestKey = k;
       }
     }
-    delete store.items[oldestKey];
-    const idx = keys.indexOf(oldestKey);
-    if (idx !== -1) keys.splice(idx, 1);
+    delete store.createIdempotency[oldestKey];
   }
 }
 
-function prunePresence(exp, now) {
+function findOldestExperimentKeyForOwner(store, owner) {
+  let oldestKey = null;
+  let oldestUpdatedAt = Infinity;
+  for (const [k, exp] of Object.entries(store.items)) {
+    if (!isPlainObject(exp) || exp.owner !== owner) continue;
+    const updatedAt = typeof exp.updatedAt === "number" ? exp.updatedAt : 0;
+    if (updatedAt < oldestUpdatedAt) {
+      oldestUpdatedAt = updatedAt;
+      oldestKey = k;
+    }
+  }
+  return oldestKey;
+}
+
+function enforceExperimentQuotaForCreate(store, owner) {
+  let ownerKeys = 0;
+  let totalKeys = 0;
+  for (const exp of Object.values(store.items)) {
+    totalKeys += 1;
+    if (isPlainObject(exp) && exp.owner === owner) {
+      ownerKeys += 1;
+    }
+  }
+
+  while (ownerKeys >= MAX_EXPERIMENTS_PER_OWNER) {
+    const oldestOwnerKey = findOldestExperimentKeyForOwner(store, owner);
+    if (oldestOwnerKey === null) break;
+    delete store.items[oldestOwnerKey];
+    ownerKeys -= 1;
+    totalKeys -= 1;
+  }
+
+  while (totalKeys >= MAX_GLOBAL_EXPERIMENTS) {
+    const oldestOwnerKey = findOldestExperimentKeyForOwner(store, owner);
+    if (oldestOwnerKey === null) {
+      throw new ExperimentsError(
+        413,
+        "experiment_limit_exceeded",
+        "Global experiment storage limit reached."
+      );
+    }
+    delete store.items[oldestOwnerKey];
+    ownerKeys -= 1;
+    totalKeys -= 1;
+  }
+}
+
+function isUserBlockedWith(db, a, b) {
+  if (!isPlainObject(db?.blocked)) return false;
+  return Boolean(db.blocked[a]?.[b] || db.blocked[b]?.[a]);
+}
+
+function prunePresence(exp, now, ctx = null) {
   if (!isPlainObject(exp.presence)) {
     exp.presence = {};
     return [];
   }
+  const hasUsersMap = isPlainObject(ctx?.db?.users);
   for (const [user, seenAt] of Object.entries(exp.presence)) {
     const hasAccess = user === exp.owner || (isPlainObject(exp.grants) && Object.hasOwn(exp.grants, user));
+    const userRecord = hasUsersMap
+      ? (Object.hasOwn(ctx.db.users, user) ? ctx.db.users[user] : null)
+      : null;
+    const isSuspended = hasUsersMap && (!userRecord || Boolean(userRecord.suspended));
+    const isBlockedWithOwner = user !== exp.owner && isUserBlockedWith(ctx?.db, exp.owner, user);
     if (
       !hasAccess ||
+      isSuspended ||
+      isBlockedWithOwner ||
       typeof seenAt !== "number" ||
       !Number.isFinite(seenAt) ||
       seenAt > now ||
@@ -289,7 +371,11 @@ function prunePresence(exp, now) {
       delete exp.presence[user];
     }
   }
-  return Object.keys(exp.presence).sort();
+  const active = Object.keys(exp.presence).sort();
+  if (!ctx?.username) {
+    return active;
+  }
+  return active.filter((u) => u === ctx.username || !isUserBlockedWith(ctx.db, ctx.username, u));
 }
 
 function getCallerRole(ctx, exp) {
@@ -318,8 +404,8 @@ function formatGrants(exp) {
     .map((username) => ({ username, role: exp.grants[username] }));
 }
 
-function formatSnapshot(exp, role, now, override = null) {
-  const presence = prunePresence(exp, now);
+function formatSnapshot(exp, role, now, override = null, ctx = null) {
+  const presence = prunePresence(exp, now, ctx);
   const snapshot = {
     id: exp.id,
     title: exp.title,
@@ -375,7 +461,7 @@ function handleCreate(ctx, store, body) {
     return cloneJson(existing.response);
   }
 
-  evictOldestExperimentIfNeeded(store);
+  enforceExperimentQuotaForCreate(store, ctx.username);
   const id = crypto.randomUUID();
   const exp = {
     id,
@@ -398,8 +484,8 @@ function handleCreate(ctx, store, body) {
   };
   store.items[id] = exp;
 
-  const response = formatSnapshot(exp, "owner", ctx.now);
-  evictOldestIdempotencyEntry(store.createIdempotency, MAX_CREATE_IDEMPOTENCY);
+  const response = formatSnapshot(exp, "owner", ctx.now, null, ctx);
+  evictOldestCreateIdempotencyForUser(store, ctx.username);
   store.createIdempotency[idemKey] = {
     fingerprint,
     at: ctx.now,
@@ -434,7 +520,7 @@ function handleGet(ctx, store, body) {
     exp.presence = {};
   }
   exp.presence[ctx.username] = ctx.now;
-  return formatSnapshot(exp, role, ctx.now);
+  return formatSnapshot(exp, role, ctx.now, null, ctx);
 }
 
 function handleSave(ctx, store, body) {
@@ -470,10 +556,16 @@ function handleSave(ctx, store, body) {
         "mutationId was already used with a different payload."
       );
     }
-    return formatSnapshot(exp, role, ctx.now, {
-      revision: existing.revision,
-      record: existing.record,
-    });
+    return formatSnapshot(
+      exp,
+      role,
+      ctx.now,
+      {
+        revision: existing.revision,
+        record: existing.record,
+      },
+      ctx
+    );
   }
 
   if (expectedRevision !== exp.revision) {
@@ -513,7 +605,7 @@ function handleSave(ctx, store, body) {
     record: cloneJson(record),
   };
 
-  return formatSnapshot(exp, role, ctx.now);
+  return formatSnapshot(exp, role, ctx.now, null, ctx);
 }
 
 function handleGrant(ctx, store, body) {
@@ -533,7 +625,7 @@ function handleGrant(ctx, store, body) {
   }
   exp.grants[to] = role;
   exp.updatedAt = ctx.now;
-  return formatSnapshot(exp, "owner", ctx.now);
+  return formatSnapshot(exp, "owner", ctx.now, null, ctx);
 }
 
 function handleRevoke(ctx, store, body) {
@@ -551,7 +643,7 @@ function handleRevoke(ctx, store, body) {
     delete exp.presence[to];
   }
   exp.updatedAt = ctx.now;
-  return formatSnapshot(exp, "owner", ctx.now);
+  return formatSnapshot(exp, "owner", ctx.now, null, ctx);
 }
 
 function handleHistory(ctx, store, body) {
