@@ -1,5 +1,7 @@
 # Christopia
 
+[AC and AD developer experience, production bundling and performance checks](docs/ac-ad.md)
+
 [AA and AB architecture, security and performance checks](docs/aa-ab.md)
 
 [Christopia 3.0 — desktop commands, release verification and rollback](docs/release-yz.md)
@@ -45,7 +47,7 @@ Playwright journey.
 
 ## Layout
 
-See the [architecture guide](docs/architecture.md) for module boundaries and packaging checks.
+See the [architecture guide](docs/architecture.md) and [dependency graph](docs/dependency-graph.md) for module boundaries, naming conventions and packaging checks.
 
 - `index.html` (splash: big chrome title + a spinning CD-ROM "autorun" button), `home.html` (Home portal with the Services control panel), `tools.html` (the Tools desktop: Math and CS folder windows) and `me.html` (Me: the whole page is a desk with link objects and two sticky notes) at the root.
 - `math/`, `cs/`: one page per tool; the Tools desktop is their overview, and each page has a 98 address bar (`C:\Tools\Math\Plotter`).
@@ -101,7 +103,7 @@ The guestbook saves in each visitor's browser until the home server exists (only
 
 **Your desk (Me page):** each object on the desk in `me.html` is a link. To use photos of your own things:
 cut each one out (transparent PNG), save it in `assets/images/me/`, and change that object's `src` in `me.html`
-(keep its label text). Move or resize it with its rule in `shared/styles/style.css`: `.desk-calculator { --x: 7%; --y: 12%; --w: 10%; --r: -8deg; }`
+(keep its label text). Move or resize it with its rule in `apps/me/me.css`: `.desk-calculator { --x: 7%; --y: 12%; --w: 10%; --r: -8deg; }`
 (position from the desk's top-left, width as a share of the desk, tilt). On phones the objects line up in a grid automatically.
 
 **88×31 buttons**: your own in `images/badges/` (footer), friends' in `assets/images/buttons/` (Friends page); **blinkies** (150×20) in `assets/images/blinkies/`; **stamps** (99×56) in `assets/images/stamps/`. Credit art you didn't make, and download it rather than hotlinking someone else's site.
@@ -147,4 +149,4 @@ Self-hosted in `assets/fonts/`, declared at the top of `shared/styles/style.css`
 - Minecraft (Craftron Gaming, dafont): 100% free.
 - M PLUS Rounded 1c (Google Fonts, SIL Open Font License) for reading text.
 
-The icons, stickers, desk objects and badges in `assets/images/` were drawn for this site (SVG).
+The icons, stickers and desk objects in `assets/images/` and the 88×31 badges in `images/badges/` were drawn for this site (SVG).

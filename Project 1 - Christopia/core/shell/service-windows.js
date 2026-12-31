@@ -533,6 +533,17 @@ export function createServiceWindowManager({
           ? "camera 'none'; microphone 'self'; geolocation 'none'; payment 'none'; usb 'none'"
           : "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'",
     });
+    if (frame.style) {
+      frame.style.opacity = "0";
+      if (doc.documentElement?.dataset?.astraMotion !== "reduce") {
+        frame.style.transition = "opacity 80ms ease-out";
+      }
+    }
+    const revealFrame = () => {
+      if (frame.style) frame.style.opacity = "1";
+    };
+    frame.addEventListener?.("load", revealFrame, { signal: ac?.signal });
+    frame.addEventListener?.("error", revealFrame, { once: true, signal: ac?.signal });
 
     const winEl = makeEl(
       doc,

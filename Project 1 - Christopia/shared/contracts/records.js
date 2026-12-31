@@ -1,6 +1,7 @@
 // Typed, versioned, size-limited data-exchange records for Christopia tools.
 // Pure JS (no DOM, no CDN globals) so it runs both in browsers and in Node tests.
 import { parseMatrix } from "../utilities/utils.js";
+import { FORBIDDEN_KEYS, isPlainObject } from "../utilities/guards.js";
 import { TOOLS } from "./tools.js";
 
 export const RECORD_VERSION = 1;
@@ -44,19 +45,12 @@ export const LIMITS = Object.freeze({
   maxExperimentNodes: 10_000,
 });
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const RASTER_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif|bmp);base64,([A-Za-z0-9+/]+={0,2})$/i;
 // Control characters other than tab, LF, CR.
 const CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
 
 const encoder = new TextEncoder();
 const utf8Bytes = (text) => encoder.encode(text).length;
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 function assertSafeObjectKeys(obj, label, allowedKeys = null) {
   if (Object.getOwnPropertySymbols(obj).length > 0) {

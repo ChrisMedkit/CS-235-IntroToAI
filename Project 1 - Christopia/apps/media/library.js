@@ -3,6 +3,7 @@
 // Never auto-uploads local photos and never persists or caches remote shared images.
 
 import { reencodePhotoViaCanvas, sanitizeImageSrc } from "../social/online-sharing.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 export const MEDIA_DB_NAME = "christopia-media";
 export const MEDIA_DB_VERSION = 1;
@@ -39,12 +40,6 @@ function resetCachedDb(target) {
     cachedDb = null;
     cachedIdbFactory = null;
   }
-}
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function generateId() {

@@ -1,135 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import {
   WORKSPACE_COUNT,
   SNAP_MODES,
   installWorkspaceBar,
 } from "../apps/desktop/workspace-bar.js";
-
-const siteRoot = new URL("../", import.meta.url);
-
-function createMockElement(tagName, ownerDoc) {
-  const attrs = new Map();
-  const listeners = new Map();
-  const el = {
-    tagName: tagName.toUpperCase(),
-    ownerDocument: ownerDoc,
-    id: "",
-    className: "",
-    type: "",
-    value: "",
-    title: "",
-    textContent: "",
-    hidden: false,
-    disabled: false,
-    isConnected: true,
-    children: [],
-    parentNode: null,
-    dataset: {},
-    style: {},
-    get firstChild() {
-      return this.children[0] ?? null;
-    },
-    setAttribute(name, value) {
-      const str = String(value);
-      attrs.set(name, str);
-      if (name === "id") this.id = str;
-      else if (name === "class") this.className = str;
-      else if (name.startsWith("data-")) {
-        const key = name
-          .slice(5)
-          .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-        this.dataset[key] = str;
-      }
-    },
-    getAttribute(name) {
-      if (name === "id" && this.id) return this.id;
-      if (name === "class" && this.className) return this.className;
-      return attrs.has(name) ? attrs.get(name) : null;
-    },
-    append(...nodes) {
-      for (const n of nodes) {
-        if (!n) continue;
-        n.parentNode = this;
-        this.children.push(n);
-      }
-    },
-    insertBefore(node, ref) {
-      if (!node) return node;
-      node.parentNode = this;
-      const idx = ref ? this.children.indexOf(ref) : -1;
-      if (idx === -1) this.children.push(node);
-      else this.children.splice(idx, 0, node);
-      return node;
-    },
-    replaceChildren(...nodes) {
-      this.children = [];
-      this.append(...nodes);
-    },
-    addEventListener(type, fn, opts) {
-      if (opts?.signal?.aborted) return;
-      const list = listeners.get(type) ?? [];
-      list.push(fn);
-      listeners.set(type, list);
-      opts?.signal?.addEventListener?.("abort", () => {
-        const cur = listeners.get(type) ?? [];
-        listeners.set(
-          type,
-          cur.filter((item) => item !== fn),
-        );
-      });
-    },
-    dispatchEvent(ev) {
-      const event = {
-        target: this,
-        defaultPrevented: false,
-        preventDefault() {
-          this.defaultPrevented = true;
-        },
-        ...ev,
-      };
-      for (const fn of [...(listeners.get(event.type) ?? [])]) {
-        fn(event);
-      }
-      if (this.parentNode && !event.cancelBubble) {
-        this.parentNode.dispatchEvent(event);
-      }
-      return !event.defaultPrevented;
-    },
-    focus() {
-      ownerDoc.activeElement = this;
-    },
-    querySelectorAll(selector) {
-      const results = [];
-      const walk = (node) => {
-        for (const child of node.children) {
-          if (matchesSelector(child, selector)) results.push(child);
-          walk(child);
-        }
-      };
-      walk(this);
-      return results;
-    },
-    querySelector(selector) {
-      return this.querySelectorAll(selector)[0] ?? null;
-    },
-  };
-  return el;
-}
-
-function matchesSelector(node, selector) {
-  if (selector.startsWith("#")) return node.id === selector.slice(1);
-  if (selector.startsWith(".")) {
-    return node.className.split(/\s+/).includes(selector.slice(1));
-  }
-  const attrMatch = selector.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
-  if (attrMatch) {
-    const val = node.getAttribute(attrMatch[1]);
-    return attrMatch[2] === undefined ? val !== null : val === attrMatch[2];
-  }
-  return node.tagName === selector.toUpperCase();
-}
+import { createMockElement } from "./helpers/fake-dom.js";
+import { readSiteFile } from "./helpers/site.js";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 
 function createMockEnv({ includeWorkspaceBar = true } = {}) {
   const docListeners = new Map();
@@ -138,10 +16,10 @@ function createMockEnv({ includeWorkspaceBar = true } = {}) {
   const doc = {
     activeElement: null,
     createElement(tag) {
-      return createMockElement(tag, doc);
+      return createMockElement(tag, doc, { bubbleEvents: true });
     },
     createElementNS(_ns, tag) {
-      return createMockElement(tag, doc);
+      return createMockElement(tag, doc, { bubbleEvents: true });
     },
     getElementById(id) {
       if (id === "universe-bar") return universeBar;
@@ -171,11 +49,11 @@ function createMockEnv({ includeWorkspaceBar = true } = {}) {
     },
   };
 
-  const universeBar = createMockElement("div", doc);
+  const universeBar = doc.createElement("div");
   universeBar.id = "universe-bar";
   universeBar.hidden = true;
   if (includeWorkspaceBar) {
-    const wsBar = createMockElement("div", doc);
+    const wsBar = doc.createElement("div");
     wsBar.id = "workspace-bar";
     wsBar.hidden = true;
     universeBar.append(wsBar);
@@ -206,9 +84,11 @@ function createMockEnv({ includeWorkspaceBar = true } = {}) {
   return { doc, win, universeBar, docListeners, winListeners };
 }
 
-test("tools.html links apps/desktop/workspaces.css and includes #workspace-bar inside #universe-bar", () => {
-  const html = readFileSync(new URL("tools.html", siteRoot), "utf8");
-  assert.match(html, /href="apps\/desktop\/workspaces\.css"/);
+test("tools.html loads bundled desktop styles (including apps/desktop/workspaces.css) and includes #workspace-bar inside #universe-bar", () => {
+  const html = readSiteFile("tools.html");
+  const coverage = getBundleCoverage();
+  assert.match(html, /href="bundles\/styles\/tools\.css"/);
+  assert.ok(coverage.styles.tools.sources.includes("apps/desktop/workspaces.css"));
   assert.match(html, /id="universe-bar"[^>]*\bhidden\b/);
   assert.match(html, /id="workspace-bar"[^>]*\bhidden\b/);
   const universeIdx = html.indexOf('id="universe-bar"');
@@ -218,7 +98,7 @@ test("tools.html links apps/desktop/workspaces.css and includes #workspace-bar i
 });
 
 test("apps/desktop/workspaces.css defines [data-workspace-inactive=\"true\"]{display:none!important} and responsive rules", () => {
-  const css = readFileSync(new URL("apps/desktop/workspaces.css", siteRoot), "utf8");
+  const css = readSiteFile("apps/desktop/workspaces.css");
   assert.match(css, /\[data-workspace-inactive="true"\][\s\S]*?display:\s*none\s*!important/);
   assert.match(css, /@media\s*\(max-width:\s*640px\)/);
   assert.match(css, /@media\s*\(max-width:\s*479px\)/);

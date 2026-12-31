@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 import {
   STORAGE_KEY,
   WIDGET_IDS,
@@ -20,127 +20,9 @@ import {
   hasEnabledSavedWidget,
   installWidgetsLauncher,
 } from "../apps/desktop/widgets-launcher.js";
-
-const siteRoot = new URL("../", import.meta.url);
-
-function createMockElement(tagName, ownerDoc) {
-  const attrs = new Map();
-  const listeners = new Map();
-  const el = {
-    tagName: tagName.toUpperCase(),
-    ownerDocument: ownerDoc,
-    id: "",
-    className: "",
-    type: "",
-    textContent: "",
-    hidden: false,
-    disabled: false,
-    checked: false,
-    open: false,
-    isConnected: true,
-    children: [],
-    parentNode: null,
-    dataset: {},
-    style: {},
-    setAttribute(name, value) {
-      const str = String(value);
-      attrs.set(name, str);
-      if (name === "id") this.id = str;
-      else if (name === "class") this.className = str;
-      else if (name.startsWith("data-")) {
-        const key = name
-          .slice(5)
-          .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-        this.dataset[key] = str;
-      }
-    },
-    getAttribute(name) {
-      if (name === "id" && this.id) return this.id;
-      if (name === "class" && this.className) return this.className;
-      return attrs.has(name) ? attrs.get(name) : null;
-    },
-    removeAttribute(name) {
-      attrs.delete(name);
-    },
-    append(...nodes) {
-      for (const n of nodes) {
-        if (!n) continue;
-        n.parentNode = this;
-        this.children.push(n);
-      }
-    },
-    replaceChildren(...nodes) {
-      this.children = [];
-      this.append(...nodes);
-    },
-    addEventListener(type, fn, opts) {
-      if (opts?.signal?.aborted) return;
-      const list = listeners.get(type) ?? [];
-      list.push(fn);
-      listeners.set(type, list);
-      opts?.signal?.addEventListener?.("abort", () => {
-        const cur = listeners.get(type) ?? [];
-        listeners.set(
-          type,
-          cur.filter((item) => item !== fn),
-        );
-      });
-    },
-    dispatchEvent(ev) {
-      const event = { target: this, preventDefault() {}, ...ev };
-      for (const fn of [...(listeners.get(event.type) ?? [])]) {
-        fn(event);
-      }
-      return true;
-    },
-    focus() {
-      ownerDoc.activeElement = this;
-    },
-    showModal() {
-      this.open = true;
-      this.setAttribute("open", "");
-    },
-    close() {
-      this.open = false;
-      this.removeAttribute("open");
-    },
-    querySelector(selector) {
-      return this.querySelectorAll(selector)[0] ?? null;
-    },
-    querySelectorAll(selector) {
-      const results = [];
-      const visit = (node) => {
-        for (const child of node.children ?? []) {
-          if (matchesSelector(child, selector)) results.push(child);
-          visit(child);
-        }
-      };
-      visit(this);
-      return results;
-    },
-  };
-  return el;
-}
-
-function matchesSelector(node, selector) {
-  if (selector.startsWith(".")) {
-    const cls = selector.slice(1);
-    return (node.className || "").split(/\s+/).includes(cls);
-  }
-  const attrMatch = selector.match(/^\[([^=\]]+)="([^"]+)"\]$/);
-  if (attrMatch) {
-    const [, attr, val] = attrMatch;
-    if (attr.startsWith("data-")) {
-      const key = attr.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-      return node.dataset?.[key] === val;
-    }
-    return node.getAttribute?.(attr) === val;
-  }
-  if (selector === "input[type='checkbox']") {
-    return node.tagName === "INPUT" && node.type === "checkbox";
-  }
-  return node.tagName?.toLowerCase() === selector.toLowerCase();
-}
+import { createMockElement } from "./helpers/fake-dom.js";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
+import { readSiteFile } from "./helpers/site.js";
 
 function createMockEnv(initialTimeMs = new Date(2026, 11, 24, 14, 5, 30).getTime()) {
   let currentNow = initialTimeMs;
@@ -243,20 +125,14 @@ function createMockEnv(initialTimeMs = new Date(2026, 11, 24, 14, 5, 30).getTime
   };
 }
 
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k),
-    dump: () => map,
-  };
-}
-
-test("tools.html links apps/desktop/widgets.css, apps/desktop/widgets-launcher.js, #astra-widgets-open, #astra-widgets-row, and preserves non-JS fallback", () => {
-  const html = readFileSync(new URL("tools.html", siteRoot), "utf8");
-  assert.match(html, /<link\s+rel="stylesheet"\s+href="apps\/desktop\/widgets\.css"\s*\/?>/);
-  assert.match(html, /<script\s+type="module"\s+src="apps\/desktop\/widgets-launcher\.js"><\/script>/);
+test("tools.html loads bundled desktop styles/scripts (with widgets.css & widgets-launcher.js, keeping widgets.js lazy), #astra-widgets-open, #astra-widgets-row, and preserves non-JS fallback", () => {
+  const html = readSiteFile("tools.html");
+  const coverage = getBundleCoverage();
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="bundles\/styles\/tools\.css"[^>]*\/?>/);
+  assert.match(html, /<script\s+type="module"\s+src="bundles\/pages\/tools\.js"><\/script>/);
+  assert.ok(coverage.styles.tools.sources.includes("apps/desktop/widgets.css"));
+  assert.ok(coverage.pages["tools.html"].entries.includes("apps/desktop/widgets-launcher.js"));
+  assert.ok(!coverage.pages["tools.html"].staticSources.includes("apps/desktop/widgets.js"));
   assert.doesNotMatch(html, /<script[^>]+src="apps\/desktop\/widgets\.js"/);
   assert.match(html, /id="universe-bar"[^>]*\bhidden\b/);
   assert.match(html, /id="astra-widgets-open"[\s\S]*?\bhidden\b/);
@@ -270,7 +146,7 @@ test("tools.html links apps/desktop/widgets.css, apps/desktop/widgets-launcher.j
 });
 
 test("widgets.js is self-contained with no network or account calls", () => {
-  const src = readFileSync(new URL("apps/desktop/widgets.js", siteRoot), "utf8");
+  const src = readSiteFile("apps/desktop/widgets.js");
   assert.doesNotMatch(src, /\bfetch\s*\(/);
   assert.doesNotMatch(src, /XMLHttpRequest/);
   assert.doesNotMatch(src, /WebSocket/);
@@ -481,7 +357,7 @@ test("calendar navigation and silent focus timer pause/reset/finish + pagehide/b
 });
 
 test("widgets.js has no auto-install and installWidgets guards against duplicate installation", () => {
-  const src = readFileSync(new URL("apps/desktop/widgets.js", siteRoot), "utf8");
+  const src = readSiteFile("apps/desktop/widgets.js");
   assert.doesNotMatch(src, /DOMContentLoaded/);
 
   const env = createMockEnv();

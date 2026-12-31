@@ -4,33 +4,20 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { generateOfflineManifest } from "../scripts/generate-offline-manifest.mjs";
 import { packageSite, verifyPackage } from "../scripts/package-site.mjs";
+import { createTempSiteDir, SITE_ROOT, SW_TEMPLATE } from "./helpers/site.js";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CLI_PATH = resolve(SITE_ROOT, "scripts/package-site.mjs");
 
-const SW_TEMPLATE = `// Service worker fixture
-const CACHE_PREFIX = "christopia-offline-";
-// BEGIN GENERATED MANIFEST (run: node scripts/generate-offline-manifest.mjs)
-const CACHE_VERSION = "christopia-offline-000000000000";
-const PRECACHE_ASSETS = [];
-// END GENERATED MANIFEST
-const CDN_ALIASES = {};
-`;
-
 function createTempSite(t) {
-  const root = mkdtempSync(join(tmpdir(), "christopia-pkg-test-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempSiteDir(t, "christopia-pkg-test-");
 
   const siteRoot = join(root, "site");
   mkdirSync(join(siteRoot, "css"), { recursive: true });

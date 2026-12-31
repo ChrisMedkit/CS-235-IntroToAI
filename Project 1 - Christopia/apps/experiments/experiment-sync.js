@@ -3,35 +3,16 @@
 // idempotent offline pending mutations, explicit conflict resolution, and strict
 // validation of untrusted server payloads. No DOM, no credential storage.
 
+import { FORBIDDEN_KEYS, isPlainObject, generateMutationId } from "../../shared/utilities/guards.js";
+
 const POLL_INTERVAL_MS = 2000;
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const VALID_ROLES = new Set(["owner", "editor", "viewer"]);
 const GRANT_ROLES = new Set(["viewer", "editor"]);
-
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 function createCodedError(message, code, extra = {}) {
   const err = new Error(message);
   err.code = code;
   return Object.assign(err, extra);
-}
-
-function generateMutationId() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  if (typeof globalThis.crypto?.getRandomValues === "function") {
-    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-  return `mut-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function validateJsonValue(value, seen = new Set()) {

@@ -1,24 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const SKIP_DIRS = new Set(["node_modules", "tests", ".git", ".vscode", "vendor", "scripts", "docs", "assignment"]);
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import {
+  SITE_ROOT,
+  collectCssGraph,
+  collectHtmlFiles,
+  collectJsGraph,
+  resolveLocalRef,
+} from "./helpers/site.js";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 
 const KB = 1024;
 const DEFAULT_PAGE_BUDGET = {
-  maxBytes: 280 * KB,
-  maxResources: 20,
+  maxBytes: 270 * KB,
+  maxResources: 14,
 };
 
 // Explicit per-page overrides for pages that legitimately load more startup assets
-// (with ~20% headroom above measured baselines to avoid brittle failures on small edits).
+// (with ~15-20% headroom above measured bundled baselines so regressions fail CI immediately).
 const PAGE_BUDGET_OVERRIDES = {
-  "assistant.html": { maxBytes: 340 * KB, maxResources: 22 },
-  "tools.html": { maxBytes: 470 * KB, maxResources: 35 },
-  "math/latex.html": { maxBytes: 490 * KB, maxResources: 20 },
+  "assistant.html": { maxBytes: 280 * KB, maxResources: 12 },
+  "tools.html": { maxBytes: 490 * KB, maxResources: 24 },
+  "math/latex.html": { maxBytes: 570 * KB, maxResources: 16 },
 };
 
 const FORBIDDEN_STARTUP_VENDORS = [
@@ -27,64 +31,6 @@ const FORBIDDEN_STARTUP_VENDORS = [
   { name: "tesseract", pattern: /(?:^|\/)vendor\/tesseract\//i },
   { name: "three", pattern: /(?:^|\/)vendor\/three\//i },
 ];
-
-function collectHtmlFiles(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    if (SKIP_DIRS.has(name) || name.startsWith(".")) continue;
-    const full = resolve(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) out.push(...collectHtmlFiles(full));
-    else if (name.endsWith(".html")) out.push(full);
-  }
-  return out.sort();
-}
-
-function stripJsComments(source) {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-}
-
-function extractStaticJsImports(filePath) {
-  const src = stripJsComments(readFileSync(filePath, "utf8"));
-  const specs = [];
-  const importRe = /(?:^|[\s;{}()])import\s+(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/gm;
-  const reexportRe = /(?:^|[\s;{}()])export\s+[\s\S]*?\s+from\s+["']([^"']+)["']/gm;
-  for (const re of [importRe, reexportRe]) {
-    let match;
-    while ((match = re.exec(src)) !== null) {
-      specs.push(match[1]);
-    }
-  }
-  return specs;
-}
-
-function resolveLocalRef(fromFile, ref) {
-  if (!ref || /^(https?:|data:|blob:|mailto:|javascript:|#)/i.test(ref)) return null;
-  const clean = ref.split(/[?#]/)[0].trim();
-  if (!clean) return null;
-  return clean.startsWith("/") ? resolve(SITE_ROOT, clean.slice(1)) : resolve(dirname(fromFile), clean);
-}
-
-function collectJsGraph(entryFile, visited) {
-  if (visited.has(entryFile) || !existsSync(entryFile) || !statSync(entryFile).isFile()) return;
-  visited.add(entryFile);
-  for (const spec of extractStaticJsImports(entryFile)) {
-    const target = resolveLocalRef(entryFile, spec);
-    if (target) collectJsGraph(target, visited);
-  }
-}
-
-function collectCssGraph(entryFile, visited) {
-  if (visited.has(entryFile) || !existsSync(entryFile) || !statSync(entryFile).isFile()) return;
-  visited.add(entryFile);
-  const css = readFileSync(entryFile, "utf8");
-  const importRe = /@import\s+(?:url\()?["']?([^"')]+)["']?\)?/gi;
-  let match;
-  while ((match = importRe.exec(css)) !== null) {
-    const target = resolveLocalRef(entryFile, match[1]);
-    if (target) collectCssGraph(target, visited);
-  }
-}
 
 function analyzePageStartup(htmlPath) {
   const html = readFileSync(htmlPath, "utf8");
@@ -196,17 +142,26 @@ test("no page pulls heavy lazy-loaded vendor libraries into its startup dependen
 });
 
 test("lab catalogs fit a 16 KiB budget each and keep simulation code out of the page", () => {
+  const coverage = getBundleCoverage();
   for (const category of ["cs", "math"]) {
-    const page = analyzePageStartup(resolve(SITE_ROOT, category, "lab.html"));
+    const htmlRel = `${category}/lab.html`;
+    const pageMeta = coverage.pages[htmlRel];
+    const page = analyzePageStartup(resolve(SITE_ROOT, htmlRel));
     const catalog = `apps/labs/${category}-catalog.js`;
-    assert.ok(page.resources.includes(catalog), catalog);
+    assert.ok(pageMeta?.staticSources.includes(catalog), `${htmlRel}: ${catalog} missing from bundle coverage`);
+    assert.ok(page.resources.includes(pageMeta.jsBundle), `${htmlRel}: missing ${pageMeta.jsBundle}`);
+
     const modules = new Set();
     collectJsGraph(resolve(SITE_ROOT, catalog), modules);
     let bytes = 0;
     for (const file of modules) bytes += statSync(file).size;
     assert.ok(bytes <= 16 * KB, `${category} picker dependencies reached ${bytes} bytes`);
-    for (const path of page.resources) {
-      assert.doesNotMatch(path, /^apps\/labs\/(?:cs|math)(?:\/|\.js$)/, path);
+
+    const bundleCode = readFileSync(resolve(SITE_ROOT, pageMeta.jsBundle), "utf8");
+    const engineDirPattern = new RegExp(`apps/labs/${category}/|apps/labs/${category}\\.js`);
+    assert.doesNotMatch(bundleCode, engineDirPattern, `${pageMeta.jsBundle} must not bundle simulation engines`);
+    for (const srcMod of pageMeta.staticSources) {
+      assert.doesNotMatch(srcMod, /^apps\/labs\/(?:cs|math)(?:\/|\.js$)/, srcMod);
     }
   }
 });

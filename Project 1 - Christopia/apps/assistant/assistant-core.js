@@ -2,14 +2,38 @@
 // Pure JS (no DOM, no localStorage, no secret persistence).
 // Works in browsers and in Node tests with an indexedDB global.
 
-import { list as listDriveItems, get as getDriveItem } from "../../core/storage/drive-store.js";
-import { validateRecord, EXPERIMENT_APP_IDS, SOCIAL_APP_IDS } from "../../shared/contracts/records.js";
+import {
+  isPlainObject as isBasePlainObject,
+  isLoopbackHostname,
+  validateToken,
+} from "../../shared/utilities/guards.js";
+
+let driveDepsPromise = null;
+function loadDriveDeps() {
+  if (!driveDepsPromise) {
+    driveDepsPromise = Promise.all([
+      import("../../core/storage/drive-store.js"),
+      import("../../shared/contracts/records.js"),
+    ])
+      .then(([driveStore, records]) => ({
+        listDriveItems: driveStore.list,
+        getDriveItem: driveStore.get,
+        validateRecord: records.validateRecord,
+        EXPERIMENT_APP_IDS: records.EXPERIMENT_APP_IDS,
+        SOCIAL_APP_IDS: records.SOCIAL_APP_IDS,
+      }))
+      .catch((err) => {
+        driveDepsPromise = null;
+        throw err;
+      });
+  }
+  return driveDepsPromise;
+}
 
 export const MAX_EXCERPT_CHARS = 800;
 export const MAX_EXCERPTS = 6;
 
 const ELIGIBLE_RECORD_TYPES = new Set(["note", "matrix", "table", "function", "experiment"]);
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const STOP_WORDS = new Set([
   "a",
   "an",
@@ -48,24 +72,7 @@ const STOP_WORDS = new Set([
   "with",
 ]);
 
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return false;
-  }
-  return true;
-}
-
-function isLoopbackHostname(hostname) {
-  if (typeof hostname !== "string") return false;
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "::1" || lower === "[::1]") return true;
-  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (!ipv4) return false;
-  return Number(ipv4[1]) <= 255 && Number(ipv4[2]) <= 255 && Number(ipv4[3]) <= 255;
-}
+const isPlainObject = (value) => isBasePlainObject(value, { rejectForbiddenKeys: true });
 
 function validateLoopbackBaseUrl(rawUrl) {
   if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) {
@@ -95,13 +102,6 @@ function validateLoopbackBaseUrl(rawUrl) {
   return `${parsed.origin}${cleanPath}`;
 }
 
-function validateToken(rawToken) {
-  if (typeof rawToken !== "string" || rawToken.trim().length === 0) {
-    throw new Error("Bearer token is required.");
-  }
-  return rawToken.trim();
-}
-
 function isDeniedOrRevoked(item) {
   if (!item || typeof item !== "object") return true;
   if (item.denied === true || item.revoked === true) return true;
@@ -124,7 +124,7 @@ function hasTrashedAncestor(item, byId) {
   return false;
 }
 
-function resolveSourceType(record) {
+function resolveSourceType(record, { validateRecord, EXPERIMENT_APP_IDS, SOCIAL_APP_IDS }) {
   if (!isPlainObject(record)) {
     throw new Error("Record must be a plain object.");
   }
@@ -252,7 +252,8 @@ function scoreChunk(chunk, name, keywords, normalizedQuestion) {
  * @returns {Promise<Array<{id: string, name: string, type: string}>>}
  */
 export async function listSources() {
-  const items = await listDriveItems();
+  const deps = await loadDriveDeps();
+  const items = await deps.listDriveItems();
   const byId = new Map(items.map((item) => [item.id, item]));
   const sources = [];
 
@@ -261,7 +262,7 @@ export async function listSources() {
     if (isDeniedOrRevoked(item)) continue;
     if (hasTrashedAncestor(item, byId)) continue;
     try {
-      const type = resolveSourceType(item.record);
+      const type = resolveSourceType(item.record, deps);
       sources.push({
         id: item.id,
         name: item.name,
@@ -305,7 +306,8 @@ export async function searchSources(question, selectedIds) {
   }
 
   // Re-fetch every selected ID directly from Drive on every call.
-  const fetched = await Promise.all(uniqueIds.map((id) => getDriveItem(id)));
+  const deps = await loadDriveDeps();
+  const fetched = await Promise.all(uniqueIds.map((id) => deps.getDriveItem(id)));
 
   // Also check parent chain if any item has a parentId.
   let allById = null;
@@ -325,7 +327,7 @@ export async function searchSources(question, selectedIds) {
     }
     if (item.parentId) {
       if (!allById) {
-        const allItems = await listDriveItems();
+        const allItems = await deps.listDriveItems();
         allById = new Map(allItems.map((entry) => [entry.id, entry]));
       }
       if (hasTrashedAncestor(item, allById)) {
@@ -335,7 +337,7 @@ export async function searchSources(question, selectedIds) {
     if (item.record === null) {
       throw new Error(`Source "${id}" is a folder, not a document.`);
     }
-    resolveSourceType(item.record);
+    resolveSourceType(item.record, deps);
     const fullText = extractSourceText(item.record);
     candidates.push({ id: item.id, name: item.name, fullText });
   }

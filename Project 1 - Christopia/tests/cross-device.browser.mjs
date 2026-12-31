@@ -8,126 +8,17 @@
 // private journal encrypted transfer & clean restore across engines (Chromium -> WebKit),
 // excluded third isolation, reconnect without duplicates, and revoke.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
 import { startServer } from "../../christopia-server/src/server.mjs";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
-function getDefaultPlaywrightCacheDir() {
-  if (process.platform === "darwin") {
-    return join(os.homedir(), "Library", "Caches", "ms-playwright");
-  }
-  if (process.platform === "win32") {
-    return join(process.env.LOCALAPPDATA || join(os.homedir(), "AppData", "Local"), "ms-playwright");
-  }
-  return join(os.homedir(), ".cache", "ms-playwright");
-}
-
-function resolveChromiumLaunchOptions(chromium) {
-  const defaultExecutable = chromium.executablePath();
-  if (defaultExecutable && existsSync(defaultExecutable)) {
-    return { headless: true };
-  }
-
-  const cacheDir = getDefaultPlaywrightCacheDir();
-  if (process.env.PLAYWRIGHT_BROWSERS_PATH && defaultExecutable?.startsWith(process.env.PLAYWRIGHT_BROWSERS_PATH)) {
-    const suffix = defaultExecutable.slice(process.env.PLAYWRIGHT_BROWSERS_PATH.length).replace(/^[/\\]+/, "");
-    const candidate = join(cacheDir, suffix);
-    if (existsSync(candidate)) {
-      return { headless: true, executablePath: candidate };
-    }
-  }
-
-  if (existsSync(cacheDir)) {
-    const dirs = readdirSync(cacheDir).filter((name) => name.startsWith("chromium-")).sort().reverse();
-    for (const dir of dirs) {
-      const candidates = [
-        join(cacheDir, dir, "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
-        join(cacheDir, dir, "chrome-mac", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
-        join(cacheDir, dir, "chrome-linux", "chrome"),
-        join(cacheDir, dir, "chrome-win", "chrome.exe"),
-      ];
-      for (const candidate of candidates) {
-        if (existsSync(candidate)) {
-          return { headless: true, executablePath: candidate };
-        }
-      }
-    }
-  }
-
-  return { headless: true };
-}
-
-async function startStaticSiteServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
-}
-
-async function createAccountPage(browser, staticOrigin, pageErrors, contextOptions = {}) {
-  const context = await browser.newContext(contextOptions);
-  const page = await context.newPage();
-  page.on("pageerror", (err) => pageErrors.push(err.message));
-  await page.goto(`${staticOrigin}/social/online.html`, { waitUntil: "domcontentloaded" });
-  return { context, page };
-}
+import {
+  createTrackedPage,
+  loadPlaywright,
+  resolveChromiumLaunchOptions,
+} from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 async function main() {
   const { chromium, webkit } = loadPlaywright();
@@ -137,7 +28,7 @@ async function main() {
   const prevInvitesEnv = process.env.CHRISTOPIA_ONLINE_INVITES;
   process.env.CHRISTOPIA_ONLINE_INVITES = "1";
 
-  const staticServer = await startStaticSiteServer();
+  const staticServer = await startStaticServer();
   let onlineServer = await startServer({
     host: "127.0.0.1",
     port: 0,
@@ -163,16 +54,22 @@ async function main() {
     const inviteCarol = await provisionInviteCode({ dataDir: tempDataDir, note: "cross-carol" });
 
     // Alice: Chromium desktop; Bob: WebKit 390px mobile emulation; Carol: excluded third (Chromium).
-    const alice = await createAccountPage(chromiumBrowser, staticServer.origin, pageErrors, {
+    const alice = await createTrackedPage(chromiumBrowser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
       viewport: { width: 1440, height: 900 },
       hasTouch: false,
     });
-    const bob = await createAccountPage(webkitBrowser, staticServer.origin, pageErrors, {
+    const bob = await createTrackedPage(webkitBrowser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
       viewport: { width: 390, height: 844 },
       hasTouch: true,
       isMobile: true,
     });
-    const carol = await createAccountPage(chromiumBrowser, staticServer.origin, pageErrors, {
+    const carol = await createTrackedPage(chromiumBrowser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
       viewport: { width: 1440, height: 900 },
       hasTouch: false,
     });
@@ -429,7 +326,9 @@ async function main() {
     }
 
     // Clean restore of Alice's encrypted vault in a fresh WebKit 390px mobile context.
-    const aliceWebkitRestore = await createAccountPage(webkitBrowser, staticServer.origin, pageErrors, {
+    const aliceWebkitRestore = await createTrackedPage(webkitBrowser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
       viewport: { width: 390, height: 844 },
       hasTouch: true,
       isMobile: true,

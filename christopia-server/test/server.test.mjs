@@ -7,28 +7,11 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { createBackup, restoreBackup } from "../src/backup.mjs";
 import { loadConfig } from "../src/config.mjs";
-import { startServer } from "../src/server.mjs";
 import { LOCK_FILENAME, STATE_FILENAME } from "../src/store.mjs";
+import { ALLOWED_ORIGIN, makeTempDir, startTestServer, TEST_TOKEN } from "./helpers/server-test.mjs";
 
 const execFileAsync = promisify(execFile);
 const CLI_PATH = path.resolve(import.meta.dirname, "../src/cli.mjs");
-const TEST_TOKEN = "synthetic-test-bearer-token-0123456789";
-const ALLOWED_ORIGIN = "http://127.0.0.1:4173";
-
-async function makeTempDir(prefix) {
-  return fs.mkdtemp(path.join(os.tmpdir(), prefix));
-}
-
-async function startTestServer(dataDir, extra = {}) {
-  return startServer({
-    host: "127.0.0.1",
-    port: 0,
-    token: TEST_TOKEN,
-    allowedOrigins: [ALLOWED_ORIGIN],
-    dataDir,
-    ...extra,
-  });
-}
 
 test("config rejects non-loopback host, repo-internal dataDir, wildcard CORS, and missing token", () => {
   assert.throws(

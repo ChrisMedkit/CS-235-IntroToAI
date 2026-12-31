@@ -17,6 +17,7 @@ import {
   waitForEmbeddedFrame,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import { assertNoHorizontalOverflow } from "./helpers/playwright.mjs";
 
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
@@ -61,18 +62,6 @@ async function waitForStylesLoaded(page, frameEl) {
   }
 }
 
-async function assertNoPageHorizontalOverflow(page, label) {
-  const dims = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-    innerWidth: window.innerWidth,
-  }));
-  assert.ok(
-    dims.scrollWidth <= dims.innerWidth,
-    `Page-wide horizontal overflow (${label}): scrollWidth=${dims.scrollWidth} > innerWidth=${dims.innerWidth}`,
-  );
-}
-
 async function assertKeyboardFocusReachesTool(page, win, tool) {
   await win.focus();
   let reached = false;
@@ -110,7 +99,7 @@ async function verifyTool(browser, base, engine, records, tool) {
   try {
     await page.goto(url("tools.html"), { waitUntil: "load" });
     await waitForStylesLoaded(page);
-    await assertNoPageHorizontalOverflow(page, `${tool.id} initial`);
+    await assertNoHorizontalOverflow(page, `${tool.id} initial`);
 
     // 1. Embedded launch
     const launch1 = await launchFromStart(page, tool, { touch: true });
@@ -125,7 +114,7 @@ async function verifyTool(browser, base, engine, records, tool) {
     await waitForStylesLoaded(page, win1.locator("iframe.app-frame"));
 
     // 2. No page-wide horizontal overflow after styles load
-    await assertNoPageHorizontalOverflow(page, `${tool.id} after launch & styles`);
+    await assertNoHorizontalOverflow(page, `${tool.id} after launch & styles`);
 
     // 3. Keyboard focus reaches tool
     await assertKeyboardFocusReachesTool(page, win1, tool);
@@ -134,7 +123,7 @@ async function verifyTool(browser, base, engine, records, tool) {
     await minimizeAndRestore(page, win1, new RegExp(`^${escapeRegex(title1)}$`, "i"), {
       touch: true,
     });
-    await assertNoPageHorizontalOverflow(page, `${tool.id} after restore`);
+    await assertNoHorizontalOverflow(page, `${tool.id} after restore`);
 
     // 5. Close and reopen new frame
     const win1Id = await win1.getAttribute("id");
@@ -155,7 +144,7 @@ async function verifyTool(browser, base, engine, records, tool) {
     }
     await waitForEmbeddedFrame(page, win2, title2);
     await waitForStylesLoaded(page, win2.locator("iframe.app-frame"));
-    await assertNoPageHorizontalOverflow(page, `${tool.id} after reopen`);
+    await assertNoHorizontalOverflow(page, `${tool.id} after reopen`);
 
     // 6. Simultaneous instances where multiple
     if (tool.instancePolicy === "multiple") {
@@ -172,7 +161,7 @@ async function verifyTool(browser, base, engine, records, tool) {
 
       const openCount = await page.locator(`.app-window[data-app-id="${tool.id}"]`).count();
       assert.equal(openCount, 2, `Expected 2 simultaneous instances for ${tool.id}`);
-      await assertNoPageHorizontalOverflow(page, `${tool.id} simultaneous instances`);
+      await assertNoHorizontalOverflow(page, `${tool.id} simultaneous instances`);
 
       await closeWindow(page, win3, { touch: true });
     }

@@ -1,7 +1,7 @@
 // Regex Builder page. Explanation runs here (cheap); matching runs in regex-worker.js with a
 // time limit, because some patterns take exponential time and would freeze the page.
 import { explainRegex, PRESETS } from "./cs-lib.js";
-import { registerCSAdapter, validateCSState } from "./cs-documents.js";
+import { registerCSAdapter } from "./cs-bridge.js";
 
 const TIMEOUT_MS = 1000;
 const TABLE_ROWS = 200; // the table lists the first 200 matches; the count and highlight show all
@@ -324,9 +324,12 @@ function readState() {
   };
 }
 
-function writeState(rawState) {
+async function writeState(rawState, options) {
   if (state.closed) throw new Error("Regex instance is closed.");
-  const next = validateCSState("regex", rawState);
+  const next =
+    options?.validated === true
+      ? rawState
+      : (await import("./cs-documents.js")).validateCSState("regex", rawState);
   clearTimeout(debounce);
   debounce = null;
   if (inFlight) killWorker({ restart: !state.suspended });

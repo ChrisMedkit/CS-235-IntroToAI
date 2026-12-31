@@ -24,6 +24,7 @@
  */
 
 import { StorageConflictError, isConflictError } from "../../core/storage/storage.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 export { StorageConflictError, isConflictError };
 
@@ -92,12 +93,6 @@ function hashString(text) {
     h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
   }
   return `${text.length}:${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}`;
-}
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function assertValidId(id) {

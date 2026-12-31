@@ -1,140 +1,23 @@
 // Real Chromium Playwright UI test for opt-in Experiment Recovery in social/online.html
 // against an isolated synthetic ephemeral christopia-server using a persistent Chromium profile.
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
-import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { loadConfig } from "../../christopia-server/src/config.mjs";
-import { createAppServer } from "../../christopia-server/src/http.mjs";
+import { join } from "node:path";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
-import { Store } from "../../christopia-server/src/store.mjs";
+import {
+  loginViaOnlineUi,
+  normalizeMatrixText,
+  startLocalAppServer,
+} from "./helpers/online-browser.mjs";
+import {
+  createTrackedPage,
+  loadPlaywright,
+  waitUntil,
+} from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const BOUNDED_TIMEOUT_MS = 8000;
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-};
-
-function loadPlaywright() {
-  try {
-    return createRequire(import.meta.url)("playwright");
-  } catch (err) {
-    throw new Error(
-      "Playwright is not resolvable. Set NODE_PATH (e.g. NODE_PATH=/tmp/christopia-release.GWCukG/node_modules).",
-      { cause: err },
-    );
-  }
-}
-
-async function startStaticSiteServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
-}
-
-async function startLocalAppServer({ dataDir, token, allowedOrigins }) {
-  const config = loadConfig(process.env, {
-    host: "127.0.0.1",
-    port: 0,
-    token,
-    allowedOrigins,
-    dataDir,
-  });
-  const store = new Store(config.dataDir, config.limits);
-  await store.init();
-
-  const server = createAppServer(config, store, {
-    aiModel: "llama3.2",
-    aiTransport: async () => ({
-      message: {
-        role: "assistant",
-        content: JSON.stringify({ supported: false, citations: [], quotes: [] }),
-      },
-    }),
-  });
-
-  try {
-    await new Promise((resolveListen, rejectListen) => {
-      const onError = (err) => {
-        server.off("listening", onListening);
-        rejectListen(err);
-      };
-      const onListening = () => {
-        server.off("error", onError);
-        resolveListen();
-      };
-      server.once("error", onError);
-      server.once("listening", onListening);
-      server.listen(config.port, config.host);
-    });
-  } catch (err) {
-    await store.close().catch(() => {});
-    throw err;
-  }
-
-  const address = server.address();
-  const actualPort = typeof address === "object" && address ? address.port : config.port;
-  return {
-    url: `http://${config.host}:${actualPort}`,
-    async close() {
-      try {
-        await new Promise((resolveClose, rejectClose) => {
-          server.close((err) => (err ? rejectClose(err) : resolveClose()));
-        });
-      } finally {
-        await store.close();
-      }
-    },
-  };
-}
-
-async function createPage(browser, url, pageErrors) {
-  const context = await browser.newContext({ acceptDownloads: true });
-  const page = await context.newPage();
-  page.on("pageerror", (err) => pageErrors.push(err.message));
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: BOUNDED_TIMEOUT_MS });
-  return { context, page };
-}
 
 async function openPersistentOnlinePage(chromium, profileDir, url, pageErrors) {
   const context = await chromium.launchPersistentContext(profileDir, {
@@ -145,75 +28,6 @@ async function openPersistentOnlinePage(chromium, profileDir, url, pageErrors) {
   page.on("pageerror", (err) => pageErrors.push(err.message));
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: BOUNDED_TIMEOUT_MS });
   return { context, page };
-}
-
-async function waitUntil(fn, { timeoutMs = BOUNDED_TIMEOUT_MS, intervalMs = 100, label = "condition" } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  let lastValue;
-  let lastErr;
-  while (Date.now() < deadline) {
-    try {
-      lastValue = await fn();
-      if (lastValue) return lastValue;
-      lastErr = null;
-    } catch (err) {
-      lastErr = err;
-    }
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-  const detail = lastErr ? `last error: ${lastErr.message}` : `last value: ${JSON.stringify(lastValue)}`;
-  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label} (${detail})`);
-}
-
-async function loginViaOnlineUi(page, serverUrl, creds, pageErrors = []) {
-  await page.waitForFunction(() => typeof window.christopiaClose === "function", null, {
-    timeout: BOUNDED_TIMEOUT_MS,
-  });
-  await page.fill("#online-server-url", serverUrl, { timeout: BOUNDED_TIMEOUT_MS });
-  await page.click("#online-connect-btn", { timeout: BOUNDED_TIMEOUT_MS });
-  try {
-    await page.waitForFunction(
-      () => {
-        const status = document.getElementById("online-status")?.textContent || "";
-        return status.toLowerCase().includes("connected") || status.toLowerCase().includes("server");
-      },
-      null,
-      { timeout: BOUNDED_TIMEOUT_MS },
-    );
-  } catch (err) {
-    const diag = await page.evaluate(() => ({
-      url: location.href,
-      status: document.getElementById("online-status")?.textContent || "",
-      error: document.getElementById("online-error")?.textContent || "",
-      errorHidden: document.getElementById("online-error")?.hidden,
-    }));
-    throw new Error(`Connect failed for ${creds.username}: ${JSON.stringify({ ...diag, pageErrors })}`, {
-      cause: err,
-    });
-  }
-  assert.equal(await page.locator("#online-error").isHidden(), true);
-
-  await page.click("#tab-account", { timeout: BOUNDED_TIMEOUT_MS });
-  await page.fill("#online-login-username", creds.username, { timeout: BOUNDED_TIMEOUT_MS });
-  await page.fill("#online-login-password", creds.password, { timeout: BOUNDED_TIMEOUT_MS });
-  await page.click('#online-login-form button[type="submit"]', { timeout: BOUNDED_TIMEOUT_MS });
-
-  await page.waitForFunction(
-    (username) => (document.getElementById("online-session-badge")?.textContent || "").includes(`@${username}`),
-    creds.username,
-    { timeout: BOUNDED_TIMEOUT_MS },
-  );
-  assert.equal(await page.locator("#online-logout-btn").isVisible(), true);
-}
-
-function normalizeMatrixText(text) {
-  return String(text || "")
-    .trim()
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map((line) => line.trim().replace(/\s+/g, " "))
-    .filter(Boolean)
-    .join("\n");
 }
 
 async function reopenSharedExperimentByTitle(page, title) {
@@ -243,11 +57,17 @@ async function main() {
   const prevInvitesEnv = process.env.CHRISTOPIA_ONLINE_INVITES;
   process.env.CHRISTOPIA_ONLINE_INVITES = "1";
 
-  const staticServer = await startStaticSiteServer();
+  const staticServer = await startStaticServer();
   const appServer = await startLocalAppServer({
     dataDir: tempDataDir,
     token: adminToken,
     allowedOrigins: [staticServer.origin],
+    aiTransport: async () => ({
+      message: {
+        role: "assistant",
+        content: JSON.stringify({ supported: false, citations: [], quotes: [] }),
+      },
+    }),
   });
 
   assert.notEqual(
@@ -271,9 +91,21 @@ async function main() {
 
     // 1. Pre-provision Alice, Bob, and Carol; make Alice and Bob friends.
     const apiContexts = await Promise.all([
-      createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors),
-      createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors),
-      createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors),
+      createTrackedPage(browser, {
+        url: `${staticServer.origin}/social/online.html`,
+        pageErrors,
+        acceptDownloads: true,
+      }),
+      createTrackedPage(browser, {
+        url: `${staticServer.origin}/social/online.html`,
+        pageErrors,
+        acceptDownloads: true,
+      }),
+      createTrackedPage(browser, {
+        url: `${staticServer.origin}/social/online.html`,
+        pageErrors,
+        acceptDownloads: true,
+      }),
     ]);
     try {
       const [aliceApi, bobApi, carolApi] = apiContexts;
@@ -313,7 +145,11 @@ async function main() {
     }
 
     // 2. Open Alice in a standard context and Bob in a persistent profile context.
-    const aliceUi = await createPage(browser, `${staticServer.origin}/social/online.html`, pageErrors);
+    const aliceUi = await createTrackedPage(browser, {
+      url: `${staticServer.origin}/social/online.html`,
+      pageErrors,
+      acceptDownloads: true,
+    });
     const alicePage = aliceUi.page;
     await loginViaOnlineUi(alicePage, appServer.url, aliceCreds, pageErrors);
 

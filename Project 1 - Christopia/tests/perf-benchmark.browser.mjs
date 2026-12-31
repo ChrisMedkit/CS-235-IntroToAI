@@ -10,42 +10,12 @@
 //   NODE_PATH=/tmp/christopia-release.GWCukG/node_modules node tests/perf-benchmark.browser.mjs
 //   NODE_PATH=/tmp/christopia-release.GWCukG/node_modules node tests/perf-benchmark.browser.mjs --out /tmp/before.json
 //   NODE_PATH=/tmp/christopia-release.GWCukG/node_modules node tests/perf-benchmark.browser.mjs --runs 3
-import { createReadStream, existsSync, statSync, writeFileSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
+import { existsSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-
-const ALL_PAGES = [
-  "index.html",
-  "home.html",
-  "tools.html",
-  "me.html",
-  "arcade.html",
-  "media.html",
-  "assistant.html",
-  "math/plotter.html",
-  "math/matrix.html",
-  "math/latex.html",
-  "math/scanner.html",
-  "math/lab.html",
-  "cs/sorting.html",
-  "cs/data-structures.html",
-  "cs/graphs.html",
-  "cs/big-o.html",
-  "cs/regex.html",
-  "cs/lab.html",
-  "social/index.html",
-  "social/forum.html",
-  "social/events.html",
-  "social/journal.html",
-  "social/friends.html",
-  "social/online.html",
-];
+import { join, resolve } from "node:path";
+import { loadPlaywright } from "./helpers/playwright.mjs";
+import { ALL_PAGES, SITE_ROOT } from "./helpers/site.js";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 // All 24 pages tested across all five scenarios (Cold Desktop, Warm Desktop, Offline, Cold Mobile, Slow Network)
 const SCENARIO_PAGES = ALL_PAGES;
@@ -78,25 +48,6 @@ const PAGE_READY_SELECTORS = {
   "social/online.html": "#online-status:not(:empty)",
 };
 
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".gz": "application/gzip",
-  ".html": "text/html; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".wasm": "application/wasm",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".webp": "image/webp",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
 function parseCli(argv) {
   let runs = 3;
   let slowRuns = 1;
@@ -114,41 +65,11 @@ function parseCli(argv) {
   return { runs: smoke ? 1 : runs, slowRuns: smoke ? 1 : slowRuns, outPath, smoke, compare };
 }
 
-function loadPlaywright() {
-  return createRequire(import.meta.url)("playwright");
-}
-
 function median(values) {
   if (!values.length) return 0;
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return Number((s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(2));
-}
-
-function startStaticServer(root = SITE_ROOT) {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(root, rel);
-    if (target !== root && !target.startsWith(`${root}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    const cacheHeader = rel === "sw.js" ? "no-store" : "no-cache";
-    res.writeHead(200, { "content-type": type, "cache-control": cacheHeader });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(finalPath).pipe(res);
-  });
-  return server;
 }
 
 async function measurePageOnce(browser, baseUrl, relPath, opts = {}) {
@@ -457,11 +378,9 @@ function summarizeScenario(pageMap) {
 // Each page starts in a fresh context. Reverse order every round and every page.
 async function compareCold(browser, candidate, cli) {
   if (!existsSync(join(cli.compare, "tools.html"))) throw new Error("Expected a previous site directory.");
-  const server = startStaticServer(cli.compare);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  const server = await startStaticServer({ root: cli.compare, cacheControl: "no-cache", swCacheControl: "no-store" });
   try {
-    const urls = { baseline: `http://127.0.0.1:${server.address().port}/`, candidate };
+    const urls = { baseline: server.url, candidate };
     const report = { runs: cli.runs, browser: browser.version(), pages: {}, summary: {} };
     const profiles = {
       coldDesktop: {},
@@ -488,19 +407,15 @@ async function compareCold(browser, candidate, cli) {
     }
     if (cli.outPath) writeFileSync(cli.outPath, JSON.stringify(report, null, 2) + "\n");
   } finally {
-    server.closeAllConnections();
-    server.close();
+    await server.close();
   }
 }
 
 async function main() {
   const cli = parseCli(process.argv.slice(2));
   const { chromium } = loadPlaywright();
-  const server = startStaticServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  const baseUrl = `http://127.0.0.1:${port}/`;
+  const server = await startStaticServer({ root: SITE_ROOT, cacheControl: "no-cache", swCacheControl: "no-store" });
+  const baseUrl = server.url;
 
   const browser = await chromium.launch({ headless: true });
   try {
@@ -635,7 +550,7 @@ async function main() {
     }
   } finally {
     await browser.close();
-    await new Promise((r) => server.close(r));
+    await server.close();
   }
 }
 

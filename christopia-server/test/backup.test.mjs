@@ -2,42 +2,20 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { BACKUP_FORMAT, BACKUP_FORMAT_V1, createBackup, restoreBackup, verifyBackup } from "../src/backup.mjs";
 import { acquireOnlineLock, createOnline, ONLINE_FILENAME, ONLINE_LOCK_FILENAME } from "../src/online.mjs";
 import { provisionInviteCode } from "../src/online-admin.mjs";
-import { startServer } from "../src/server.mjs";
 import { canonicalize, STATE_FILENAME } from "../src/store.mjs";
+import { ALLOWED_ORIGIN, makeTempDir, startTestServer, TEST_TOKEN } from "./helpers/server-test.mjs";
 
 const execFileAsync = promisify(execFile);
 const CLI_PATH = path.resolve(import.meta.dirname, "../src/cli.mjs");
-const TEST_TOKEN = "synthetic-backup-test-token-0123456789";
-const ALLOWED_ORIGIN = "http://127.0.0.1:4173";
 
 function hashCanonical(value) {
   return crypto.createHash("sha256").update(JSON.stringify(canonicalize(value)), "utf8").digest("hex");
-}
-
-async function makeTempDir(t, prefix) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
-  t.after(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  return dir;
-}
-
-async function startTestServer(dataDir, extra = {}) {
-  return startServer({
-    host: "127.0.0.1",
-    port: 0,
-    token: TEST_TOKEN,
-    allowedOrigins: [ALLOWED_ORIGIN],
-    dataDir,
-    ...extra,
-  });
 }
 
 test("CLI backup and restore recovers state.json and online.json (accounts, encrypted journals, experiments) in fresh dir while excluding sessions and active invites", async (t) => {

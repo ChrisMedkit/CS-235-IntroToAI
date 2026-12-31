@@ -1,3 +1,5 @@
+import { isPlainObject } from "../../shared/utilities/guards.js";
+
 /**
  * @fileoverview Pure deterministic hidden mini-game engines for Christopia Arcade (Release F):
  *   1. "secret" — Starlight Constellation (5x5 solvable lights-out star chart puzzle)
@@ -117,10 +119,6 @@ function setMessage(state, text) {
       state.log.splice(0, state.log.length - MAX_LOG);
     }
   }
-}
-
-function isPlainObject(val) {
-  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
 }
 
 // ============================================================================

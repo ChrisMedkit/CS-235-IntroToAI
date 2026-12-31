@@ -2,6 +2,7 @@
 // Preserves desktop.js folder positions (christopia:desktop), controls.js theme state,
 // Drive/social/vault data, and future-version snapshots while keeping Journal locked on reload.
 import { TOOLS } from "../../shared/contracts/tools.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 export const SESSION_KEY = "christopia:session";
 export const SESSION_VERSION = 1;
@@ -82,10 +83,6 @@ function parseVersion(value) {
     return base;
   }
   return null;
-}
-
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 export function isSocialApp(appId) {

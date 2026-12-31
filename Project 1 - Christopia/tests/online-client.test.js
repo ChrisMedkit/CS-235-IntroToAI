@@ -1,23 +1,11 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
 
-const store = new Map();
-let full = false;
-let blockedRead = false;
-const accessedKeys = [];
-
-globalThis.localStorage = {
-  getItem: (key) => {
-    accessedKeys.push({ op: "get", key });
-    if (blockedRead) throw new Error("SecurityError");
-    return store.has(key) ? store.get(key) : null;
-  },
-  setItem: (key, value) => {
-    accessedKeys.push({ op: "set", key });
-    if (full || blockedRead) throw new Error(blockedRead ? "SecurityError" : "QuotaExceededError");
-    store.set(key, String(value));
-  },
-};
+const storage = createMemoryStorage();
+const store = storage.map;
+const accessedKeys = storage.calls;
+globalThis.localStorage = storage;
 
 const {
   DEFAULT_ONLINE_BASE_URL,
@@ -51,10 +39,7 @@ function makeVault(tag = "1") {
 }
 
 beforeEach(() => {
-  store.clear();
-  accessedKeys.length = 0;
-  full = false;
-  blockedRead = false;
+  storage.reset();
 });
 
 test("validateOnlineBaseUrl allows loopback http/https only and defaults to 127.0.0.1:8787", () => {
@@ -297,7 +282,7 @@ test("downloadVault rejects missing or invalid remote vault and blocked/damaged 
   await assert.rejects(() => downloadVault(client), (err) => err.code === "INVALID_REMOTE_VAULT");
 
   remotePayload = { vault: makeVault("ok"), revision: 2 };
-  blockedRead = true;
+  storage.blockedRead = true;
   await assert.rejects(() => downloadVault(client), (err) => err.code === "STORAGE_BLOCKED");
 });
 

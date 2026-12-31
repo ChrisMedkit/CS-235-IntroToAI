@@ -1,8 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createTutorSession } from "../apps/assistant/assistant-tutor.js";
 import {
@@ -14,8 +11,8 @@ import {
   buildSevenDayPlan,
   initStudyPlan,
 } from "../apps/assistant/study-plan.js";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
+import { createMemoryStorage, withMockGlobals } from "./helpers/fake-storage.js";
+import { readSiteFile } from "./helpers/site.js";
 
 // --- Minimal DOM mock for Node unit tests ---
 function createMockDocument() {
@@ -121,36 +118,20 @@ function createMockDocument() {
   };
 }
 
-async function withMockDom(fn) {
-  const prevDoc = globalThis.document;
+function withMockDom(fn) {
   const doc = createMockDocument();
-  globalThis.document = doc;
-  try {
-    return await fn(doc);
-  } finally {
-    globalThis.document = prevDoc;
-  }
-}
-
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k),
-    _map: map,
-  };
+  return withMockGlobals({ document: doc }, () => fn(doc));
 }
 
 test("assistant.html places #study-plan and #study-progress adjacent to #tutor-panel and apps/assistant/study-plan.css is responsive", () => {
-  const html = readFileSync(resolve(SITE_ROOT, "assistant.html"), "utf8");
+  const html = readSiteFile("assistant.html");
   const tutorIdx = html.indexOf('id="tutor-panel"');
   const planIdx = html.indexOf('id="study-plan"');
   const chatLogIdx = html.indexOf('id="chat-log"');
   assert.ok(tutorIdx > 0 && planIdx > tutorIdx && chatLogIdx > planIdx);
   assert.ok(html.includes('id="study-progress"'));
 
-  const css = readFileSync(resolve(SITE_ROOT, "apps/assistant/study-plan.css"), "utf8");
+  const css = readSiteFile("apps/assistant/study-plan.css");
   assert.match(css, /@media \(max-width:\s*767px\)/);
   assert.match(css, /pointer:\s*coarse/);
 });

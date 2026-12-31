@@ -206,7 +206,17 @@ async function showLockScreen({ focus = true, preserveError = false } = {}) {
   }
 
   if (focus && (canSetup || canUnlock)) {
-    $(canUnlock ? "unlock-password" : "setup-password").focus();
+    const targetId = canUnlock ? "unlock-password" : "setup-password";
+    const focusInput = () => {
+      if (key) return;
+      const input = $(targetId);
+      if (input && !$("journal-lock")?.hidden) input.focus();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(focusInput);
+    } else {
+      focusInput();
+    }
   }
 }
 

@@ -1,20 +1,12 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
 
 // Minimal DOM & localStorage mock for Node test environment.
-const store = new Map();
-const accessedKeys = [];
-
-globalThis.localStorage = {
-  getItem(key) {
-    accessedKeys.push({ op: "get", key });
-    return store.has(key) ? store.get(key) : null;
-  },
-  setItem(key, value) {
-    accessedKeys.push({ op: "set", key });
-    store.set(key, String(value));
-  },
-};
+const storage = createMemoryStorage();
+const store = storage.map;
+const accessedKeys = storage.calls;
+globalThis.localStorage = storage;
 
 function makeDom() {
   let innerHtmlWrites = 0;

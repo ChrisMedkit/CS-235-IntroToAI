@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createExperimentSync } from "../apps/experiments/experiment-sync.js";
+import { installMockGlobals } from "./helpers/fake-storage.js";
 
 function makeSnapshot(overrides = {}) {
   return {
@@ -476,11 +477,8 @@ test("prevents accidental open() or create() switch while pending changes exist"
 test("validates response records and never touches credential storage", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let storageTouches = 0;
-  const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    writable: true,
-    value: {
+  installMockGlobals(t, {
+    localStorage: {
       getItem() {
         storageTouches += 1;
         return null;
@@ -489,14 +487,6 @@ test("validates response records and never touches credential storage", async (t
         storageTouches += 1;
       },
     },
-  });
-
-  t.after(() => {
-    if (originalDescriptor) {
-      Object.defineProperty(globalThis, "localStorage", originalDescriptor);
-    } else {
-      delete globalThis.localStorage;
-    }
   });
 
   const polluted = JSON.parse('{"__proto__":{"polluted":true}}');

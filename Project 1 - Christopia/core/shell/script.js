@@ -31,6 +31,7 @@ const root = () => document.body.dataset.root ?? ""; // "" at the site root, "..
 function setExpanded(button, open = button.getAttribute("aria-expanded") !== "true") {
   const target = document.getElementById(button.getAttribute("aria-controls"));
   if (!target) return;
+  if (target.id === "start-menu" && open) target.__ensureTree?.();
   button.setAttribute("aria-expanded", String(open));
   if (target.id === "site-nav") target.classList.toggle("open", open);
   else target.hidden = !open;
@@ -215,8 +216,31 @@ function startClock() {
   clockState.timerId = setInterval(() => updateClock(clockState.el), 15_000);
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function createStartLogo() {
+  const span = el("span", { className: "start-logo", ariaHidden: "true" });
+  if (typeof document.createElementNS === "function") {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    if (svg.style) svg.style.display = "block";
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute("d", "M6 0.5 L7.5 4.5 L11.5 6 L7.5 7.5 L6 11.5 L4.5 7.5 L0.5 6 L4.5 4.5 Z");
+    svg.append(path);
+    span.append(svg);
+  }
+  return span;
+}
+
 /** Build the taskbar: Start button + menu (sitemap, Random page, Sound), current-page task, clock. */
 function initTaskbar() {
+  const nav = el("nav", { ariaLabel: "All pages" });
+  let treeBuilt = false;
   const menu = el(
     "div",
     { id: "start-menu", className: "start-menu window", hidden: true },
@@ -229,7 +253,7 @@ function initTaskbar() {
     el(
       "div",
       { className: "start-menu-items" },
-      el("nav", { ariaLabel: "All pages" }, siteTree()),
+      nav,
       el("hr"),
       el("button", {
         type: "button",
@@ -239,14 +263,25 @@ function initTaskbar() {
       el("button", { type: "button", className: "start-item sound-toggle", textContent: "Sound" }),
     ),
   );
+  const ensureStartMenuTree = () => {
+    if (treeBuilt) return;
+    treeBuilt = true;
+    nav.append(siteTree());
+    if (typeof CustomEvent === "function") {
+      menu.dispatchEvent?.(new CustomEvent("christopia:start-menu-populated", { bubbles: true }));
+    }
+  };
+  menu.__ensureTree = ensureStartMenuTree;
   const start = el(
     "button",
     { type: "button", className: "start-button" },
-    el("span", { className: "start-logo", ariaHidden: "true", textContent: "✦" }),
+    createStartLogo(),
     "Start",
   );
   start.setAttribute("aria-expanded", "false");
   start.setAttribute("aria-controls", "start-menu");
+  start.addEventListener("pointerenter", ensureStartMenuTree, { once: true });
+  start.addEventListener("focus", ensureStartMenuTree, { once: true });
   // The open "program": this page's title, like a 98 task button (decorative; the h1 says it already).
   const task = el("span", {
     className: "task-button",

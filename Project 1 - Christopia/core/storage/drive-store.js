@@ -1,6 +1,8 @@
 // Versioned, atomic local Drive storage backed by IndexedDB.
 // No DOM, no external dependencies: works in browsers and in Node tests with an indexedDB global.
 
+import { isPlainObject } from "../../shared/utilities/guards.js";
+
 export const DRIVE_DB_NAME = "christopia-drive";
 export const DRIVE_DB_VERSION = 2;
 
@@ -77,12 +79,6 @@ function toStorageError(err, fallbackCode = "TRANSACTION_ABORTED", fallbackMessa
       ? err.message
       : fallbackMessage;
   return new DriveError(fallbackCode, message, err !== undefined ? { cause: err } : undefined);
-}
-
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function cloneJsonValue(value, seen) {

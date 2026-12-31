@@ -14,6 +14,7 @@ import {
   waitForEmbeddedFrame,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import { assertNoHorizontalOverflow, createTrackedPage } from "./helpers/playwright.mjs";
 
 function crc32(buf) {
   let crc = 0xffffffff;
@@ -69,15 +70,6 @@ function makeSyntheticPng(width = 16, height = 16) {
   ]);
 }
 
-function attachErrorListeners(page, errors) {
-  page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      errors.push(`console.error: ${msg.text()}`);
-    }
-  });
-}
-
 async function getMusicState(frame) {
   return frame.locator(".music-deck").evaluate((deck) => {
     const status = deck.querySelector('[data-role="status"]')?.textContent?.trim() ?? "";
@@ -112,14 +104,11 @@ async function waitForMusicPlaying(frame, timeoutMs = 25000) {
 }
 
 async function testHomeLauncherAndMusicLifecycle(browser, base) {
-  const context = await browser.newContext({
+  const { context, page, errors } = await createTrackedPage(browser, {
     viewport: { width: 1280, height: 800 },
     serviceWorkers: "block",
+    timeoutMs: 15000,
   });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  const errors = [];
-  attachErrorListeners(page, errors);
 
   try {
     await page.goto(new URL("home.html", base).href, { waitUntil: "domcontentloaded" });
@@ -233,14 +222,11 @@ async function testHomeLauncherAndMusicLifecycle(browser, base) {
 async function testRetroTvChannelsAndReducedMotion(browser, base) {
   // 1. Standard motion: test distinct channels
   {
-    const context = await browser.newContext({
+    const { context, page, errors } = await createTrackedPage(browser, {
       viewport: { width: 1280, height: 800 },
       serviceWorkers: "block",
+      timeoutMs: 15000,
     });
-    const page = await context.newPage();
-    page.setDefaultTimeout(15000);
-    const errors = [];
-    attachErrorListeners(page, errors);
 
     try {
       await page.goto(new URL("media.html", base).href, { waitUntil: "domcontentloaded" });
@@ -300,15 +286,12 @@ async function testRetroTvChannelsAndReducedMotion(browser, base) {
 
   // 2. OS/Browser prefers-reduced-motion: reduce -> TV starts static/paused
   {
-    const context = await browser.newContext({
+    const { context, page, errors } = await createTrackedPage(browser, {
       viewport: { width: 1280, height: 800 },
       reducedMotion: "reduce",
       serviceWorkers: "block",
+      timeoutMs: 15000,
     });
-    const page = await context.newPage();
-    page.setDefaultTimeout(15000);
-    const errors = [];
-    attachErrorListeners(page, errors);
 
     try {
       await page.goto(new URL("media.html", base).href, { waitUntil: "domcontentloaded" });
@@ -343,14 +326,11 @@ async function testRetroTvChannelsAndReducedMotion(browser, base) {
 }
 
 async function testGalleryImportAlbumMapAndMuseum(browser, base) {
-  const context = await browser.newContext({
+  const { context, page, errors } = await createTrackedPage(browser, {
     viewport: { width: 1280, height: 800 },
     serviceWorkers: "block",
+    timeoutMs: 15000,
   });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  const errors = [];
-  attachErrorListeners(page, errors);
 
   try {
     await page.goto(new URL("media.html", base).href, { waitUntil: "domcontentloaded" });
@@ -420,59 +400,38 @@ async function testGalleryImportAlbumMapAndMuseum(browser, base) {
 }
 
 async function testPhone390pxFit(browser, base) {
-  const context = await browser.newContext({
+  const { context, page, errors } = await createTrackedPage(browser, {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
     serviceWorkers: "block",
+    timeoutMs: 15000,
   });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  const errors = [];
-  attachErrorListeners(page, errors);
-
-  async function assertNoHorizontalOverflow(label) {
-    const dims = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-    }));
-    assert.ok(
-      dims.scrollWidth <= dims.innerWidth,
-      `390px phone overflow on ${label}: scrollWidth=${dims.scrollWidth} > innerWidth=${dims.innerWidth}`,
-    );
-  }
 
   try {
     // Standalone Media Center across all 3 tabs at 390px
     await page.goto(new URL("media.html", base).href, { waitUntil: "domcontentloaded" });
     await page.locator(".music-deck").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow("media.html (Music)");
+    await assertNoHorizontalOverflow(page, "390px phone media.html (Music)");
 
     await page.locator("#media-tab-tv").click();
     await page.locator(".tv-shell").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow("media.html (Retro TV)");
+    await assertNoHorizontalOverflow(page, "390px phone media.html (Retro TV)");
 
     await page.locator("#media-tab-gallery").click();
     await page.locator("#mg-import-file").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow("media.html (Gallery)");
+    await assertNoHorizontalOverflow(page, "390px phone media.html (Gallery)");
 
     // Home page + Media Center launcher at 390px
     await page.goto(new URL("home.html", base).href, { waitUntil: "domcontentloaded" });
-    await assertNoHorizontalOverflow("home.html (before launch)");
+    await assertNoHorizontalOverflow(page, "390px phone home.html (before launch)");
     await page.locator('[data-service-id="media"]').getByRole("button", { name: "Open Media Center" }).click();
     const win = page.locator('#desktop .app-window[data-service-id="media-center"]');
     await win.waitFor({ state: "visible" });
     const frame = await waitForEmbeddedFrame(page, win, "Media Center");
-    await assertNoHorizontalOverflow("home.html (with Media Center window)");
+    await assertNoHorizontalOverflow(page, "390px phone home.html (with Media Center window)");
 
-    const innerOverflow = await frame.locator("html").evaluate((el) => ({
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-    }));
-    assert.ok(
-      innerOverflow.scrollWidth <= innerOverflow.clientWidth,
-      `390px embedded Media Center overflow: scrollWidth=${innerOverflow.scrollWidth} > clientWidth=${innerOverflow.clientWidth}`,
-    );
+    await assertNoHorizontalOverflow(frame, "390px embedded Media Center");
 
     assert.deepEqual(errors, [], `Unexpected errors in 390px phone fit test: ${errors.join("; ")}`);
   } finally {

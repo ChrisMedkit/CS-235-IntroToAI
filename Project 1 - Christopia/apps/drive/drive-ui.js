@@ -3,7 +3,7 @@ import { TOOL_MAP, safeDestinations, isRecordValid, formatRecordPreview, normali
 export { safeDestinations, isRecordValid, formatRecordPreview };
 import { defaultFormValues, formValuesFromRecord, buildRecordFromValues } from "./drive-forms.js";
 // Local Drive dialog UI for Christopia (Roadmap A8).
-// Injects apps/drive/drive.css dynamically and integrates with ./drive-store.js and ./records.js.
+// Injects apps/drive/drive.css dynamically and integrates with ../../core/storage/drive-store.js and ../../shared/contracts/records.js.
 import { list, get, create, createBundle, update, history } from "../../core/storage/drive-store.js";
 import { filterAndSearchItems } from "./drive-search.js";
 import { el, download } from "../../shared/components/dom.js";
@@ -2363,7 +2363,7 @@ export function installDrive(shell, openFile) {
     return dialog;
   }
 
-  /** Open the Drive dialog, refresh items from ./drive-store.js, and return the dialog element. */
+  /** Open the Drive dialog, refresh items from ../../core/storage/drive-store.js, and return the dialog element. */
   async function showDrive(options) {
     ensureStylesheet();
     const dlg = ensureDialog();

@@ -41,7 +41,7 @@ function findLab(category, labId) {
   return list.find((lab) => lab.id === labId) ?? list[0] ?? null;
 }
 
-function initLabUI() {
+function initLabUI(initialCategory = null) {
   const picker = document.getElementById("lab-picker");
   const seedEl = document.getElementById("lab-seed");
   const inputEl = document.getElementById("lab-input");
@@ -83,7 +83,12 @@ function initLabUI() {
   const ac = new AbortController();
   const { signal } = ac;
 
-  let activeCategory = document.body?.dataset?.labCategory === "cs" ? "cs" : "math";
+  let activeCategory =
+    initialCategory === "cs" || initialCategory === "math"
+      ? initialCategory
+      : document.body?.dataset?.labCategory === "cs"
+        ? "cs"
+        : "math";
   let currentIndex = 0;
   let currentTotal = 0;
   let currentFrame = null;
@@ -92,6 +97,16 @@ function initLabUI() {
   let suspended = false;
   let lastExampleSeed = 0;
   let lastExampleText = "";
+  let initialRunRaf = null;
+  let initialRunCancelled = false;
+
+  function cancelInitialRun() {
+    initialRunCancelled = true;
+    if (initialRunRaf !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(initialRunRaf);
+      initialRunRaf = null;
+    }
+  }
 
   let audioCtx = null;
   let activeAudioSource = null;
@@ -266,6 +281,7 @@ function initLabUI() {
 
   function runCurrent(index = 0) {
     if (closed) return;
+    cancelInitialRun();
     if (errorEl) errorEl.textContent = "";
     const lab = findLab(activeCategory, picker.value);
     if (!lab) return;
@@ -305,6 +321,7 @@ function initLabUI() {
 
   function writeState(state) {
     if (closed || !state || typeof state !== "object") return readState();
+    cancelInitialRun();
 
     const nextCategory =
       state.category === "math" || state.category === "cs" ? state.category : activeCategory;
@@ -476,6 +493,7 @@ function initLabUI() {
   function close() {
     if (closed) return;
     closed = true;
+    cancelInitialRun();
     suspended = false;
     playback.destroy();
     closeAudioContext();
@@ -500,17 +518,73 @@ function initLabUI() {
   window.christopiaResume = resume;
   window.christopiaClose = close;
 
-  // Initialize default simulation without marking the window dirty.
-  void loadCategoryLabs(activeCategory).then(() => {
-    if (closed) return;
+  // Initialize default picker immediately and defer initial worker run until after first paint.
+  const hydrateDefaultExample = () => {
+    if (closed || initialRunCancelled) return;
     const defaultLabId = getDefaultLabId(activeCategory);
     populatePicker(activeCategory, defaultLabId);
-    applyExample(0, { run: true });
-  });
+    applyExample(0, { run: false });
+    const startInitialRun = () => {
+      initialRunRaf = null;
+      if (closed || initialRunCancelled) return;
+      runCurrent(0);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      initialRunRaf = requestAnimationFrame(startInitialRun);
+    } else {
+      startInitialRun();
+    }
+  };
+
+  if (LABS_BY_CATEGORY[activeCategory]) {
+    hydrateDefaultExample();
+  } else {
+    void loadCategoryLabs(activeCategory).then(hydrateDefaultExample);
+  }
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initLabUI, { once: true });
-} else {
-  initLabUI();
+let labUiInitialized = false;
+let manualInitScheduled = false;
+
+/**
+ * Initialize a Math or CS Lab page with a preloaded category catalog
+ * (avoids a startup dynamic import round-trip while keeping ui.js category-agnostic).
+ * @param {Array<object>} [catalog]
+ * @param {"math"|"cs"} [category]
+ */
+export function initLabPage(catalog = null, category = null) {
+  manualInitScheduled = true;
+  const cat =
+    category === "cs" || category === "math"
+      ? category
+      : typeof document !== "undefined" && document.body?.dataset?.labCategory === "cs"
+        ? "cs"
+        : "math";
+  if (Array.isArray(catalog)) {
+    LABS_BY_CATEGORY[cat] = catalog;
+  }
+  if (typeof document === "undefined") return;
+  const start = () => {
+    if (labUiInitialized) return;
+    labUiInitialized = true;
+    initLabUI(cat);
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+}
+
+if (typeof document !== "undefined") {
+  const startFallback = () => {
+    if (manualInitScheduled || labUiInitialized) return;
+    labUiInitialized = true;
+    initLabUI();
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startFallback, { once: true });
+  } else {
+    queueMicrotask(startFallback);
+  }
 }

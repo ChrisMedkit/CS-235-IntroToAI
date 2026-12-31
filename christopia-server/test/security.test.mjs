@@ -1,32 +1,12 @@
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { createOnline } from "../src/online.mjs";
 import { provisionInviteCode, setUserRole } from "../src/online-admin.mjs";
-import { startServer } from "../src/server.mjs";
-
-const TEST_TOKEN = "synthetic-security-bearer-token-987654321";
-const ALLOWED_ORIGIN = "http://127.0.0.1:4173";
-
-async function makeTempDir(t, prefix) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
-  t.after(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  return dir;
-}
+import { ALLOWED_ORIGIN, makeTempDir, startTestServer, TEST_TOKEN } from "./helpers/server-test.mjs";
 
 test("defensive HTTP security headers and gzip compression on larger payloads", async (t) => {
   const dataDir = await makeTempDir(t, "christopia-sec-hdr-");
-  const srv = await startServer({
-    host: "127.0.0.1",
-    port: 0,
-    token: TEST_TOKEN,
-    allowedOrigins: [ALLOWED_ORIGIN],
-    dataDir,
-  });
+  const srv = await startTestServer(dataDir);
   t.after(() => srv.close());
 
   const healthRes = await fetch(`${srv.url}/health`, { headers: { Origin: ALLOWED_ORIGIN } });
@@ -73,13 +53,7 @@ test("defensive HTTP security headers and gzip compression on larger payloads", 
 
 test("rejects prototype-pollution JSON keys and reserved file IDs / usernames", async (t) => {
   const dataDir = await makeTempDir(t, "christopia-sec-proto-");
-  const srv = await startServer({
-    host: "127.0.0.1",
-    port: 0,
-    token: TEST_TOKEN,
-    allowedOrigins: [ALLOWED_ORIGIN],
-    dataDir,
-  });
+  const srv = await startTestServer(dataDir);
   t.after(() => srv.close());
 
   const authHeaders = {

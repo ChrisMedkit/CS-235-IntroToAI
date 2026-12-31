@@ -13,6 +13,7 @@ import {
   resolveEngine,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import { assertNoHorizontalOverflow } from "./helpers/playwright.mjs";
 
 const TOUCH_VIEWPORTS = [
   { name: "320-touch", width: 320, height: 568 },
@@ -117,18 +118,6 @@ async function waitForStylesLoaded(page) {
     }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
-}
-
-async function assertNoHorizontalOverflow(page, label) {
-  const dims = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-    innerWidth: window.innerWidth,
-  }));
-  assert.ok(
-    dims.scrollWidth <= dims.innerWidth,
-    `Horizontal overflow on ${label}: scrollWidth=${dims.scrollWidth} > innerWidth=${dims.innerWidth}`,
-  );
 }
 
 async function assertVisibleKeyboardFocus(page, label) {

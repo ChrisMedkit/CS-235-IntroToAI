@@ -109,7 +109,7 @@
   display: block;
   width: 100%;
   font-size: 2.4rem;
-  font-weight: 800;
+  font-weight: 700;
   border: 0;
   background: none;
   padding: 0;
@@ -140,12 +140,12 @@
 }
 .block[data-type="h1"] {
   font-size: 1.9rem;
-  font-weight: 800;
+  font-weight: 700;
   margin-top: 1.2rem;
 }
 .block[data-type="h2"] {
   font-size: 1.45rem;
-  font-weight: 800;
+  font-weight: 700;
   margin-top: 1rem;
 }
 .block[data-type="h3"] {

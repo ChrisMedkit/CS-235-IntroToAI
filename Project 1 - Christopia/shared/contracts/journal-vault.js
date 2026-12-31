@@ -1,13 +1,7 @@
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+import { isPlainObject as isBasePlainObject } from "../utilities/guards.js";
 
 export function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return false;
-  }
-  return true;
+  return isBasePlainObject(value, { rejectForbiddenKeys: true });
 }
 
 function isValidBase64(text) {

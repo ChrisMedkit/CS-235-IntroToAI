@@ -3,6 +3,8 @@
 // pauses on tab switch / minimize / pagehide, cleans up stale async mounts, and
 // destroys all mounted tabs on window close.
 
+import { loadStylesheetOnce } from "../../core/networking/vendor-loader.js";
+
 export const MEDIA_TABS = [
   { id: "music", label: "Music", modulePath: "./music.js" },
   { id: "tv", label: "Retro TV", modulePath: "./tv.js" },
@@ -14,6 +16,38 @@ const DEFAULT_LOADERS = {
   tv: () => import("./tv.js"),
   gallery: () => import("./gallery.js"),
 };
+
+const TAB_STYLESHEETS = {
+  tv: {
+    href: new URL("./media-tv.css", import.meta.url).href,
+    file: "media-tv.css",
+  },
+  gallery: {
+    href: new URL("./media-gallery.css", import.meta.url).href,
+    file: "media-gallery.css",
+  },
+};
+
+function ensureTabStylesheet(doc, tabId) {
+  const entry = TAB_STYLESHEETS[tabId];
+  if (!entry || typeof document === "undefined" || doc !== document) {
+    return null;
+  }
+  const head = doc.head || doc.documentElement;
+  if (head?.querySelectorAll) {
+    const links = [...head.querySelectorAll('link[rel="stylesheet"]')];
+    const already = links.some((link) => {
+      if (link.href === entry.href || link.getAttribute?.("href")?.endsWith(entry.file)) {
+        return true;
+      }
+      const included =
+        link.dataset?.bundleIncludes ?? link.getAttribute?.("data-bundle-includes") ?? "";
+      return typeof included === "string" && included.split(/\s+/).includes(entry.file);
+    });
+    if (already) return null;
+  }
+  return loadStylesheetOnce(entry.href).catch(() => {});
+}
 
 function normalizeNotifyPayload(message, options) {
   if (message && typeof message === "object" && !Array.isArray(message)) {
@@ -230,7 +264,8 @@ export function createMediaShell({
     }
 
     try {
-      const mod = await loader();
+      const cssPromise = ensureTabStylesheet(doc, tabId);
+      const mod = cssPromise ? (await Promise.all([loader(), cssPromise]))[0] : await loader();
       if (destroyed || state.generation !== gen) {
         return null;
       }

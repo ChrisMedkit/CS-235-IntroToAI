@@ -1,3 +1,5 @@
+import { isPlainObject } from "../../shared/utilities/guards.js";
+
 /**
  * @fileoverview Pure deterministic, replayable, bounded original puzzle engines for Christopia Arcade (Release F):
  *   1. "math" — Seeded arithmetic/logic sequences, geometry, number theory, function/balance logic, and series challenges.
@@ -192,12 +194,6 @@ function randInt(state, min, max) {
 function clampText(text, maxLen) {
   const s = typeof text === "string" ? text : String(text ?? "");
   return s.length <= maxLen ? s : s.slice(0, maxLen);
-}
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function isIntInRange(value, min, max) {

@@ -1,4 +1,5 @@
 import { TOOLS } from "../../shared/contracts/tools.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 const DEPARTMENT_NAMES = {
   math: "Mathematics",
@@ -59,12 +60,6 @@ function resolveDefaultStorage() {
     return null;
   }
   return null;
-}
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function uniqueValidStrings(list, allowSet) {

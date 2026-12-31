@@ -9,7 +9,7 @@ import {
   heapPop,
   hashIndex,
 } from "./cs-lib.js";
-import { registerCSAdapter, validateCSState } from "./cs-documents.js";
+import { registerCSAdapter } from "./cs-bridge.js";
 
 const HASH_BUCKETS = 8;
 const MIN_W = 320; // drawings are 1:1 pixels; wide ones scroll inside .ds-scroll
@@ -561,9 +561,12 @@ function readState() {
   };
 }
 
-function writeState(rawState) {
+async function writeState(rawState, options) {
   if (closed) throw new Error("Data Structures instance is closed.");
-  const next = validateCSState("structures", rawState);
+  const next =
+    options?.validated === true
+      ? rawState
+      : (await import("./cs-documents.js")).validateCSState("structures", rawState);
   for (const radio of document.querySelectorAll('[name="ds"]')) {
     radio.checked = radio.value === next.kind;
   }

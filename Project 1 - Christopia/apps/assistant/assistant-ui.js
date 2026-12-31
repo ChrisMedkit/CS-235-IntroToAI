@@ -5,6 +5,7 @@
 
 import { listSources, searchSources, offlineTutor, askModel } from "./assistant-core.js";
 import { loadStylesheetOnce } from "../../core/networking/vendor-loader.js";
+import { isLoopbackHostname } from "../../shared/utilities/guards.js";
 import {
   listTutorTopics,
   createTutorSession,
@@ -15,15 +16,6 @@ import {
 
 const ASSISTANT_ACTIONS_CSS_URL = new URL("./assistant-actions.css", import.meta.url).href;
 const STUDY_PLAN_CSS_URL = new URL("./study-plan.css", import.meta.url).href;
-
-function isLoopbackHostname(hostname) {
-  if (typeof hostname !== "string") return false;
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "::1" || lower === "[::1]") return true;
-  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (!ipv4) return false;
-  return Number(ipv4[1]) <= 255 && Number(ipv4[2]) <= 255 && Number(ipv4[3]) <= 255;
-}
 
 function validateLoopbackUrl(rawUrl) {
   if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) {
@@ -346,11 +338,14 @@ export function initAssistantUI() {
     updateSourcesSummary();
   }
 
+  let sourcesGen = 0;
+
   async function refreshSources() {
     const gen = requestGen;
+    const sGen = ++sourcesGen;
     try {
       const list = await listSources();
-      if (cleanedUp || gen !== requestGen) return;
+      if (cleanedUp || gen !== requestGen || sGen !== sourcesGen) return;
       availableSources = list;
       const validSet = new Set(list.map((s) => s.id));
       let removedAny = false;
@@ -365,7 +360,7 @@ export function initAssistantUI() {
       }
       renderSourcesList();
     } catch (err) {
-      if (cleanedUp || gen !== requestGen) return;
+      if (cleanedUp || gen !== requestGen || sGen !== sourcesGen) return;
       setError(err?.message || "Failed to load Drive sources.");
     }
   }
@@ -1223,7 +1218,19 @@ export function initAssistantUI() {
   updateModeUI();
   updateSourcesSummary();
   updateVoiceControls();
-  void refreshSources();
+
+  // Defer initial IndexedDB + drive-store hydration until after first paint so tutor/chat mount stays instant.
+  const scheduleInitialSources = () => {
+    if (cleanedUp) return;
+    void refreshSources();
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => {
+      if (!cleanedUp) setTimeout(scheduleInitialSources, 0);
+    });
+  } else {
+    setTimeout(scheduleInitialSources, 0);
+  }
 
   return { cleanup };
 }

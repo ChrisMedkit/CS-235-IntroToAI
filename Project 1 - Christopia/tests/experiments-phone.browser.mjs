@@ -6,11 +6,9 @@
 // - Minimize / restore preserves embedded Experiments state
 // - Logout scrubs experiment content and private state
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
-import http from "node:http";
-import { once } from "node:events";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
-import { extname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { provisionInviteCode } from "../../christopia-server/src/online-admin.mjs";
 import { startServer } from "../../christopia-server/src/server.mjs";
@@ -19,112 +17,25 @@ import {
   resolveEngine,
   waitForEmbeddedFrame,
 } from "./desktop.browser.mjs";
+import {
+  assertNoHorizontalOverflow,
+  createTrackedPage,
+  waitUntil as waitUntilBase,
+} from "./helpers/playwright.mjs";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const BOUNDED_TIMEOUT_MS = 10000;
-const MIME = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-};
-
-async function startStaticSiteServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    const target = resolve(SITE_ROOT, rel);
-    if (target !== SITE_ROOT && !target.startsWith(`${SITE_ROOT}/`)) {
-      res.writeHead(403);
-      res.end("Forbidden");
-      return;
-    }
-    const finalPath =
-      existsSync(target) && statSync(target).isDirectory() ? join(target, "index.html") : target;
-    if (!existsSync(finalPath) || !statSync(finalPath).isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const type = MIME[extname(finalPath).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(finalPath).pipe(res);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    async close() {
-      await new Promise((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      });
-    },
-  };
-}
-
-function attachErrorListeners(page, errors) {
-  page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      errors.push(`console.error: ${msg.text()}`);
-    }
-  });
-}
-
-async function waitUntil(fn, { timeoutMs = BOUNDED_TIMEOUT_MS, intervalMs = 100, label = "condition" } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  let lastValue;
-  let lastErr;
-  while (Date.now() < deadline) {
-    try {
-      lastValue = await fn();
-      if (lastValue) return lastValue;
-      lastErr = null;
-    } catch (err) {
-      lastErr = err;
-    }
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-  const detail = lastErr ? `last error: ${lastErr.message}` : `last value: ${JSON.stringify(lastValue)}`;
-  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label} (${detail})`);
-}
-
-async function assertNoOuterHorizontalOverflow(page, label) {
-  const dims = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
-  assert.ok(
-    dims.scrollWidth <= dims.innerWidth,
-    `390px phone overflow on ${label}: scrollWidth=${dims.scrollWidth} > innerWidth=${dims.innerWidth}`,
-  );
-}
-
-async function assertNoFrameHorizontalOverflow(frame, label) {
-  const dims = await frame.locator("html").evaluate((el) => ({
-    scrollWidth: el.scrollWidth,
-    clientWidth: el.clientWidth,
-  }));
-  assert.ok(
-    dims.scrollWidth <= dims.clientWidth,
-    `390px embedded frame overflow on ${label}: scrollWidth=${dims.scrollWidth} > clientWidth=${dims.clientWidth}`,
-  );
-}
+const waitUntil = (fn, opts = {}) =>
+  waitUntilBase(fn, { timeoutMs: BOUNDED_TIMEOUT_MS, ...opts });
 
 async function registerSyntheticAccount(browser, staticOrigin, serverUrl, creds, errors) {
-  const context = await browser.newContext({ serviceWorkers: "block" });
-  const page = await context.newPage();
-  page.setDefaultTimeout(BOUNDED_TIMEOUT_MS);
-  attachErrorListeners(page, errors);
+  const { context, page } = await createTrackedPage(browser, {
+    url: `${staticOrigin}/social/online.html`,
+    timeoutMs: BOUNDED_TIMEOUT_MS,
+    errors,
+    serviceWorkers: "block",
+  });
   try {
-    await page.goto(`${staticOrigin}/social/online.html`, { waitUntil: "domcontentloaded" });
     const reg = await page.evaluate(
       async ({ url, username, password, code }) => {
         const { createOnlineClient } = await import("/core/networking/online-client.js");
@@ -151,7 +62,7 @@ async function main() {
   const prevInvitesEnv = process.env.CHRISTOPIA_ONLINE_INVITES;
   process.env.CHRISTOPIA_ONLINE_INVITES = "1";
 
-  const staticServer = await startStaticSiteServer();
+  const staticServer = await startStaticServer();
   const onlineServer = await startServer({
     host: "127.0.0.1",
     port: 0,
@@ -181,22 +92,24 @@ async function main() {
     await registerSyntheticAccount(browser, staticServer.origin, onlineServer.url, aliceCreds, errors);
 
     // 2. Open Home in a 390px touch context and launch Online embedded frame.
-    const context = await browser.newContext({
+    const { context, page } = await createTrackedPage(browser, {
+      timeoutMs: BOUNDED_TIMEOUT_MS,
+      errors,
       viewport: { width: 390, height: 844 },
       hasTouch: true,
       isMobile: true,
       serviceWorkers: "block",
     });
-    const page = await context.newPage();
-    page.setDefaultTimeout(BOUNDED_TIMEOUT_MS);
-    attachErrorListeners(page, errors);
 
     try {
       await page.goto(`${staticServer.origin}/home.html`, { waitUntil: "load" });
       await page.waitForFunction(() => {
         const hrefs = Array.from(document.styleSheets, (sheet) => sheet.href || "");
-        return hrefs.some((href) => href.includes("shared/styles/style.css")) &&
-          hrefs.some((href) => href.includes("apps/home/services.css"));
+        return (
+          hrefs.some((href) => href.includes("bundles/styles/home.css")) ||
+          (hrefs.some((href) => href.includes("shared/styles/style.css")) &&
+            hrefs.some((href) => href.includes("apps/home/services.css")))
+        );
       });
 
       const onlineUnit = page.locator('[data-service-id="online"]');
@@ -204,15 +117,15 @@ async function main() {
       const openOnlineBtn = onlineUnit.getByRole("button", { name: "Open Online" });
       await openOnlineBtn.waitFor({ state: "visible" });
 
-      await assertNoOuterHorizontalOverflow(page, "home.html (before launch)");
+      await assertNoHorizontalOverflow(page, "home.html (before launch)");
       await openOnlineBtn.tap();
 
       const win = page.locator('#desktop .app-window[data-service-id="online"]');
       await win.waitFor({ state: "visible" });
       const frame = await waitForEmbeddedFrame(page, win, "Online");
 
-      await assertNoOuterHorizontalOverflow(page, "home.html (with Online window)");
-      await assertNoFrameHorizontalOverflow(frame, "Online embedded frame (initial)");
+      await assertNoHorizontalOverflow(page, "home.html (with Online window)");
+      await assertNoHorizontalOverflow(frame, "Online embedded frame (initial)");
 
       // 3. Connect to synthetic server and log in inside the embedded Online frame.
       await frame.locator("#online-server-url").fill(onlineServer.url);
@@ -301,8 +214,8 @@ async function main() {
       );
       assert.ok(canvasCheck.width > 0 && canvasCheck.height > 0, "Expected non-zero #exp-preview canvas");
 
-      await assertNoOuterHorizontalOverflow(page, "home.html (Experiments tab active)");
-      await assertNoFrameHorizontalOverflow(frame, "Online embedded frame (Experiments tab active)");
+      await assertNoHorizontalOverflow(page, "home.html (Experiments tab active)");
+      await assertNoHorizontalOverflow(frame, "Online embedded frame (Experiments tab active)");
 
       const stackedFit = await frame.locator("#online-experiments-root").evaluate((root) => {
         const input = document.getElementById("exp-input");

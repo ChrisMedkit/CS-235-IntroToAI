@@ -6,13 +6,16 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Christopia: Arcade</title>
-    <script src="core/shell/embedded.js"></script>
-    <link rel="modulepreload" href="core/shell/script.js" />
-    <link rel="stylesheet" href="vendor/fonts/m-plus-rounded-1c/m-plus-rounded-1c.css" />
-    <link rel="stylesheet" href="vendor/98.css/98.css" />
-    <link rel="stylesheet" href="shared/styles/style.css" />
-    <link rel="stylesheet" href="shared/styles/embedded.css" />
-    <link rel="stylesheet" href="apps/arcade/arcade.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23008080'/%3E%3Cpath d='M8 2l1.8 4.2L14 8l-4.2 1.8L8 14l-1.8-4.2L2 8l4.2-1.8z' fill='%23fff'/%3E%3C/svg%3E" />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/fonts/m-plus-rounded-1c/mplus-400-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/98.css/ms_sans_serif.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/98.css/ms_sans_serif_bold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/rocketpop.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="vendor/fonts/m-plus-rounded-1c/mplus-700-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/digit-lo-fi.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/minecraft.woff2" crossorigin />
+    <link rel="stylesheet" href="bundles/styles/arcade.css" />
+    <script type="module" src="bundles/pages/arcade.js"></script>
   </head>
   <body data-root="">
     <!-- Shared header: identical on every page except aria-current. -->
@@ -33,8 +36,8 @@
 
     <div class="ticker" role="marquee" aria-label="Site news">
       <p class="ticker-track">
-        Welcome to Christopia &#9733; Now in 98: windows, a Start menu and a Tools desktop &#9733;
-        Christopia Arcade is open: 9 cabinets, local saves &amp; secret wings &#9733;
+        Welcome to Christopia <span class="ticker-star" aria-hidden="true"></span> Now in 98: windows, a Start menu and a Tools desktop <span class="ticker-star" aria-hidden="true"></span>
+        Christopia Arcade is open: 9 cabinets, local saves &amp; secret wings <span class="ticker-star" aria-hidden="true"></span>
       </p>
     </div>
 
@@ -50,7 +53,6 @@
       <section class="window arcade-shell-window" aria-labelledby="arcade-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="arcade-heading">
-            <span class="arcade-title-icon" aria-hidden="true">🕹️</span>
             Christopia Arcade
             <span class="title-bar-program" aria-hidden="true"> - arcade.exe</span>
           </h1>
@@ -135,7 +137,7 @@
               <legend id="secret-strip-legend">Mystery Wing &amp; Hints</legend>
               <p class="arcade-secret-hint" id="arcade-secret-hint">
                 Rumor: Two hidden cabinets sleep behind the neon wall. Try the Coin Slot 3 times,
-                enter the classic Konami code (↑ ↑ ↓ ↓ ← → ← →), or type a secret code below.
+                enter the classic Konami code (Up Up Down Down Left Right Left Right), or type a secret code below.
               </p>
               <form id="arcade-secret-form" class="arcade-secret-form" autocomplete="off">
                 <label for="arcade-secret-code" class="visually-hidden">Secret code</label>
@@ -154,7 +156,7 @@
           <section id="arcade-stage-view" class="arcade-stage-view" aria-label="Active arcade cabinet" hidden>
             <div class="arcade-stage-toolbar">
               <div class="arcade-stage-title-wrap">
-                <button type="button" id="arcade-back-btn">← Back</button>
+                <button type="button" id="arcade-back-btn"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path fill="#222" d="M6.5 1.5L2.5 5l4 3.5V6H9V4H6.5z"/></svg> Back</button>
                 <div class="arcade-stage-marquee">
                   <strong id="arcade-active-title">Cabinet</strong>
                   <span id="arcade-active-subtitle" class="arcade-stage-subtitle"></span>
@@ -206,8 +208,5 @@
         >
       </p>
     </footer>
-
-    <script type="module" src="core/shell/script.js"></script>
-    <script type="module" src="apps/arcade/shell.js"></script>
   </body>
 </html>

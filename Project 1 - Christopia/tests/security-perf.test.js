@@ -1,26 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { SITE_ROOT, collectHtmlFiles } from "./helpers/site.js";
 import { compileFastExpression, UnsupportedExpressionError } from "../shared/utilities/expr2d.js";
 import { loadScriptOnce, loadStylesheetOnce } from "../core/networking/vendor-loader.js";
 import { syncDrive } from "../core/networking/drive-sync.js";
-
-const SITE_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const SKIP_DIRS = new Set(["node_modules", "tests", ".git", ".vscode", "vendor", "scripts", "docs", "assignment"]);
-
-function collectHtmlFiles(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    if (SKIP_DIRS.has(name) || name.startsWith(".")) continue;
-    const full = resolve(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) out.push(...collectHtmlFiles(full));
-    else if (name.endsWith(".html")) out.push(full);
-  }
-  return out.sort();
-}
 
 test("all 24 HTML files enforce referrer policy, defensive CSP, and local preloads without inline scripts", () => {
   const htmlFiles = collectHtmlFiles(SITE_ROOT);

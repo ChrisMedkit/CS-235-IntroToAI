@@ -1,6 +1,6 @@
 // Big-O page: growth curves (fast local 2D SVG chart, or global Plotly when present) and a benchmark that times real code.
 import { GROWTH, fitComplexity } from "./cs-lib.js";
-import { registerCSAdapter, validateCSState } from "./cs-documents.js";
+import { registerCSAdapter } from "./cs-bridge.js";
 import { renderChart2D, resizeChart2D } from "../../shared/components/chart2d.js";
 
 function renderPlot(id, traces, layout) {
@@ -11,11 +11,11 @@ function renderPlot(id, traces, layout) {
   }
 }
 
-function resizePlot(el) {
+function resizePlot(el, sizeHint = null) {
   if (typeof globalThis.Plotly?.Plots?.resize === "function") {
     globalThis.Plotly.Plots.resize(el);
   } else {
-    resizeChart2D(el);
+    resizeChart2D(el, sizeHint);
   }
 }
 
@@ -74,14 +74,32 @@ const hostWindow = () =>
 
 /* ---------------- Growth curves ---------------- */
 
+let cachedThemeKey = null;
+let cachedThemeTokens = null;
+
+function readThemeTokens(root) {
+  const themeName = root.dataset?.astraTheme || "";
+  const contrast = root.dataset?.astraContrast || "";
+  const key = `${themeName}|${contrast}`;
+  if (cachedThemeKey === key && cachedThemeTokens) return cachedThemeTokens;
+  let surface = "#ffffff";
+  let text = "#000000";
+  if ((themeName || contrast) && typeof getComputedStyle === "function") {
+    const css = getComputedStyle(root);
+    surface = css.getPropertyValue("--surface").trim() || surface;
+    text = css.getPropertyValue("--text").trim() || text;
+  }
+  cachedThemeKey = key;
+  cachedThemeTokens = { surface, text };
+  return cachedThemeTokens;
+}
+
 /** Plotly colors from the site's CSS tokens, so charts match the page. */
 function theme() {
   const root = document.documentElement;
-  const css = getComputedStyle(root);
-  const token = (name) => css.getPropertyValue(name).trim();
   const dark =
     root.dataset.astraContrast === "high" || root.dataset.astraTheme === "midnight-glass";
-  const surface = token("--surface") || "#ffffff";
+  const { surface, text } = readThemeTokens(root);
   const embedded = root.classList.contains("embedded");
   return {
     // White plot area inside the sunken .plot frame, like a 98 chart control.
@@ -89,7 +107,7 @@ function theme() {
     plot_bgcolor: surface,
     font: {
       family: embedded ? "system-ui, sans-serif" : "M PLUS Rounded 1c, system-ui, sans-serif",
-      color: token("--text") || "#000000",
+      color: text,
     },
     colorway: dark ? DARK_COLORS : VGA_COLORS,
     margin: embedded ? { l: 52, r: 16, t: 16, b: 44 } : { l: 60, r: 20, t: 20, b: 50 },
@@ -487,9 +505,12 @@ function readState() {
   };
 }
 
-function writeState(rawState) {
+async function writeState(rawState, options) {
   if (state.closed) throw new Error("Big-O instance is closed.");
-  const next = validateCSState("bigo", rawState);
+  const next =
+    options?.validated === true
+      ? rawState
+      : (await import("./cs-documents.js")).validateCSState("bigo", rawState);
   cancelBenchmark();
   for (const box of $("bigo-classes").querySelectorAll("input")) {
     box.checked = next.classes.includes(box.value);
@@ -626,7 +647,7 @@ function init() {
         const prev = lastSizes.get(target);
         if (w === 0 || h === 0 || (prev && prev.w === w && prev.h === h)) continue;
         lastSizes.set(target, { w, h });
-        if (target.data && !target.hidden) resizePlot(target);
+        if (target.data && !target.hidden) resizePlot(target, { width: w, height: h });
       }
     });
     if ($("bigo-plot")) resizeObserver.observe($("bigo-plot"));
@@ -635,6 +656,8 @@ function init() {
 
   if (typeof MutationObserver !== "undefined") {
     themeObserver = new MutationObserver(() => {
+      cachedThemeKey = null;
+      cachedThemeTokens = null;
       if (state.suspended || state.closed) return;
       drawCurves();
       if (state.lastBench) drawBench();

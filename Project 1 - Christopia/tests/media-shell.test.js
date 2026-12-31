@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { MEDIA_TABS, createMediaShell } from "../apps/media/shell.js";
+import { getBundleCoverage } from "../scripts/build-bundles.mjs";
 
 const site = new URL("../", import.meta.url);
 
@@ -223,17 +224,28 @@ function createMockEnv({ reducedMotion = false } = {}) {
 
 test("media.html follows assistant.html structure, loads tab CSS, and defines accessible tabs & panels", () => {
   const html = readFileSync(new URL("media.html", site), "utf8");
-  assert.ok(html.includes('<script src="core/shell/embedded.js"></script>'));
-  assert.ok(html.includes('<link rel="stylesheet" href="shared/styles/embedded.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media-music.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media-tv.css" />'));
-  assert.ok(html.includes('<link rel="stylesheet" href="apps/media/media-gallery.css" />'));
-  assert.ok(html.includes('<script type="module" src="apps/media/shell.js"></script>'));
+  const pageMeta = getBundleCoverage().pages["media.html"];
+  assert.ok(pageMeta, "media.html missing from bundle coverage");
+  assert.equal(pageMeta.embedded, true);
+  assert.ok(pageMeta.styleSources.includes("shared/styles/embedded.css"));
+  assert.ok(pageMeta.styleSources.includes("apps/media/media.css"));
+  assert.ok(pageMeta.styleSources.includes("apps/media/media-music.css"));
+
+  assert.ok(html.includes('<link rel="modulepreload" href="bundles/chunks/media-music.js" />'));
+  assert.ok(
+    html.includes('<link rel="stylesheet" href="bundles/styles/media.css" data-bundle-includes="media-music.css" />'),
+  );
+  assert.ok(html.includes('<script type="module" src="bundles/pages/media.js"></script>'));
   assert.ok(html.includes('role="tablist"'));
   for (const id of ["music", "tv", "gallery"]) {
     assert.ok(html.includes(`id="media-tab-${id}"`));
     assert.ok(html.includes(`id="media-panel-${id}"`));
+  }
+
+  const shellSrc = readFileSync(new URL("apps/media/shell.js", site), "utf8");
+  for (const lazyCss of ["media-tv.css", "media-gallery.css"]) {
+    assert.ok(shellSrc.includes(lazyCss), `apps/media/shell.js should lazy-load ${lazyCss}`);
+    assert.ok(existsSync(new URL(`apps/media/${lazyCss}`, site)), `missing apps/media/${lazyCss}`);
   }
 });
 

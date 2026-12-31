@@ -3,6 +3,7 @@
 import { askModel, MAX_EXCERPT_CHARS } from "../assistant/assistant-core.js";
 import { validateRecord } from "../../shared/contracts/records.js";
 import { formatNumber, parseMatrix, rref } from "../../shared/utilities/utils.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 const EPS = 1e-10;
 const CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
@@ -20,12 +21,6 @@ const LATEX_ESCAPE_MAP = Object.freeze({
   "<": "\\textless{}",
   ">": "\\textgreater{}",
 });
-
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 /**
  * Compute determinant of a square numeric matrix using exact formulas for 1x1-3x3

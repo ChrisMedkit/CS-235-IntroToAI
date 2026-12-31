@@ -3,12 +3,11 @@
 
 import { askModel } from "./assistant-core.js";
 import { TUTOR_TOPICS } from "./assistant-tutor.js";
+import { isPlainObject as isBasePlainObject } from "../../shared/utilities/guards.js";
 
 export const MIN_DAILY_GOAL = 1;
 export const MAX_DAILY_GOAL = 1000;
 export const MAX_STAT_COUNT = 10000;
-
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const ALLOWED_TOPICS = new Map();
 for (const entry of TUTOR_TOPICS) {
@@ -17,15 +16,7 @@ for (const entry of TUTOR_TOPICS) {
 }
 ALLOWED_TOPICS.set("mixed", "All Topics (Algorithms & Math)");
 
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return false;
-  }
-  return true;
-}
+const isPlainObject = (value) => isBasePlainObject(value, { rejectForbiddenKeys: true });
 
 function resolveAllowedTopicLabel(topic) {
   // Labels themselves contain commas. Resolve each selected ID separately.

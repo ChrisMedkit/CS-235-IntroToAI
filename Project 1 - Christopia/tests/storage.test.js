@@ -2,20 +2,11 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createMemoryStorage } from "./helpers/fake-storage.js";
 
-const store = new Map();
-let full = false;
-let blockedRead = false;
-globalThis.localStorage = {
-  getItem: (key) => {
-    if (blockedRead) throw new Error("SecurityError");
-    return store.has(key) ? store.get(key) : null;
-  },
-  setItem: (key, value) => {
-    if (full || blockedRead) throw new Error(blockedRead ? "SecurityError" : "QuotaExceededError");
-    store.set(key, String(value));
-  },
-};
+const storage = createMemoryStorage();
+const store = storage.map;
+globalThis.localStorage = storage;
 const {
   StorageConflictError,
   ConflictError,
@@ -28,9 +19,7 @@ const {
 } = await import("../core/storage/storage.js");
 
 beforeEach(() => {
-  store.clear();
-  full = false;
-  blockedRead = false;
+  storage.reset();
 });
 
 test("save then load round-trips, under the christopia: prefix", async () => {
@@ -46,7 +35,7 @@ test("load returns the fallback when nothing is saved or the JSON is corrupt", a
 });
 
 test("save rejects when storage is full, so the page can say 'Not saved'", async () => {
-  full = true;
+  storage.full = true;
   await assert.rejects(() => save("guestbook", []));
 });
 
@@ -130,13 +119,13 @@ test("conflict detection catches empty-start races, direct localStorage writes, 
 });
 
 test("blocked storage surfaces storage errors rather than false conflicts, and saveRecord requires revision", async () => {
-  blockedRead = true;
+  storage.blockedRead = true;
   const rec = await loadRecord("forum", []);
   assert.deepEqual(rec, { data: [], revision: null, exists: false, status: "blocked" });
   assert.equal(await getRevision("forum"), null);
   await assert.rejects(() => saveRecord("forum", [], rec.revision), /SecurityError/);
 
-  blockedRead = false;
+  storage.blockedRead = false;
   await assert.rejects(() => saveRecord("forum", []), TypeError);
 });
 
@@ -197,7 +186,7 @@ test("loadRecord distinguishes missing, ok, corrupt JSON, invalid shapes/null, a
   assert.ok(typeof valid.revision === "string" && valid.revision.length > 0);
   assert.deepEqual(valid.data, [{ title: "Valid" }]);
 
-  blockedRead = true;
+  storage.blockedRead = true;
   const blocked = await loadRecord("forum", []);
   assert.equal(blocked.status, "blocked");
   assert.equal(blocked.exists, false);

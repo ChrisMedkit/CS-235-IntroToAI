@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { extname, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getBundleCoverage } from "./build-bundles.mjs";
 
 const SITE_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SW_PATH = resolve(SITE_ROOT, "sw.js");
@@ -70,6 +71,11 @@ function toPosix(relPath) {
 /** Collect all runtime static assets relative to SITE_ROOT in deterministic sorted order. */
 export function collectPrecacheAssets(siteRoot = SITE_ROOT) {
   const assets = [];
+  let excludedCoverage = null;
+  if (existsSync(resolve(siteRoot, "bundles"))) {
+    const { bundledSources, unusedVendorFiles } = getBundleCoverage(siteRoot);
+    excludedCoverage = new Set([...bundledSources, ...unusedVendorFiles]);
+  }
 
   function walk(dir) {
     const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
@@ -88,6 +94,7 @@ export function collectPrecacheAssets(siteRoot = SITE_ROOT) {
       if (EXCLUDED_FILES.has(entry.name) || entry.name.startsWith(".")) continue;
       if (/\.(?:md|docx|pdf)$/i.test(entry.name)) continue;
       const normalizedRelPath = posix.normalize(relPath);
+      if (excludedCoverage?.has(normalizedRelPath)) continue;
       const ext = extname(entry.name).toLowerCase();
       if (!ALLOWED_EXACT_PATHS.has(normalizedRelPath) && !RUNTIME_EXTENSIONS.has(ext)) continue;
       assets.push(normalizedRelPath);
@@ -157,12 +164,10 @@ function formatManifestBlock(version, assets, assetHashes) {
   const lines = [
     "",
     `const CACHE_VERSION = ${JSON.stringify(version)};`,
-    "const PRECACHE_ASSETS = [",
-    ...assets.map((asset) => `  ${JSON.stringify(asset)},`),
-    "];",
     "const PRECACHE_HASHES = {",
     ...assets.map((asset) => `  ${JSON.stringify(asset)}: ${JSON.stringify(assetHashes[asset])},`),
     "};",
+    "const PRECACHE_ASSETS = Object.keys(PRECACHE_HASHES);",
     "",
   ];
   return lines.join("\n");

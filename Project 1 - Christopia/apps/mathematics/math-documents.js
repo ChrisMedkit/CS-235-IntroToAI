@@ -8,22 +8,16 @@ import {
   validateRecord,
 } from "../../shared/contracts/records.js";
 import { MATH_LAB_IDS as KNOWN_MATH_LAB_IDS } from "../../shared/contracts/ids.js";
+import { FORBIDDEN_KEYS, isPlainObject } from "../../shared/utilities/guards.js";
 
 export const MATH_APPS = MATH_APP_IDS;
 
 const MATH_LAB_IDS = new Set(KNOWN_MATH_LAB_IDS);
 const LAB_STATE_KEYS = new Set(["category", "labId", "input", "seed", "index"]);
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const LAB_CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
 
-function isPlainLabObject(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === null || Object.getPrototypeOf(proto) === null;
-}
-
 function validateMathLabState(raw) {
-  if (!isPlainLabObject(raw)) {
+  if (!isPlainObject(raw, { crossRealm: true })) {
     throw new TypeError("math-lab state must be a plain object.");
   }
   if (Object.getOwnPropertySymbols(raw).length > 0) {

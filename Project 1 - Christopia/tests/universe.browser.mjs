@@ -12,25 +12,11 @@ import {
   waitForEmbeddedFrame,
   withLoopbackBase,
 } from "./desktop.browser.mjs";
+import { createTrackedPage } from "./helpers/playwright.mjs";
 
 const DEFAULT_TIMEOUT = 5000;
-
-function trackErrors(page) {
-  const errors = [];
-  page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
-  });
-  return errors;
-}
-
-async function openContextPage(browser, options = {}) {
-  const context = await browser.newContext({ serviceWorkers: "block", ...options });
-  const page = await context.newPage();
-  page.setDefaultTimeout(DEFAULT_TIMEOUT);
-  const errors = trackErrors(page);
-  return { context, page, errors };
-}
+const openContextPage = (browser, options = {}) =>
+  createTrackedPage(browser, { timeoutMs: DEFAULT_TIMEOUT, serviceWorkers: "block", ...options });
 
 async function openUniverseDialog(page, { touch = false, keyboard = false } = {}) {
   const openBtn = page.locator("#universe-open");
@@ -447,9 +433,11 @@ async function testLazyUniverseLoadOnInteraction(browser, base) {
   });
   try {
     const requestedPaths = [];
+    const isUniverseJs = (p) =>
+      p.endsWith("/apps/universe/universe.js") || p.endsWith("/bundles/chunks/universe.js");
     page.on("request", (req) => {
       const pathname = new URL(req.url()).pathname;
-      if (pathname.endsWith("/apps/universe/universe.js") || pathname.endsWith("/apps/universe/universe.css")) {
+      if (isUniverseJs(pathname) || pathname.endsWith("/apps/universe/universe.css")) {
         requestedPaths.push(pathname);
       }
     });
@@ -473,7 +461,7 @@ async function testLazyUniverseLoadOnInteraction(browser, base) {
       "First activation of #universe-open must open #universe-dialog",
     );
     assert.equal(
-      requestedPaths.filter((p) => p.endsWith("/apps/universe/universe.js")).length,
+      requestedPaths.filter(isUniverseJs).length,
       1,
       "universe.js must be requested once on first interaction",
     );
@@ -487,7 +475,7 @@ async function testLazyUniverseLoadOnInteraction(browser, base) {
 
     await openUniverseDialog(page);
     assert.equal(
-      requestedPaths.filter((p) => p.endsWith("/apps/universe/universe.js")).length,
+      requestedPaths.filter(isUniverseJs).length,
       1,
       "Subsequent activation must not re-fetch universe.js",
     );

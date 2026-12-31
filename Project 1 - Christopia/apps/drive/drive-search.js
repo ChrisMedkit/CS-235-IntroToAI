@@ -1,6 +1,7 @@
 // Bounded multiword search, scope/type filtering, and sorting for Christopia Drive.
 // Pure JS (no DOM) so it runs in both browsers and Node tests.
 import { TOOLS } from "../../shared/contracts/tools.js";
+import { isPlainObject } from "../../shared/utilities/guards.js";
 
 export const MAX_QUERY_LENGTH = 200;
 export const MAX_QUERY_TOKENS = 12;
@@ -39,12 +40,6 @@ const CREDENTIAL_KEY_RE =
   /(?:pass(?:word|phrase)?|secret|token|auth(?:orization)?|credential|api[-_]?key|bearer|cookie|session|private[-_]?key|pin)/i;
 
 const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.id, tool]));
-
-function isPlainObject(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 /**
  * Return true if an item is safe and supported for search indexing.
