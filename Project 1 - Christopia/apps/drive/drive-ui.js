@@ -746,11 +746,29 @@ export function installDrive(shell, openFile) {
   }
 
   function focusInspectorInput() {
-    const first = domRefs.inspector.querySelector("input, select, textarea, button");
+    const first = domRefs?.inspector?.querySelector?.(
+      "input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])",
+    );
     first?.focus?.();
     if (window.matchMedia?.("(max-width: 699px)")?.matches) {
       domRefs.inspector.scrollIntoView?.({ block: "nearest" });
     }
+  }
+
+  function restoreListOrSearchFocus() {
+    const activeRow =
+      domRefs?.listEl?.querySelector?.('.drive-row-btn[aria-current="true"]') ??
+      domRefs?.listEl?.querySelector?.(".drive-row-btn");
+    (activeRow ?? domRefs?.searchInput)?.focus?.();
+  }
+
+  function getFocusableInDialog(root) {
+    if (!root?.querySelectorAll) return [];
+    return [
+      ...root.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((node) => !node.hidden && !node.closest?.("[hidden]"));
   }
 
   function folderOptions(excludeIds = new Set()) {
@@ -966,8 +984,17 @@ export function installDrive(shell, openFile) {
       notifyError(err, "Could not load revision history.");
     } finally {
       if (token === historyOpId) {
+        const hadInspectorFocus = Boolean(
+          domRefs?.inspector &&
+            (!document.activeElement ||
+              document.activeElement === document.body ||
+              domRefs.inspector.contains(document.activeElement)),
+        );
         state.historyLoading = false;
         renderInspector();
+        if (hadInspectorFocus && state.subMode === "history") {
+          domRefs?.inspector?.querySelector?.('[data-history-back="true"]')?.focus?.();
+        }
       }
     }
   }
@@ -990,6 +1017,7 @@ export function installDrive(shell, openFile) {
       clearError();
       state.mode = "inspect";
       render();
+      domRefs.newFolderBtn?.focus?.();
     });
 
     form.append(
@@ -1078,6 +1106,7 @@ export function installDrive(shell, openFile) {
       clearError();
       state.mode = "inspect";
       render();
+      domRefs.newDocBtn?.focus?.();
     });
 
     form.append(
@@ -1459,6 +1488,7 @@ export function installDrive(shell, openFile) {
       clearError();
       state.mode = "inspect";
       render();
+      domRefs.importBtn?.focus?.();
     });
 
     form.append(
@@ -1847,6 +1877,7 @@ export function installDrive(shell, openFile) {
         clearError();
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
       form.append(
         el("h4", { textContent: "Edit document", style: "margin:0;font-size:12px;" }),
@@ -1914,6 +1945,7 @@ export function installDrive(shell, openFile) {
         clearError();
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
 
       form.append(
@@ -1992,6 +2024,7 @@ export function installDrive(shell, openFile) {
         clearError();
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
 
       form.append(
@@ -2057,6 +2090,7 @@ export function installDrive(shell, openFile) {
         clearError();
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
 
       form.append(
@@ -2132,6 +2166,7 @@ export function installDrive(shell, openFile) {
         clearError();
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
       const msg =
         childCount > 0
@@ -2164,6 +2199,7 @@ export function installDrive(shell, openFile) {
         clearError();
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
       form.append(
         el("p", {
@@ -2217,11 +2253,13 @@ export function installDrive(shell, openFile) {
 
     if (state.subMode === "history") {
       const closeHistory = el("button", { type: "button", textContent: "Back to preview" });
+      closeHistory.dataset.historyBack = "true";
       closeHistory.addEventListener("click", () => {
         clearError();
         state.historyRestoreConflict = null;
         state.subMode = "overview";
         renderInspector();
+        focusInspectorInput();
       });
       const header = el(
         "div",
@@ -2262,6 +2300,7 @@ export function installDrive(shell, openFile) {
             type: "button",
             textContent: "Inspect",
           });
+          viewBtn.dataset.historyInspect = String(idx);
           viewBtn.setAttribute("aria-pressed", String(idx === state.selectedRevisionIndex));
           viewBtn.addEventListener("click", () => {
             clearError();
@@ -2273,6 +2312,7 @@ export function installDrive(shell, openFile) {
                 : "snapshot"
               : "diff-current";
             renderInspector();
+            domRefs.inspector.querySelector(`[data-history-inspect="${idx}"]`)?.focus?.();
           });
 
           const restoreBtn = el("button", {
@@ -2370,6 +2410,7 @@ export function installDrive(shell, openFile) {
             clearError();
             state.historyRestoreConflict = null;
             renderInspector();
+            domRefs.inspector.querySelector('[data-history-back="true"]')?.focus?.();
           });
           conflictActions.push(dismissConflictBtn);
 
@@ -2405,28 +2446,49 @@ export function installDrive(shell, openFile) {
         { id: "diff-prev", label: "Diff vs Previous" },
         { id: "snapshot", label: "Snapshot Preview" },
       ];
-      nodes.push(
-        el(
-          "div",
-          { className: "drive-rev-tabs", role: "tablist", ariaLabel: "Revision inspection view" },
-          ...tabs.map((tab) => {
-            const selected = state.historyViewTab === tab.id;
-            const btn = el("button", {
-              type: "button",
-              role: "tab",
-              className: "drive-rev-tab",
-              textContent: tab.label,
-            });
-            btn.setAttribute("aria-selected", String(selected));
-            btn.setAttribute("aria-pressed", String(selected));
-            btn.addEventListener("click", () => {
-              state.historyViewTab = tab.id;
-              renderInspector();
-            });
-            return btn;
-          }),
-        ),
+      const tabListEl = el(
+        "div",
+        { className: "drive-rev-tabs", role: "tablist", ariaLabel: "Revision inspection view" },
+        ...tabs.map((tab) => {
+          const selected = state.historyViewTab === tab.id;
+          const btn = el("button", {
+            type: "button",
+            role: "tab",
+            className: "drive-rev-tab",
+            textContent: tab.label,
+          });
+          btn.dataset.historyTab = tab.id;
+          btn.setAttribute("aria-selected", String(selected));
+          btn.setAttribute("aria-pressed", String(selected));
+          btn.addEventListener("click", () => {
+            state.historyViewTab = tab.id;
+            renderInspector();
+            domRefs.inspector.querySelector(`[data-history-tab="${tab.id}"]`)?.focus?.();
+          });
+          return btn;
+        }),
       );
+      tabListEl.addEventListener("keydown", (e) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        const tabBtns = [...tabListEl.querySelectorAll('[role="tab"]')];
+        const idx = tabBtns.indexOf(document.activeElement);
+        if (idx === -1 || !tabBtns.length) return;
+        e.preventDefault();
+        let nextIdx = idx;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabBtns.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabBtns.length - 1;
+        const nextTab = tabBtns[nextIdx];
+        if (nextTab?.dataset?.historyTab) {
+          state.historyViewTab = nextTab.dataset.historyTab;
+          renderInspector();
+          domRefs.inspector
+            .querySelector(`[data-history-tab="${nextTab.dataset.historyTab}"]`)
+            ?.focus?.();
+        }
+      });
+      nodes.push(tabListEl);
 
       if (state.historyViewTab === "snapshot") {
         if (activeEntry?.record !== undefined) {
@@ -2500,6 +2562,7 @@ export function installDrive(shell, openFile) {
       state.mode = "inspect";
       state.subMode = "overview";
       render();
+      domRefs.recoveryBtn?.focus?.();
     });
 
     const refreshHealthBtn = el("button", {
@@ -2640,6 +2703,7 @@ export function installDrive(shell, openFile) {
           cancelCleanBtn.addEventListener("click", () => {
             state.recoveryConfirmPurgeCorrupt = false;
             renderInspector();
+            focusInspectorInput();
           });
           healthSection.append(
             el(
@@ -2884,6 +2948,7 @@ export function installDrive(shell, openFile) {
       cancelPurgeBtn.addEventListener("click", () => {
         state.recoveryConfirmPurgeTrash = false;
         renderInspector();
+        focusInspectorInput();
       });
 
       binSection.append(
@@ -3210,7 +3275,12 @@ export function installDrive(shell, openFile) {
       dialog.removeAttribute("open");
       delete dialog.dataset.fallbackModal;
     }
-    if (restoreFocus && previousFocus && typeof previousFocus.focus === "function") {
+    if (
+      restoreFocus &&
+      previousFocus &&
+      previousFocus.isConnected !== false &&
+      typeof previousFocus.focus === "function"
+    ) {
       previousFocus.focus();
     }
     previousFocus = null;
@@ -3539,21 +3609,46 @@ export function installDrive(shell, openFile) {
         state.mode = "inspect";
         state.subMode = "overview";
         render();
+        restoreListOrSearchFocus();
         return;
       }
       closeDialog({ restoreFocus: true });
     });
 
     dialog.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && dialog.dataset.fallbackModal === "true") {
+      if (dialog.dataset.fallbackModal !== "true") return;
+      if (e.key === "Escape") {
         e.preventDefault();
         if (state.mode !== "inspect" || state.subMode !== "overview") {
           clearError();
           state.mode = "inspect";
           state.subMode = "overview";
           render();
+          restoreListOrSearchFocus();
         } else {
           closeDialog({ restoreFocus: true });
+        }
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusable = getFocusableInDialog(dialog);
+        if (!focusable.length) {
+          e.preventDefault();
+          dialog.focus?.();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        const inside = Boolean(active && dialog.contains?.(active));
+        if (e.shiftKey) {
+          if (!inside || active === first || active === dialog) {
+            e.preventDefault();
+            last.focus?.();
+          }
+        } else if (!inside || active === last) {
+          e.preventDefault();
+          first.focus?.();
         }
       }
     });
@@ -3624,6 +3719,7 @@ export function installDrive(shell, openFile) {
       if (!dlg.open) dlg.showModal();
     } else {
       dlg.setAttribute("open", "");
+      dlg.setAttribute("aria-modal", "true");
       dlg.dataset.fallbackModal = "true";
     }
 

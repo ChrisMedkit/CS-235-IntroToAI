@@ -47,9 +47,11 @@ export async function applyLayout(shell, raw) {
 }
 
 export function showLayouts(shell) {
+  const returnFocus = document.activeElement;
+  let applied = false;
   const dialog = el("dialog", { className: "window named-layouts" });
   dialog.setAttribute("aria-label", "Workspace layouts");
-  const close = el("button", { textContent: "Close" });
+  const close = el("button", { type: "button", textContent: "Close" });
   close.onclick = () => dialog.close();
   const name = el("input", { type: "text", required: true, maxLength: 48, placeholder: "e.g. Matrix work" });
   name.setAttribute("aria-label", "Layout name");
@@ -78,8 +80,8 @@ export function showLayouts(shell) {
   function draw() {
     list.replaceChildren();
     for (const layout of layouts) {
-      const apply = el("button", {textContent:"Apply"});
-      const remove = el("button", {textContent:"Delete"});
+      const apply = el("button", {type:"button", textContent:"Apply"});
+      const remove = el("button", {type:"button", textContent:"Delete"});
       const row = el("section", {}, el("strong", {textContent:layout.name}),
         el("small", {textContent:layout.windows.map(w => "D" + w.workspace + " · " + catalog.get(w.appId).name).join(" / ")}),
         apply, remove);
@@ -95,7 +97,10 @@ export function showLayouts(shell) {
         try {
           const missed = await applyLayout(shell, layout);
           if (missed) status.textContent = missed + " windows could not be arranged. Check disabled tools.";
-          else dialog.close();
+          else {
+            applied = true;
+            dialog.close();
+          }
         } catch (err) { status.textContent = err.message; }
         finally { form.inert = list.inert = false; }
       };
@@ -115,7 +120,12 @@ export function showLayouts(shell) {
     });
   };
   document.body.append(dialog);
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => {
+    dialog.remove();
+    if (!applied && returnFocus && returnFocus.isConnected !== false) {
+      returnFocus.focus?.();
+    }
+  };
   dialog.showModal();
   name.focus();
   run(() => {

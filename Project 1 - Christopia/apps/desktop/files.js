@@ -499,12 +499,47 @@ export function installFiles(shell) {
 
   /* ---------------- Modal 98 Dialogs ---------------- */
 
+  function getDialogFocusables(container) {
+    if (!container) return [];
+    const focusableTags = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"]);
+    const out = [];
+    const walk = (parent) => {
+      for (const child of parent.children ?? []) {
+        if (!child || child.hidden || child.inert) continue;
+        if (child.getAttribute?.("aria-hidden") === "true") continue;
+        const tag = child.tagName?.toUpperCase?.() ?? "";
+        const disabled = Boolean(child.disabled || child.getAttribute?.("disabled") !== null);
+        const tabIndexAttr = child.getAttribute?.("tabindex");
+        const isNegativeTab = child.tabIndex === -1 || tabIndexAttr === "-1";
+        if (!disabled && !isNegativeTab) {
+          if (tag === "INPUT" && child.type === "hidden") {
+            /* skip hidden inputs */
+          } else if (tag === "A" && (child.href || child.getAttribute?.("href"))) {
+            out.push(child);
+          } else if (focusableTags.has(tag)) {
+            out.push(child);
+          } else if (
+            (typeof child.tabIndex === "number" && child.tabIndex >= 0) ||
+            (tabIndexAttr !== null && tabIndexAttr !== undefined && Number(tabIndexAttr) >= 0)
+          ) {
+            out.push(child);
+          }
+        }
+        walk(child);
+      }
+    };
+    walk(container);
+    return out;
+  }
+
   function dismissDialog(result = null) {
     if (!openDialog) return;
     const { backdrop, returnFocus, resolve } = openDialog;
     openDialog = null;
     backdrop.remove();
-    returnFocus?.focus?.();
+    if (returnFocus && returnFocus.isConnected !== false) {
+      returnFocus.focus?.();
+    }
     resolve(result);
   }
 
@@ -550,6 +585,29 @@ export function installFiles(shell) {
         if (openDialog?.backdrop === backdrop) dismissDialog(value);
       };
       openDialog = { backdrop, returnFocus, resolve };
+
+      dialog.addEventListener("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        const focusable = getDialogFocusables(dialog);
+        if (!focusable.length) {
+          e.preventDefault();
+          dialog.focus?.();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        const inside = Boolean(active && dialog.contains?.(active));
+        if (e.shiftKey) {
+          if (!inside || active === first || active === dialog) {
+            e.preventDefault();
+            last.focus?.();
+          }
+        } else if (!inside || active === last) {
+          e.preventDefault();
+          first.focus?.();
+        }
+      });
 
       closeBtn.addEventListener("click", () => finish(null));
       backdrop.addEventListener("click", (e) => {

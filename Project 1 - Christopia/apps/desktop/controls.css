@@ -52,6 +52,8 @@ html[data-astra-theme="midnight-glass"] {
   --select: #1c6ea4;
   --accent: #5cb8ff;
   --accent-strong: #0d4a78;
+  --focus-ring: #7cc9ff;
+  --focus-halo: #071320;
   --accent-text: #ffffff;
   --error: #ff8e8e;
   --border: #4e6f8f;
@@ -109,6 +111,48 @@ html[data-astra-theme="midnight-glass"] .start-item:hover,
 html[data-astra-theme="midnight-glass"] .start-item:focus-visible {
   background: var(--select);
   color: #ffffff;
+}
+
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view,
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view ul > li:last-child::after,
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view details > summary::before {
+  background: var(--surface);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view {
+  box-shadow: var(--bevel-in);
+}
+
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view details > summary {
+  color: var(--text);
+}
+
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view details > summary::before {
+  border-color: var(--border);
+}
+
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view a:hover,
+html[data-astra-theme="midnight-glass"] .start-menu .tree-view a:focus-visible {
+  background: var(--select);
+  color: #ffffff;
+}
+
+html[data-astra-theme="midnight-glass"] :is(
+  a,
+  summary,
+  button,
+  .button,
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea,
+  label > input[type="checkbox"],
+  label > input[type="radio"]
+):focus-visible,
+html[data-astra-theme="midnight-glass"] input[type="checkbox"]:focus-visible + label,
+html[data-astra-theme="midnight-glass"] input[type="radio"]:focus-visible + label {
+  outline-color: #7cc9ff;
 }
 
 html[data-astra-theme="midnight-glass"] .notice {
@@ -251,6 +295,8 @@ html[data-astra-contrast="high"] {
   --select: #005fcc;
   --accent: #ffff00;
   --accent-strong: #005fcc;
+  --focus-ring: #ffff00;
+  --focus-halo: #000000;
   --accent-text: #ffffff;
   --error: #ff7b7b;
   --border: #ffffff;
@@ -292,7 +338,7 @@ html[data-astra-contrast="high"] .title-bar-text {
 }
 
 html[data-astra-contrast="high"] :is(
-  button,
+  button:not(.cell),
   .button,
   #site-nav li a,
   .sub-nav a,
@@ -347,9 +393,50 @@ html[data-astra-contrast="high"] :is(
   color: #ffffff !important;
 }
 
-html[data-astra-contrast="high"] :focus-visible {
+html[data-astra-contrast="high"] :focus-visible,
+html[data-astra-contrast="high"] input[type="checkbox"]:focus-visible + label,
+html[data-astra-contrast="high"] input[type="radio"]:focus-visible + label,
+html[data-astra-contrast="high"] label > input:focus-visible {
   outline: 3px solid #ffff00 !important;
   outline-offset: 2px !important;
+}
+
+html[data-astra-contrast="high"] .skip-link:focus,
+html[data-astra-contrast="high"] .skip-link:focus-visible {
+  background: #005fcc !important;
+  color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] button:disabled {
+  color: #d0d0d0 !important;
+  text-shadow: none !important;
+}
+
+html[data-astra-contrast="high"] .start-menu .tree-view,
+html[data-astra-contrast="high"] .start-menu .tree-view ul > li:last-child::after,
+html[data-astra-contrast="high"] .start-menu .tree-view details > summary::before {
+  background: #000000 !important;
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] .start-menu .tree-view {
+  border: 1px solid #ffffff;
+  box-shadow: none !important;
+}
+
+html[data-astra-contrast="high"] .start-menu .tree-view details > summary {
+  color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] .start-menu .tree-view details > summary::before {
+  border-color: #ffffff !important;
+}
+
+html[data-astra-contrast="high"] .start-menu .tree-view a:hover,
+html[data-astra-contrast="high"] .start-menu .tree-view a:focus-visible {
+  background: #005fcc !important;
+  color: #ffffff !important;
 }
 
 html[data-astra-contrast="high"] :is(.home-tagline, .splash-subtitle, .splash-note, .brand, .brand:visited) {
@@ -540,19 +627,43 @@ html[data-astra-motion="reduce"] .sparkle {
   gap: 8px;
 }
 
+.astra-dialog fieldset > * {
+  min-width: 0;
+}
+
+.astra-dialog .field-row {
+  align-items: flex-start;
+  min-height: 22px;
+}
+
+.astra-dialog .field-row label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
 .astra-dialog-status {
   margin: 0 4px 4px;
 }
 
 .astra-field-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 10px;
 }
 
 .astra-field {
   display: grid;
   gap: 4px;
+  min-width: 0;
+}
+
+.astra-field select,
+.astra-field input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .astra-field label {
@@ -1024,6 +1135,15 @@ html[data-astra-motion="reduce"] .sparkle {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .astra-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .astra-actions > button,
+  .astra-actions > .button {
+    max-width: 100%;
+  }
+
   .astra-toast-region {
     left: 8px;
     right: 8px;
@@ -1110,8 +1230,13 @@ html[data-astra-motion="reduce"] .sparkle {
 
   .astra-tray-btn {
     min-height: 30px;
-    height: 30px;
-    padding-inline: 8px;
+    height: auto;
+    padding: 4px 8px;
+  }
+
+  .astra-dialog .field-row {
+    align-items: center;
+    min-height: 36px;
   }
 
   .astra-field input,
@@ -1125,4 +1250,43 @@ html[data-astra-motion="reduce"] .sparkle {
     display: flex;
     align-items: center;
   }
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(
+  .astra-tray-btn,
+  .astra-field label,
+  .astra-chooser-label,
+  .astra-theme-choice-name,
+  .astra-wallpaper-name,
+  .astra-catalog-tags,
+  .astra-notify-meta,
+  .astra-tm-table td::before
+) {
+  font-size: calc(11px * var(--astra-scale, 1));
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) :is(
+  .astra-tray-badge,
+  .astra-badge
+) {
+  font-size: calc(10px * var(--astra-scale, 1));
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .astra-tray-btn {
+  height: auto;
+  min-height: calc(19px * var(--astra-scale, 1));
+  padding-block: 2px;
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .astra-theme-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .astra-theme-choice-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:is(html[data-astra-text-size="large"], html[data-astra-text-size="x-large"]) .astra-wallpaper-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
 }

@@ -523,6 +523,10 @@ function confirmUnsavedClose(win) {
   const title = getTitle(win);
   const headingId = `${win.id}-unsaved-heading`;
   const msgId = `${win.id}-unsaved-msg`;
+  const returnFocus =
+    document.activeElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -531,6 +535,13 @@ function confirmUnsavedClose(win) {
       settled = true;
       if (dialog.open) dialog.close();
       dialog.remove();
+      if (!confirmed) {
+        if (returnFocus?.isConnected && returnFocus.offsetParent !== null) {
+          returnFocus.focus({ preventScroll: true });
+        } else if (win?.isConnected && !win.hidden) {
+          win.focus({ preventScroll: true });
+        }
+      }
       resolve(confirmed);
     };
 
@@ -1741,10 +1752,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   commands.setAttribute("aria-keyshortcuts", "Alt+Shift+f");
   layouts.after(commands);
   commands.onclick = async () => {
+    const returnFocus =
+      commands.__astraReturnFocus ??
+      (document.activeElement && document.activeElement !== document.body
+        ? document.activeElement
+        : commands);
+    delete commands.__astraReturnFocus;
     commands.disabled = true;
     try {
       const { showPalette } = await import("./command-palette.js");
-      if (!document.querySelector("dialog[open], .astra-dialog:not([hidden])")) showPalette(shell, controls);
+      if (!document.querySelector("dialog[open], .astra-dialog:not([hidden])")) {
+        showPalette(shell, controls, { returnFocus });
+      }
     } catch {
       alert("Commands unavailable. Please try again.");
     } finally {

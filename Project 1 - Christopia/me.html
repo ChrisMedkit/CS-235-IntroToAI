@@ -17,6 +17,7 @@
     <script type="module" src="bundles/pages/shell.js"></script>
   </head>
   <body data-root="">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="home.html">Christopia</a>
@@ -43,7 +44,7 @@
     </div>
 
     <!-- The whole page is the desk: two sticky notes and the objects (each object is a link). -->
-    <main class="me-main desk-page">
+    <main id="main-content" class="me-main desk-page" tabindex="-1">
       <h1 class="desk-nameplate">Me</h1>
       <p class="scene-hint">Choose my items</p>
 

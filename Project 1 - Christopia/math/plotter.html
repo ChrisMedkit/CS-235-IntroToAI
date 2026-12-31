@@ -22,6 +22,7 @@
     ></script>
   </head>
   <body class="math-bg" data-root="../">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="../home.html">Christopia</a>
@@ -56,7 +57,7 @@
       </ol>
     </nav>
 
-    <main class="tool-layout">
+    <main id="main-content" class="tool-layout" tabindex="-1">
       <section class="window" id="plot-controls" aria-labelledby="plot-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="plot-heading">
@@ -101,9 +102,9 @@
         </div>
       </section>
 
-      <section class="window" id="plot-area" aria-label="Graph">
+      <section class="window" id="plot-area" aria-labelledby="plot-area-heading">
         <div class="title-bar">
-          <span class="title-bar-text" aria-hidden="true">Graph</span>
+          <h2 class="title-bar-text" id="plot-area-heading">Graph</h2>
         </div>
         <div class="window-body">
           <!-- Plotly draws here. -->

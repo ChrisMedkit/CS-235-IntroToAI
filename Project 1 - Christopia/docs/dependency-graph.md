@@ -12,7 +12,7 @@ flowchart LR
   layer_bundles["bundles/* (65 files)"]
   layer_apps["apps/* (120 modules)"]
   layer_core["core/* (13 modules)"]
-  layer_shared["shared/* (11 modules)"]
+  layer_shared["shared/* (12 modules)"]
   layer_server["christopia-server/src (12 modules)"]
   layer_apps -->|"29 static"| layer_core
   layer_apps -.->|"3 dynamic"| layer_core
@@ -21,7 +21,7 @@ flowchart LR
   layer_bundles -->|"21 entries"| layer_apps
   layer_bundles -->|"40 entries"| layer_core
   layer_core -.->|"1 dynamic"| layer_apps
-  layer_core -->|"14 static"| layer_shared
+  layer_core -->|"15 static"| layer_shared
   layer_core -.->|"1 dynamic"| layer_shared
   layer_html -->|"24 scripts"| layer_bundles
   layer_server -->|"2 static"| layer_shared
@@ -114,10 +114,10 @@ flowchart LR
 | Check / Metric | Count | Status |
 | --- | ---: | --- |
 | HTML entry points | 24 | Info |
-| Site JS modules (`apps/` + `core/` + `shared/`) | 144 | Info |
+| Site JS modules (`apps/` + `core/` + `shared/`) | 145 | Info |
 | Server modules (`christopia-server/src/`) | 12 | Info |
 | HTML script edges (first-party) | 24 | Info |
-| Static JS/MJS edges (site / server) | 279 (256 / 23) | Info |
+| Static JS/MJS edges (site / server) | 281 (258 / 23) | Info |
 | Dynamic JS/MJS edges (site / server) | 59 (58 / 1) | Info |
 | Web Worker edges | 2 | Info |
 | Module-relative CSS/vendor URL edges | 17 | Info |
@@ -151,10 +151,10 @@ flowchart LR
 | `core/networking` | core | 3 | 5 | 0 | 0 | 0 | 14 |
 | `core/offline` | core | 1 | 0 | 0 | 0 | 0 | 1 |
 | `core/security` | core | 2 | 4 | 0 | 0 | 0 | 5 |
-| `core/shell` | core | 5 | 5 | 3 | 0 | 0 | 43 |
+| `core/shell` | core | 5 | 6 | 3 | 0 | 0 | 43 |
 | `core/storage` | core | 2 | 2 | 0 | 0 | 0 | 12 |
 | `shared/components` | shared | 3 | 0 | 0 | 0 | 0 | 20 |
-| `shared/contracts` | shared | 5 | 4 | 0 | 0 | 0 | 35 |
+| `shared/contracts` | shared | 6 | 5 | 0 | 0 | 0 | 37 |
 | `shared/utilities` | shared | 3 | 0 | 0 | 0 | 0 | 35 |
 
 ### Cross-App Static Edges
@@ -251,7 +251,7 @@ flowchart LR
 | `core/shell` | `apps/home` | 0 | 1 | 0 | 0 | 1 |
 | `core/shell` | `core/offline` | 0 | 1 | 0 | 0 | 1 |
 | `core/shell` | `shared/components` | 1 | 1 | 0 | 0 | 2 |
-| `core/shell` | `shared/contracts` | 3 | 0 | 0 | 0 | 3 |
+| `core/shell` | `shared/contracts` | 4 | 0 | 0 | 0 | 4 |
 | `core/shell` | `shared/utilities` | 1 | 0 | 0 | 0 | 1 |
 | `core/storage` | `shared/utilities` | 2 | 0 | 0 | 0 | 2 |
 | `shared/contracts` | `shared/utilities` | 3 | 0 | 0 | 0 | 3 |
@@ -292,7 +292,7 @@ flowchart LR
 
 ### Production Bundles (`bundles/`)
 
-Detected 65 bundle file(s) (51 JS, 14 CSS, 4221912 bytes / 4122.96 KiB total).
+Detected 65 bundle file(s) (51 JS, 14 CSS, 4504348 bytes / 4398.78 KiB total).
 
 | Bundle File | Type | Bytes | KiB |
 | --- | --- | ---: | ---: |
@@ -302,13 +302,13 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4221912 bytes / 4122.96 KiB total).
 | `bundles/chunks/arcade-simulation-view.js` | `.js` | 57411 | 56.07 |
 | `bundles/chunks/assistant-actions.js` | `.js` | 135847 | 132.66 |
 | `bundles/chunks/cs-documents.js` | `.js` | 48798 | 47.65 |
-| `bundles/chunks/desktop-command-palette.js` | `.js` | 4595 | 4.49 |
-| `bundles/chunks/desktop-named-layouts.js` | `.js` | 5772 | 5.64 |
-| `bundles/chunks/desktop-widgets.js` | `.js` | 30442 | 29.73 |
+| `bundles/chunks/desktop-command-palette.js` | `.js` | 4893 | 4.78 |
+| `bundles/chunks/desktop-named-layouts.js` | `.js` | 5972 | 5.83 |
+| `bundles/chunks/desktop-widgets.js` | `.js` | 30979 | 30.25 |
 | `bundles/chunks/drive-preview.js` | `.js` | 39945 | 39.01 |
 | `bundles/chunks/drive-store.js` | `.js` | 50587 | 49.40 |
 | `bundles/chunks/drive-sync.js` | `.js` | 66874 | 65.31 |
-| `bundles/chunks/drive-ui.js` | `.js` | 227407 | 222.08 |
+| `bundles/chunks/drive-ui.js` | `.js` | 230351 | 224.95 |
 | `bundles/chunks/experiments.js` | `.js` | 362536 | 354.04 |
 | `bundles/chunks/labs-cs-catalog.js` | `.js` | 11029 | 10.77 |
 | `bundles/chunks/labs-math-catalog.js` | `.js` | 7103 | 6.94 |
@@ -326,38 +326,38 @@ Detected 65 bundle file(s) (51 JS, 14 CSS, 4221912 bytes / 4122.96 KiB total).
 | `bundles/chunks/universe-expedition.js` | `.js` | 27168 | 26.53 |
 | `bundles/chunks/universe-scene.js` | `.js` | 58018 | 56.66 |
 | `bundles/chunks/universe.js` | `.js` | 32324 | 31.57 |
-| `bundles/pages/arcade.js` | `.js` | 69272 | 67.65 |
-| `bundles/pages/assistant.js` | `.js` | 92111 | 89.95 |
-| `bundles/pages/cs-big-o.js` | `.js` | 63038 | 61.56 |
-| `bundles/pages/cs-data-structures.js` | `.js` | 52962 | 51.72 |
-| `bundles/pages/cs-graphs.js` | `.js` | 48497 | 47.36 |
-| `bundles/pages/cs-lab.js` | `.js` | 61697 | 60.25 |
-| `bundles/pages/cs-regex.js` | `.js` | 47562 | 46.45 |
-| `bundles/pages/cs-sorting.js` | `.js` | 44905 | 43.85 |
-| `bundles/pages/math-lab.js` | `.js` | 57883 | 56.53 |
-| `bundles/pages/math-latex.js` | `.js` | 26266 | 25.65 |
-| `bundles/pages/math-matrix.js` | `.js` | 31121 | 30.39 |
-| `bundles/pages/math-plotter.js` | `.js` | 50740 | 49.55 |
-| `bundles/pages/math-scanner.js` | `.js` | 36767 | 35.91 |
-| `bundles/pages/media.js` | `.js` | 34613 | 33.80 |
-| `bundles/pages/shell.js` | `.js` | 19289 | 18.84 |
-| `bundles/pages/social-events.js` | `.js` | 41933 | 40.95 |
-| `bundles/pages/social-forum.js` | `.js` | 44677 | 43.63 |
-| `bundles/pages/social-friends.js` | `.js` | 39926 | 38.99 |
-| `bundles/pages/social-journal.js` | `.js` | 86644 | 84.61 |
-| `bundles/pages/social-online.js` | `.js` | 73350 | 71.63 |
-| `bundles/pages/tools.js` | `.js` | 245917 | 240.15 |
-| `bundles/styles/arcade.css` | `.css` | 70114 | 68.47 |
-| `bundles/styles/assistant.css` | `.css` | 65845 | 64.30 |
-| `bundles/styles/base.css` | `.css` | 52525 | 51.29 |
-| `bundles/styles/cs-tools.css` | `.css` | 62174 | 60.72 |
-| `bundles/styles/embedded.css` | `.css` | 58707 | 57.33 |
-| `bundles/styles/home.css` | `.css` | 62273 | 60.81 |
-| `bundles/styles/labs.css` | `.css` | 63086 | 61.61 |
-| `bundles/styles/math-latex.css` | `.css` | 80647 | 78.76 |
-| `bundles/styles/me.css` | `.css` | 56681 | 55.35 |
-| `bundles/styles/media.css` | `.css` | 72644 | 70.94 |
-| `bundles/styles/social-journal.css` | `.css` | 64197 | 62.69 |
-| `bundles/styles/social-online.css` | `.css` | 64917 | 63.40 |
-| `bundles/styles/social.css` | `.css` | 60342 | 58.93 |
-| `bundles/styles/tools.css` | `.css` | 98608 | 96.30 |
+| `bundles/pages/arcade.js` | `.js` | 78358 | 76.52 |
+| `bundles/pages/assistant.js` | `.js` | 101197 | 98.83 |
+| `bundles/pages/cs-big-o.js` | `.js` | 72124 | 70.43 |
+| `bundles/pages/cs-data-structures.js` | `.js` | 62048 | 60.59 |
+| `bundles/pages/cs-graphs.js` | `.js` | 57583 | 56.23 |
+| `bundles/pages/cs-lab.js` | `.js` | 70783 | 69.12 |
+| `bundles/pages/cs-regex.js` | `.js` | 56648 | 55.32 |
+| `bundles/pages/cs-sorting.js` | `.js` | 53991 | 52.73 |
+| `bundles/pages/math-lab.js` | `.js` | 66969 | 65.40 |
+| `bundles/pages/math-latex.js` | `.js` | 35352 | 34.52 |
+| `bundles/pages/math-matrix.js` | `.js` | 40207 | 39.26 |
+| `bundles/pages/math-plotter.js` | `.js` | 59826 | 58.42 |
+| `bundles/pages/math-scanner.js` | `.js` | 45853 | 44.78 |
+| `bundles/pages/media.js` | `.js` | 43699 | 42.67 |
+| `bundles/pages/shell.js` | `.js` | 28375 | 27.71 |
+| `bundles/pages/social-events.js` | `.js` | 51303 | 50.10 |
+| `bundles/pages/social-forum.js` | `.js` | 53763 | 52.50 |
+| `bundles/pages/social-friends.js` | `.js` | 49012 | 47.86 |
+| `bundles/pages/social-journal.js` | `.js` | 95730 | 93.49 |
+| `bundles/pages/social-online.js` | `.js` | 82436 | 80.50 |
+| `bundles/pages/tools.js` | `.js` | 258519 | 252.46 |
+| `bundles/styles/arcade.css` | `.css` | 75584 | 73.81 |
+| `bundles/styles/assistant.css` | `.css` | 71315 | 69.64 |
+| `bundles/styles/base.css` | `.css` | 57721 | 56.37 |
+| `bundles/styles/cs-tools.css` | `.css` | 71881 | 70.20 |
+| `bundles/styles/embedded.css` | `.css` | 64177 | 62.67 |
+| `bundles/styles/home.css` | `.css` | 67469 | 65.89 |
+| `bundles/styles/labs.css` | `.css` | 68556 | 66.95 |
+| `bundles/styles/math-latex.css` | `.css` | 86117 | 84.10 |
+| `bundles/styles/me.css` | `.css` | 61877 | 60.43 |
+| `bundles/styles/media.css` | `.css` | 78114 | 76.28 |
+| `bundles/styles/social-journal.css` | `.css` | 69667 | 68.03 |
+| `bundles/styles/social-online.css` | `.css` | 70387 | 68.74 |
+| `bundles/styles/social.css` | `.css` | 65812 | 64.27 |
+| `bundles/styles/tools.css` | `.css` | 107934 | 105.40 |

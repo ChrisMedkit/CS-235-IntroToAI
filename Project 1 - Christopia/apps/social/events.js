@@ -4,6 +4,10 @@ import { isConflictError, loadRecord, save, saveRecord } from "../../core/storag
 import { rsvpSummary, setRsvp, splitEvents, toICS } from "./social-lib.js";
 
 const $ = (id) => document.getElementById(id);
+const setEventStatus = (msg) => {
+  const node = $("event-status");
+  if (node) node.textContent = msg;
+};
 const STATUSES = [
   ["going", "Going"],
   ["maybe", "Maybe"],
@@ -73,7 +77,10 @@ async function createEvent(form) {
   if (capacity !== null && !(Number.isInteger(capacity) && capacity >= 1))
     errors.push("Capacity must be a whole number of 1 or more, or blank.");
   $("event-error").textContent = errors.join(" ");
-  if (errors.length) return;
+  if (errors.length) {
+    setEventStatus("");
+    return;
+  }
 
   const event = {
     id: crypto.randomUUID(),
@@ -111,6 +118,7 @@ async function createEvent(form) {
     }
     form.reset();
     render();
+    setEventStatus(`Created event "${event.title}".`);
     $(`event-${event.id}`)?.focus();
   } finally {
     busy = false;
@@ -231,6 +239,8 @@ async function rsvp(eventId, status) {
     try {
       const result = await persist();
       if (result === "ok") {
+        const label = STATUSES.find(([k]) => k === status)?.[1] ?? status;
+        setEventStatus(`RSVP updated to ${label} for "${event.title}".`);
         loadRecord("rsvp-name", "")
           .then((saved) => {
             if (saved.status === "ok" || saved.status === "missing") {

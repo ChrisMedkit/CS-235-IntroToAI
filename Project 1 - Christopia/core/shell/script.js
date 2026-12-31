@@ -2,6 +2,11 @@
 // Tool pages add their own module (plotter.js, ...) for page-specific behavior.
 import { el, toolLink } from "../../shared/components/dom.js";
 import { TOOLS, toolsFor } from "../../shared/contracts/tools.js";
+import {
+  PREFS_KEY,
+  loadPreferences,
+  applyPreferencesAttributes,
+} from "../../shared/contracts/preferences.js";
 
 const STICKER_PAGES = new Set(["index", "home", "tools"]);
 
@@ -20,7 +25,30 @@ function scheduleOfflineSupport() {
   }
 }
 
-const root = () => document.body.dataset.root ?? ""; // "" at the site root, "../" in section folders
+const root = () => document.body?.dataset?.root ?? ""; // "" at the site root, "../" in section folders
+
+function isStartMenuItemVisible(node, menu) {
+  if (!node || node.disabled || node.hidden) return false;
+  let cur = node;
+  while (cur && cur !== menu) {
+    if (cur.hidden) return false;
+    if (cur.tagName === "DETAILS" && !cur.open) {
+      const summary =
+        cur.firstElementChild?.tagName === "SUMMARY"
+          ? cur.firstElementChild
+          : cur.querySelector?.("summary");
+      if (node !== summary) return false;
+    }
+    cur = cur.parentElement ?? cur.parentNode;
+  }
+  return true;
+}
+
+function getStartMenuItems(menu) {
+  if (!menu?.querySelectorAll) return [];
+  const candidates = [...menu.querySelectorAll("a[href], summary, button:not([disabled])")];
+  return candidates.filter((node) => isStartMenuItemVisible(node, menu));
+}
 
 /**
  * Open/close a disclosure: the button's aria-expanded drives it, aria-controls names the target.
@@ -35,6 +63,9 @@ function setExpanded(button, open = button.getAttribute("aria-expanded") !== "tr
   button.setAttribute("aria-expanded", String(open));
   if (target.id === "site-nav") target.classList.toggle("open", open);
   else target.hidden = !open;
+  if (target.id === "start-menu" && open) {
+    getStartMenuItems(target)[0]?.focus?.();
+  }
 }
 
 /** Mobile Menu button and the Start button: click toggles; Esc or a click elsewhere closes. */
@@ -308,6 +339,67 @@ function initTaskbar() {
     const choices = allPages().filter((href) => path(root() + href) !== path(location.href)); // never "here"
     location.href = root() + choices[Math.floor(Math.random() * choices.length)];
   });
+
+  menu.addEventListener("keydown", (e) => {
+    if (menu.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setExpanded(start, false);
+      start.focus?.();
+      return;
+    }
+    const items = getStartMenuItems(menu);
+    if (!items.length) return;
+    const active = document.activeElement;
+    const idx = items.indexOf(active);
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      items[(idx + 1) % items.length]?.focus?.();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      items[idx <= 0 ? items.length - 1 : idx - 1]?.focus?.();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      items[0]?.focus?.();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      items[items.length - 1]?.focus?.();
+    } else if (e.key === "ArrowRight") {
+      if (active?.tagName === "SUMMARY") {
+        const details = active.parentElement ?? active.parentNode;
+        if (details?.tagName === "DETAILS") {
+          e.preventDefault();
+          if (!details.open) {
+            details.open = true;
+          } else {
+            const childItems = getStartMenuItems(menu).filter(
+              (node) => node !== active && details.contains?.(node),
+            );
+            childItems[0]?.focus?.();
+          }
+        }
+      }
+    } else if (e.key === "ArrowLeft") {
+      if (active?.tagName === "SUMMARY") {
+        const details = active.parentElement ?? active.parentNode;
+        if (details?.tagName === "DETAILS" && details.open) {
+          e.preventDefault();
+          details.open = false;
+        }
+      } else if (active && menu.contains?.(active)) {
+        const details = active.closest?.("details");
+        if (details && menu.contains?.(details) && details.open) {
+          e.preventDefault();
+          const summary =
+            details.firstElementChild?.tagName === "SUMMARY"
+              ? details.firstElementChild
+              : details.querySelector?.("summary");
+          summary?.focus?.();
+        }
+      }
+    }
+  });
 }
 
 /* ---------- Stickers (the list lives in shared/components/stickers.js) ---------- */
@@ -369,13 +461,58 @@ async function initStickers() {
 const SOUND_KEY = "christopia:sound";
 const HITS_KEY = "christopia:hits";
 const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+let prefReducedMotion = false;
 let reducedMotion = Boolean(motionQuery?.matches);
+let syncSparkleListenerFn = null;
 let motionListenerBound = false;
 let sparklesBound = false;
 let soundsBound = false;
 let menusBound = false;
 let lifecycleBound = false;
 let initialized = false;
+
+function hasControlsStylesheet() {
+  if (!document.head?.querySelectorAll) return false;
+  const links = [...document.head.querySelectorAll('link[rel="stylesheet"]')];
+  return links.some((link) => {
+    if (link.dataset?.astraThemeSheet === "true" || link.dataset?.astraControls === "true") {
+      return true;
+    }
+    const rawHref = link.getAttribute?.("href") || link.href || "";
+    if (
+      rawHref.endsWith("apps/desktop/controls.css") ||
+      rawHref.endsWith("bundles/styles/tools.css")
+    ) {
+      return true;
+    }
+    const included =
+      link.dataset?.bundleIncludes ?? link.getAttribute?.("data-bundle-includes") ?? "";
+    return typeof included === "string" && included.split(/\s+/).includes("controls.css");
+  });
+}
+
+function applyStandalonePreferences({ allowThemeSheet = true } = {}) {
+  const prefs = loadPreferences();
+  const systemReduced = Boolean(motionQuery?.matches);
+  prefReducedMotion = Boolean(prefs.reducedMotion);
+  reducedMotion = Boolean(prefReducedMotion || systemReduced);
+  applyPreferencesAttributes(document, prefs, systemReduced);
+  syncSparkleListenerFn?.();
+
+  const needsThemeSheet =
+    prefs.theme !== "glass-blue" ||
+    prefs.wallpaper !== "sky-bubbles" ||
+    prefs.highContrast;
+
+  if (allowThemeSheet && needsThemeSheet && document.head && !hasControlsStylesheet()) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = `${root()}apps/desktop/controls.css`;
+    if (link.dataset) link.dataset.astraThemeSheet = "true";
+    link.setAttribute?.("data-astra-theme-sheet", "true");
+    document.head.append(link);
+  }
+}
 
 // Splash phrases next to the logo: add your own.
 const SPLASHES = [
@@ -439,11 +576,17 @@ function initSparkles() {
       active = true;
     }
   };
+  syncSparkleListenerFn = syncSparkleListener;
   syncSparkleListener();
   if (!motionListenerBound && motionQuery?.addEventListener) {
     motionListenerBound = true;
     motionQuery.addEventListener("change", (e) => {
-      reducedMotion = Boolean(e.matches);
+      const systemReduced = Boolean(e.matches);
+      reducedMotion = Boolean(prefReducedMotion || systemReduced);
+      if (document.documentElement?.dataset) {
+        if (reducedMotion) document.documentElement.dataset.astraMotion = "reduce";
+        else delete document.documentElement.dataset.astraMotion;
+      }
       syncSparkleListener();
     });
   }
@@ -571,6 +714,9 @@ function bindLifecycle() {
   window.addEventListener("pageshow", () => {
     syncIdleState();
   });
+  window.addEventListener("storage", (e) => {
+    if (e.key === PREFS_KEY || e.key === null) applyStandalonePreferences();
+  });
 }
 
 function scheduleNonVital(fn) {
@@ -585,8 +731,10 @@ document.addEventListener("DOMContentLoaded", () => {
   if (initialized) return;
   initialized = true;
   scheduleOfflineSupport();
+  const isEmbedded = Boolean(document.documentElement?.classList?.contains?.("embedded"));
+  applyStandalonePreferences({ allowThemeSheet: !isEmbedded });
   // The parent desktop already owns the clock, menus, effects and visitor counter.
-  if (document.documentElement.classList.contains("embedded")) return;
+  if (isEmbedded) return;
   initTaskbar(); // before initSounds and initMenus: they wire its buttons
   initMenus();
   initSounds();

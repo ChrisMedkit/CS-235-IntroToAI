@@ -554,7 +554,13 @@ export function installWidgets(options = {}) {
     hideBtn.addEventListener(
       "click",
       () => {
+        const hadFocus = doc.activeElement === hideBtn;
         toggleWidget(id, false);
+        if (hadFocus) {
+          const nextBtn = rowEl.querySelector?.(".astra-widget-hide-btn");
+          if (nextBtn) nextBtn.focus?.();
+          else if (openBtn.isConnected !== false && !openBtn.hidden) openBtn.focus?.();
+        }
       },
       { signal: cardSignal },
     );
@@ -858,7 +864,9 @@ export function installWidgets(options = {}) {
       checkbox.addEventListener(
         "change",
         () => {
-          toggleWidget(id, checkbox.checked);
+          toggleWidget(id, checkbox.checked, {
+            focusTarget: `[data-widget-toggle="${id}"]`,
+          });
         },
         { signal: pickerSignal },
       );
@@ -948,6 +956,7 @@ export function installWidgets(options = {}) {
       type: "button",
       className: "astra-widgets-picker-btn",
       textContent: "Reset defaults",
+      dataset: { widgetReset: "true" },
     });
     resetBtn.addEventListener(
       "click",
@@ -959,7 +968,7 @@ export function installWidgets(options = {}) {
         timerState.announcement = "";
         persistPrefs();
         renderRow();
-        renderPicker();
+        renderPicker('[data-widget-reset="true"]');
       },
       { signal: pickerSignal },
     );
@@ -1014,8 +1023,13 @@ export function installWidgets(options = {}) {
     }
   }
 
-  function toggleWidget(id, nextEnabled) {
+  function toggleWidget(id, nextEnabled, toggleOptions = {}) {
     if (!WIDGET_IDS.includes(id)) return false;
+    const focusTarget =
+      toggleOptions?.focusTarget ??
+      (doc.activeElement?.dataset?.widgetToggle
+        ? `[data-widget-toggle="${doc.activeElement.dataset.widgetToggle}"]`
+        : null);
     prefs = {
       ...prefs,
       enabled: {
@@ -1025,7 +1039,7 @@ export function installWidgets(options = {}) {
     };
     persistPrefs();
     renderRow();
-    if (pickerDialog.open) renderPicker();
+    if (pickerDialog.open) renderPicker(focusTarget);
     return prefs.enabled[id];
   }
 
@@ -1147,6 +1161,7 @@ export function installWidgets(options = {}) {
     (event) => {
       if (event.key === "Escape") {
         event.preventDefault?.();
+        event.stopPropagation?.();
         closePicker(true);
       }
     },

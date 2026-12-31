@@ -492,8 +492,8 @@ dialog.astra-widgets-picker::backdrop {
   }
 }
 
-html[data-astra-motion="reduced"] .astra-widget *,
-html[data-astra-motion="reduced"] .astra-widgets-picker * {
+html[data-astra-motion="reduce"] .astra-widget *,
+html[data-astra-motion="reduce"] .astra-widgets-picker * {
   transition: none !important;
   animation: none !important;
 }

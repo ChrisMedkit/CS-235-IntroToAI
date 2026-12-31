@@ -17,6 +17,7 @@
     <script type="module" src="../bundles/pages/math-matrix.js" data-mathjs="../vendor/mathjs/math.min.js"></script>
   </head>
   <body class="math-bg" data-root="../">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Shared header: identical on every page except aria-current. -->
     <header class="site-header">
       <a class="brand" href="../home.html">Christopia</a>
@@ -51,7 +52,7 @@
       </ol>
     </nav>
 
-    <main class="tool-layout">
+    <main id="main-content" class="tool-layout" tabindex="-1">
       <section class="window" id="matrix-input" aria-labelledby="matrix-heading">
         <div class="title-bar">
           <h1 class="title-bar-text" id="matrix-heading">
@@ -116,7 +117,7 @@
           <h2 class="title-bar-text" id="result-heading">Result</h2>
         </div>
         <div class="window-body">
-          <div id="matrix-result"></div>
+          <div id="matrix-result" role="status" aria-live="polite"></div>
           <h3>Steps</h3>
           <!-- Row operations from rref(); each step is an <li> with the operation and matrix. -->
           <ol id="matrix-steps"></ol>
